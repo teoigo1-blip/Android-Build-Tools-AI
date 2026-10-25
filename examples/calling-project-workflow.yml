@@ -1,0 +1,16 @@
+# Copy into another repository as .github/workflows/android.yml
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  android:
+    uses: teoigo1-blip/Android-Build-Tools-AI/.github/workflows/reusable-android-build.yml@main
+    permissions:
+      contents: read
+    with:
+      java-version: '17'
+      api-level: '36'
+      build-tools-version: '36.0.0'
+      gradle-task: 'assembleDebug'
