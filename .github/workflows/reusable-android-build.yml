@@ -11,24 +11,27 @@ on:
       build-tools-version:
         type: string
         default: '36.0.0'
+      gradle-version:
+        type: string
+        default: '8.13'
       gradle-task:
         type: string
         default: 'assembleDebug'
+      project-directory:
+        type: string
+        default: '.'
       artifact-path:
         type: string
         default: '**/build/outputs/apk/**/*.apk'
-    secrets:
-      ANDROID_KEYSTORE_BASE64:
-        required: false
-      ANDROID_KEYSTORE_PASSWORD:
-        required: false
-      ANDROID_KEY_ALIAS:
-        required: false
-      ANDROID_KEY_PASSWORD:
-        required: false
+      ndk-version:
+        type: string
+        default: ''
+      cmake-version:
+        type: string
+        default: ''
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -37,10 +40,9 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
-          cache: gradle
-          cache-dependency-path: |
-            **/*.gradle*
-            **/gradle-wrapper.properties
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ inputs.gradle-version }}
       - name: Locate Android SDK
         shell: bash
         run: |
@@ -49,26 +51,37 @@ jobs:
           test -d "$SDK_ROOT"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-      - name: Install Android SDK
+      - name: Install Android SDK components
+        shell: bash
         env:
           API_LEVEL: ${{ inputs.api-level }}
           BUILD_TOOLS: ${{ inputs.build-tools-version }}
+          NDK_VERSION: ${{ inputs.ndk-version }}
+          CMAKE_VERSION: ${{ inputs.cmake-version }}
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [[ ! -x "$SDKMANAGER" ]]; then
-            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           fi
           test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-${API_LEVEL}" "build-tools;${BUILD_TOOLS}"
+          packages=("platform-tools" "platforms;android-${API_LEVEL}" "build-tools;${BUILD_TOOLS}")
+          if [[ -n "$NDK_VERSION" ]]; then packages+=("ndk;${NDK_VERSION}"); fi
+          if [[ -n "$CMAKE_VERSION" ]]; then packages+=("cmake;${CMAKE_VERSION}"); fi
+          "$SDKMANAGER" --install "${packages[@]}"
       - name: Build APK
+        shell: bash
+        working-directory: ${{ inputs.project-directory }}
         env:
           GRADLE_TASK: ${{ inputs.gradle-task }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew "$GRADLE_TASK" --stacktrace
+          set -euo pipefail
+          if [[ -f ./gradlew ]]; then
+            chmod +x ./gradlew
+            ./gradlew "$GRADLE_TASK" --stacktrace
+          else
+            gradle "$GRADLE_TASK" --stacktrace
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
