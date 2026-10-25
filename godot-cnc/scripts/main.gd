@@ -1,5 +1,5 @@
 extends Node3D
-const MACHINE = preload("res://assets/laser_engraver.glb")
+const MODEL_PATH := "res://assets/laser_engraver.glb"
 const SIZE := 256
 const PIXELS := SIZE * SIZE
 var machine: Node3D
@@ -35,11 +35,22 @@ func _ready() -> void:
  add_child(camera)
  camera.look_at(Vector3(0,0.15,0))
  camera.current = true
- machine = MACHINE.instantiate()
- # GLB is offset far from its origin. Center its real bounding box.
- machine.scale = Vector3.ONE * 0.55
- machine.position = Vector3(2.763,-0.12,-2.124)
- add_child(machine)
+ if ResourceLoader.exists(MODEL_PATH):
+  var model := load(MODEL_PATH) as PackedScene
+  if model != null:
+   machine = model.instantiate()
+   machine.scale = Vector3.ONE * 0.55
+   machine.position = Vector3(2.763,-0.12,-2.124)
+   add_child(machine)
+ if machine == null:
+  machine = Node3D.new()
+  add_child(machine)
+  var frame := MeshInstance3D.new()
+  var frame_mesh := BoxMesh.new()
+  frame_mesh.size = Vector3(1.9,0.10,2.0)
+  frame.mesh = frame_mesh
+  frame.position.y = -0.05
+  machine.add_child(frame)
  bed = MeshInstance3D.new()
  var plane := PlaneMesh.new()
  plane.size = Vector2(1.45,1.55)
