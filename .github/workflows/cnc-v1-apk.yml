@@ -1,0 +1,40 @@
+name: CNC v1 APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'cnc-v1/**'
+      - '.github/workflows/cnc-v1-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          TOOL="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$TOOL" ]]; then TOOL="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print -quit)"; fi
+          test -n "$TOOL"
+          "$TOOL" --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Compile APK
+        working-directory: cnc-v1
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CNC-v1-APK
+          path: cnc-v1/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
