@@ -8,6 +8,7 @@ var progress := 0.0
 var speed := 1.0
 var count := 0
 var demo_queue := 0
+var laser_light: OmniLight3D
 var status: Label
 func _ready() -> void:
  var world := WorldEnvironment.new()
@@ -64,6 +65,12 @@ func _ready() -> void:
  laser.mesh = tip
  laser.material_override = metal
  add_child(laser)
+ laser_light = OmniLight3D.new()
+ laser_light.light_color = Color(1.0, 0.12, 0.025)
+ laser_light.light_energy = 1.6
+ laser_light.omni_range = 0.55
+ laser_light.visible = false
+ add_child(laser_light)
  var ui := CanvasLayer.new()
  add_child(ui)
  var panel := VBoxContainer.new()
@@ -92,6 +99,7 @@ func _start() -> void:
  tex.update(img)
  progress = 0.0
  active = true
+ laser_light.visible = true
 func _process(delta: float) -> void:
  if not active: return
  var old_row := mini(int(progress * 256.0),255)
@@ -110,9 +118,11 @@ func _process(delta: float) -> void:
  tex.update(img)
  var row_fraction := fmod(progress*256.0,1.0)
  laser.position = Vector3(-0.87 + 1.74*(row_fraction if new_row%2==0 else 1.0-row_fraction),0.25,-0.87 + 1.74*float(new_row)/255.0)
+ laser_light.position = laser.position + Vector3(0.0,-0.15,0.0)
  status.text = "Grabando %d%% · Grabados %d" % [int(progress*100.0),count]
  if progress >= 1.0:
   active = false
+  laser_light.visible = false
   count += 1
   status.text = "Grabado terminado · Total %d · Cola %d" % [count,demo_queue]
   if demo_queue > 0: _start()
