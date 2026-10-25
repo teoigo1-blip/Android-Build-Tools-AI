@@ -6,6 +6,8 @@ var machine: Node3D
 var head: MeshInstance3D
 var bed: MeshInstance3D
 var laser_light: OmniLight3D
+var gantry: MeshInstance3D
+var donor_label: Label3D
 var image: Image
 var texture: ImageTexture
 var source: Image
@@ -71,6 +73,19 @@ func _ready() -> void:
  head.mesh = tip
  head.position.y = 0.29
  add_child(head)
+ gantry = MeshInstance3D.new()
+ var bar := BoxMesh.new()
+ bar.size = Vector3(1.7,0.07,0.08)
+ gantry.mesh = bar
+ gantry.position = Vector3(0,0.38,-0.76)
+ add_child(gantry)
+ donor_label = Label3D.new()
+ donor_label.text = "RETRATO DEMO"
+ donor_label.font_size = 40
+ donor_label.pixel_size = 0.004
+ donor_label.position = Vector3(0,0.08,0.95)
+ donor_label.rotation_degrees.x = -90
+ add_child(donor_label)
  laser_light = OmniLight3D.new()
  laser_light.light_color = Color(1.0,0.16,0.025)
  laser_light.light_energy = 1.6
@@ -122,6 +137,7 @@ func _start() -> void:
  if working or queue.is_empty(): return
  source = queue.pop_front()
  current_name = names.pop_front()
+ donor_label.text = current_name
  image.fill(Color(0.74,0.54,0.32))
  texture.update(image)
  scan = 0
@@ -148,6 +164,7 @@ func _process(delta: float) -> void:
  var col: int = pos % SIZE
  var x: int = col if row%2==0 else SIZE-1-col
  head.position = Vector3(-0.71+1.42*float(x)/255.0,0.29,-0.76+1.52*float(row)/255.0)
+ gantry.position.z = head.position.z
  laser_light.position = head.position + Vector3(0,-0.14,0)
  status.text = "%s · %d%% · Cola %d" % [current_name,int(float(scan)*100.0/PIXELS),queue.size()]
  if scan >= PIXELS:
