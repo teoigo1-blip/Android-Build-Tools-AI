@@ -9,6 +9,9 @@ import android.widget.*;
 public class MainActivity extends Activity {
   CncView cnc;
   boolean color = true;
+  int pending = 0;
+  int donorNumber = 0;
+  TextView queueLabel;
   @Override public void onCreate(Bundle b) {
     super.onCreate(b);
     LinearLayout root = new LinearLayout(this);
@@ -38,12 +41,36 @@ public class MainActivity extends Activity {
     controls.addView(start,new LinearLayout.LayoutParams(0,-2,1));
     controls.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
     root.addView(controls);
+    Button donate = new Button(this);
+    donate.setText("Simular regalo + donador");
+    donate.setOnClickListener(v -> {
+      pending++;
+      updateQueue();
+      if (!cnc.running) nextDonor();
+    });
+    root.addView(donate);
+    queueLabel = new TextView(this);
+    queueLabel.setTextColor(Color.WHITE);
+    queueLabel.setGravity(Gravity.CENTER);
+    root.addView(queueLabel);
+    updateQueue();
     TextView hint = new TextView(this);
-    hint.setText("Simulacion local. TikTok LIVE aun no conectado.");
+    hint.setText("Prueba de cola de donadores ficticios. Sin conexión a TikTok LIVE.");
     hint.setTextColor(Color.LTGRAY);
     hint.setGravity(Gravity.CENTER);
     root.addView(hint);
     setContentView(root);
+  }
+  void updateQueue() {
+    if (queueLabel != null) queueLabel.setText("Donadores en espera: " + pending + " | Dibujo: " + donorNumber);
+  }
+  void nextDonor() {
+    if (pending <= 0) return;
+    pending--;
+    donorNumber++;
+    updateQueue();
+    cnc.reset();
+    cnc.start();
   }
   class CncView extends View {
     Paint p=new Paint(3);
@@ -76,7 +103,7 @@ public class MainActivity extends Activity {
       p.setColor(Color.RED);canvas.drawCircle(x+side*.7f,headY,9,p);
       p.setColor(Color.WHITE);p.setTextSize(30);p.setStyle(Paint.Style.FILL);
       canvas.drawText(Math.round(progress*100)+"%",x+12,y+side+40,p);
-      if(running){progress=Math.min(1,progress+.003f);if(progress>=1)running=false;postInvalidateDelayed(16);}
+      if(running){progress=Math.min(1,progress+.003f);if(progress>=1){running=false;postDelayed(() -> nextDonor(), 900);}else postInvalidateDelayed(16);}
     }
   }
 }
