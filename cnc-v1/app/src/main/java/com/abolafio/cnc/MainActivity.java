@@ -21,6 +21,9 @@ public class MainActivity extends Activity {
   private final ArrayDeque<Bitmap> queue=new ArrayDeque<>();
   private Bitmap selected;
   private int completed=0;
+  private final java.util.ArrayList<Bitmap> finished=new java.util.ArrayList<>();
+  private Bitmap active;
+  private int slot=0;
   @Override public void onCreate(Bundle state){
     super.onCreate(state);
     LinearLayout root=new LinearLayout(this);
@@ -84,7 +87,9 @@ public class MainActivity extends Activity {
   }
   private void next(){
     if(printer.running||queue.isEmpty()) {update();return;}
-    printer.begin(queue.remove());update();
+    active=queue.remove();slot=finished.size()%9;
+    if(finished.size()>=9){finished.clear();slot=0;}
+    printer.begin(active);update();
   }
   private void update(){
     if(status!=null)status.setText("En espera: "+queue.size()+" · Terminados: "+completed+" · Velocidad: "+speed+" · "+(fullColor?"Color":"Blanco y negro")+" · "+machines[machine]+" · Sin conexión LIVE");
@@ -96,95 +101,118 @@ public class MainActivity extends Activity {
       Bitmap original=BitmapFactory.decodeStream(in);
       if(original==null)throw new Exception("Imagen no válida");
       selected=Bitmap.createScaledBitmap(original,256,256,true);
-      printer.preview=selected;printer.progress=1;printer.invalidate();
+      printer.invalidate();
     }catch(Exception e){Toast.makeText(this,"No se pudo abrir la imagen",Toast.LENGTH_LONG).show();}
   }
   class Printer extends View {
-    Paint paint=new Paint(3);
-    Bitmap preview;float progress=0;boolean running=false;
-    Printer(){super(MainActivity.this);}
-    void begin(Bitmap bitmap){preview=bitmap;progress=0;running=true;invalidate();}
-    void drawImage(Canvas canvas,float x,float y,float side){
-      paint.setColorFilter(null);
-      if(machine!=2 || !fullColor){
-        ColorMatrix cm=new ColorMatrix();cm.setSaturation(0);
-        paint.setColorFilter(new ColorMatrixColorFilter(cm));
+    final Paint p=new Paint(3);
+    Bitmap current;
+    float progress=0;
+    boolean running=false;
+    Printer(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+    void begin(Bitmap image){current=image;progress=0;running=true;invalidate();}
+    void portrait(Canvas c,Bitmap img,float cx,float cy,float radius,float reveal){
+      if(img==null)return;
+      c.save();
+      Path circle=new Path();circle.addCircle(cx,cy,radius,Path.Direction.CW);
+      c.clipPath(circle);
+      // Only the pixels already visited by the moving CNC head become visible.
+      float count=80f,done=reveal*count;
+      int full=(int)done;
+      if(full>0){
+        c.save();c.clipRect(cx-radius,cy-radius,cx+radius,cy-radius+2*radius*Math.min(full/count,1));
+        paintPhoto(c,img,cx,cy,radius);
+        c.restore();
       }
-      canvas.drawBitmap(preview,null,new RectF(x,y,x+side,y+side),paint);
-      paint.setColorFilter(null);
+      if(full<80){
+        float top=cy-radius+2*radius*full/count;
+        float bottom=cy-radius+2*radius*(full+1)/count;
+        float part=done-full;
+        boolean forward=full%2==0;
+        float tip=forward?cx-radius+2*radius*part:cx+radius-2*radius*part;
+        c.save();c.clipRect(forward?cx-radius:tip,top,forward?tip:cx+radius,bottom);
+        paintPhoto(c,img,cx,cy,radius);
+        c.restore();
+      }
+      c.restore();
+    }
+    void paintPhoto(Canvas c,Bitmap img,float cx,float cy,float radius){
+      p.setColorFilter(null);
+      if(machine!=2 || !fullColor){
+        ColorMatrix matrix=new ColorMatrix();matrix.setSaturation(0);
+        p.setColorFilter(new ColorMatrixColorFilter(matrix));
+      }
+      c.drawBitmap(img,null,new RectF(cx-radius,cy-radius,cx+radius,cy+radius),p);
+      p.setColorFilter(null);
       if(machine==1){
-        paint.setColor(0x4486532B);
-        canvas.drawRect(x,y,x+side,y+side,paint);
+        p.setColor(0x55844A21);
+        c.drawCircle(cx,cy,radius,p);
       }
     }
-    @Override protected void onDraw(Canvas canvas){
-      super.onDraw(canvas);
-      float side=Math.min(getWidth()-24,getHeight()-48);
-      if(side<=0)return;
-      float x=(getWidth()-side)/2,y=(getHeight()-side)/2;
-      // Mesa, soporte y superficie de trabajo
-      paint.setStyle(Paint.Style.FILL);
-      paint.setColor(Color.rgb(37,43,51));
-      canvas.drawRoundRect(x-20,y-34,x+side+20,y+side+28,14,14,paint);
-      paint.setColor(machine==1?Color.rgb(191,147,92):Color.rgb(244,241,232));
-      canvas.drawRect(x,y,x+side,y+side,paint);
-      // Dibujo trazado de izquierda a derecha, en pasadas alternas.
-      if(preview!=null){
-        canvas.save();
-        float rows=100f;
-        float done=progress*rows;
-        int complete=(int)done;
-        float fraction=done-complete;
-        if(complete>0){
-          canvas.clipRect(x,y,x+side,y+side*Math.min(complete/rows,1f));
-          drawImage(canvas,x,y,side);
-          canvas.restore();
-          canvas.save();
+    @Override protected void onDraw(Canvas c){
+      super.onDraw(c);
+      float w=getWidth(),h=getHeight();
+      float bedW=Math.min(w-72,(h-80)*.68f),bedH=bedW*1.43f;
+      float left=(w-bedW)/2,top=(h-bedH)/2;
+      p.setStyle(Paint.Style.FILL);
+      c.drawColor(Color.rgb(15,19,25));
+      // Steel gantry frame, aluminium rails and work bed.
+      p.setColor(Color.rgb(41,47,55));
+      c.drawRoundRect(left-23,top-34,left+bedW+23,top+bedH+34,14,14,p);
+      p.setColor(machine==1?Color.rgb(167,124,81):Color.rgb(234,230,217));
+      c.drawRect(left,top,left+bedW,top+bedH,p);
+      float colW=bedW/3f,rowH=bedH/3f;
+      float radius=Math.min(colW,rowH)*.36f;
+      for(int i=0;i<9;i++){
+        float cx=left+(i%3+.5f)*colW;
+        float cy=top+(i/3+.43f)*rowH;
+        p.setColor(0x22000000);
+        c.drawCircle(cx,cy,radius+3,p);
+        p.setColor(machine==1?0xFFB99972:0xFFFAF9F4);
+        c.drawCircle(cx,cy,radius,p);
+        if(i<finished.size())portrait(c,finished.get(i),cx,cy,radius,1);
+        if(i==slot && current!=null && (running||progress>0))portrait(c,current,cx,cy,radius,progress);
+        p.setColor(machine==1?Color.rgb(65,40,22):Color.DKGRAY);
+        p.setTextSize(Math.max(10,colW*.105f));
+        p.setTextAlign(Paint.Align.CENTER);
+        if(i<finished.size() || (i==slot && current!=null && (running||progress>0))){
+          c.drawText("DONADOR "+(i+1),cx,cy+radius+rowH*.14f,p);
         }
-        if(complete<100){
-          float top=y+side*complete/rows;
-          float bottom=y+side*(complete+1)/rows;
-          boolean leftToRight=complete%2==0;
-          float cut=leftToRight?x+side*fraction:x+side*(1-fraction);
-          canvas.clipRect(leftToRight?x:cut,top,leftToRight?cut:x+side,bottom);
-          drawImage(canvas,x,y,side);
-        }
-        canvas.restore();
       }
-      float scanRow=Math.min(99,(int)(progress*100));
-      float headY=y+side*(scanRow+.5f)/100f;
-      float fractional=progress*100-(int)(progress*100);
-      float headX=x+side*(scanRow%2==0?fractional:1-fractional);
-      // Guías y puente X/Y
-      paint.setColor(Color.rgb(135,149,165));
-      canvas.drawRoundRect(x-20,y-35,x-11,y+side+28,3,3,paint);
-      canvas.drawRoundRect(x+side+11,y-35,x+side+20,y+side+28,3,3,paint);
-      paint.setColor(Color.rgb(185,198,211));
-      canvas.drawRoundRect(x-23,headY-11,x+side+23,headY+1,4,4,paint);
-      paint.setColor(Color.rgb(48,55,65));
-      canvas.drawRoundRect(headX-19,headY-35,headX+19,headY+12,6,6,paint);
-      paint.setColor(machine==0?Color.rgb(30,30,30):machine==1?Color.rgb(250,156,29):Color.rgb(42,183,225));
-      canvas.drawRoundRect(headX-9,headY-24,headX+9,headY+17,4,4,paint);
+      // Moving X/Y tool follows the active circular portrait raster.
+      float cx=left+(slot%3+.5f)*colW;
+      float cy=top+(slot/3+.43f)*rowH;
+      int scan=Math.min(79,(int)(progress*80));
+      float fraction=progress*80-(int)(progress*80);
+      float headX=cx-radius+2*radius*(scan%2==0?fraction:1-fraction);
+      float headY=cy-radius+2*radius*(scan+.5f)/80f;
+      p.setColor(Color.rgb(150,161,171));
+      c.drawRoundRect(left-30,top-30,left-17,top+bedH+30,3,3,p);
+      c.drawRoundRect(left+bedW+17,top-30,left+bedW+30,top+bedH+30,3,3,p);
+      p.setColor(Color.rgb(177,192,204));
+      c.drawRoundRect(left-31,headY-9,left+bedW+31,headY+2,4,4,p);
+      p.setColor(Color.rgb(56,65,75));
+      c.drawRoundRect(headX-16,headY-25,headX+16,headY+12,5,5,p);
+      p.setColor(machine==0?Color.rgb(32,32,35):machine==1?Color.rgb(230,150,38):Color.rgb(20,177,210));
+      c.drawRoundRect(headX-7,headY-19,headX+7,headY+15,3,3,p);
       if(machine==1 && running){
-        paint.setColor(Color.rgb(255,78,12));
-        canvas.drawCircle(headX,headY+18,7,paint);
-        paint.setColor(Color.YELLOW);
-        canvas.drawCircle(headX,headY+18,3,paint);
-      }else if(machine==0){
-        paint.setColor(Color.BLACK);
-        canvas.drawCircle(headX,headY+17,3,paint);
+        p.setColor(Color.rgb(255,100,0));c.drawCircle(headX,headY+16,7,p);
+        p.setColor(Color.YELLOW);c.drawCircle(headX,headY+16,3,p);
       }else if(machine==2){
-        paint.setColor(Color.MAGENTA);
-        canvas.drawCircle(headX-6,headY+14,3,paint);
-        paint.setColor(Color.CYAN);
-        canvas.drawCircle(headX+6,headY+14,3,paint);
+        p.setColor(Color.MAGENTA);c.drawCircle(headX-5,headY+14,3,p);
+        p.setColor(Color.CYAN);c.drawCircle(headX+5,headY+14,3,p);
+      }else{
+        p.setColor(Color.BLACK);c.drawCircle(headX,headY+16,3,p);
       }
-      paint.setColor(Color.WHITE);paint.setTextSize(26);
-      canvas.drawText((int)(progress*100)+"%",x+6,y+side+55,paint);
+      p.setTextAlign(Paint.Align.LEFT);
+      p.setColor(Color.WHITE);p.setTextSize(24);
+      c.drawText("CNC "+(int)(progress*100)+"%",left,top+bedH+58,p);
       if(running){
-        progress=Math.min(1,progress+speed*.00065f);
-        if(progress>=1){running=false;completed++;postDelayed(()->next(),300);update();}
-        else postInvalidateDelayed(16);
+        progress=Math.min(1,progress+speed*.00048f);
+        if(progress>=1){
+          running=false;finished.add(current);current=null;completed++;
+          update();postDelayed(()->next(),350);
+        }else postInvalidateDelayed(16);
       }
     }
   }
