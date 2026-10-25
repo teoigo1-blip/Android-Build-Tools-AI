@@ -44,11 +44,21 @@ jobs:
       - name: Import project
         working-directory: godot-cnc
         run: godot --headless --editor --path . --import --quit
+      - name: Verify Godot project imports
+        working-directory: godot-cnc
+        run: |
+          set -euo pipefail
+          test -f project.godot
+          test -f main.tscn
+          test -f export_presets.cfg
+          test -f scripts/main.gd
+          godot --headless --path . --quit-after 2
       - name: Export APK
         working-directory: godot-cnc
         run: |
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/TikTok-CNC-Laser-3D.apk
+          test -s build/TikTok-CNC-Laser-3D.apk
       - uses: actions/upload-artifact@v4
         with:
           name: TikTok-CNC-Laser-3D-APK
