@@ -1,20 +1,28 @@
 extends Node3D
-var plate: MeshInstance3D
-var laser: MeshInstance3D
-var img: Image
-var tex: ImageTexture
-var active := false
-var progress := 0.0
-var speed := 1.0
-var count := 0
-var demo_queue := 0
+const MACHINE = preload("res://assets/laser_engraver.glb")
+const SIZE := 256
+const PIXELS := SIZE * SIZE
+var machine: Node3D
+var head: MeshInstance3D
+var bed: MeshInstance3D
 var laser_light: OmniLight3D
+var image: Image
+var texture: ImageTexture
+var source: Image
+var queue: Array[Image] = []
+var names: Array[String] = []
+var current_name := ""
+var scan := 0
+var working := false
+var finished := 0
+var speed := 1.0
 var status: Label
+
 func _ready() -> void:
  var world := WorldEnvironment.new()
  var env := Environment.new()
  env.background_mode = Environment.BG_COLOR
- env.background_color = Color(0.05,0.06,0.09)
+ env.background_color = Color(0.05,0.06,0.08)
  env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
  env.ambient_light_color = Color.WHITE
  world.environment = env
@@ -22,107 +30,118 @@ func _ready() -> void:
  var light := DirectionalLight3D.new()
  light.rotation_degrees = Vector3(-55,20,0)
  add_child(light)
- var cam := Camera3D.new()
- cam.position = Vector3(0,3.3,4.1)
- add_child(cam)
- cam.look_at(Vector3.ZERO)
- cam.current = true
- var base := MeshInstance3D.new()
- var box := BoxMesh.new()
- box.size = Vector3(2.5,0.12,2.5)
- base.mesh = box
- base.position.y = -0.12
- var metal := StandardMaterial3D.new()
- metal.albedo_color = Color(0.12,0.14,0.16)
- metal.metallic = 0.65
- base.material_override = metal
- add_child(base)
- for x in [-1.2,1.2]:
-  var rail := MeshInstance3D.new()
-  var railmesh := BoxMesh.new()
-  railmesh.size = Vector3(0.08,0.1,2.5)
-  rail.mesh = railmesh
-  rail.position = Vector3(x,0.07,0)
-  rail.material_override = metal
-  add_child(rail)
- img = Image.create(256,256,false,Image.FORMAT_RGBA8)
- img.fill(Color(0.71,0.51,0.30))
- tex = ImageTexture.create_from_image(img)
- plate = MeshInstance3D.new()
- var surface := PlaneMesh.new()
- surface.size = Vector2(1.8,1.8)
- plate.mesh = surface
- plate.position.y = 0.005
+ var camera := Camera3D.new()
+ camera.position = Vector3(0,3.1,3.4)
+ add_child(camera)
+ camera.look_at(Vector3(0,0.15,0))
+ camera.current = true
+ machine = MACHINE.instantiate()
+ # GLB is offset far from its origin. Center its real bounding box.
+ machine.scale = Vector3.ONE * 0.55
+ machine.position = Vector3(2.763,-0.12,-2.124)
+ add_child(machine)
+ bed = MeshInstance3D.new()
+ var plane := PlaneMesh.new()
+ plane.size = Vector2(1.45,1.55)
+ bed.mesh = plane
+ bed.position.y = 0.07
+ add_child(bed)
+ image = Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
+ image.fill(Color(0.74,0.54,0.32))
+ texture = ImageTexture.create_from_image(image)
  var wood := StandardMaterial3D.new()
- wood.albedo_texture = tex
- plate.material_override = wood
- add_child(plate)
- laser = MeshInstance3D.new()
+ wood.albedo_texture = texture
+ bed.material_override = wood
+ head = MeshInstance3D.new()
  var tip := CylinderMesh.new()
- tip.top_radius = 0.09
- tip.bottom_radius = 0.03
- tip.height = 0.26
- laser.mesh = tip
- laser.material_override = metal
- add_child(laser)
+ tip.top_radius = 0.065
+ tip.bottom_radius = 0.025
+ tip.height = 0.22
+ head.mesh = tip
+ head.position.y = 0.29
+ add_child(head)
  laser_light = OmniLight3D.new()
- laser_light.light_color = Color(1.0, 0.12, 0.025)
+ laser_light.light_color = Color(1.0,0.16,0.025)
  laser_light.light_energy = 1.6
- laser_light.omni_range = 0.55
+ laser_light.omni_range = 0.5
  laser_light.visible = false
  add_child(laser_light)
- var ui := CanvasLayer.new()
- add_child(ui)
+ var layer := CanvasLayer.new()
+ add_child(layer)
  var panel := VBoxContainer.new()
  panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
- ui.add_child(panel)
+ layer.add_child(panel)
  status = Label.new()
- status.text = "TikTok CNC · DEMO SIN LIVE"
  status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ status.text = "CNC LÁSER · DEMOSTRACIÓN LOCAL"
  panel.add_child(status)
- var start := Button.new()
- start.text = "Grabar retrato de prueba"
- start.pressed.connect(_start)
- panel.add_child(start)
- var queue_button := Button.new()
- queue_button.text = "Añadir a cola"
- queue_button.pressed.connect(func(): demo_queue += 1; status.text = "En cola: %d" % demo_queue)
- panel.add_child(queue_button)
- var faster := Button.new()
- faster.text = "Velocidad +"
- faster.pressed.connect(func(): speed = minf(speed + 0.5,5.0))
- panel.add_child(faster)
-func _start() -> void:
- if active: return
- if demo_queue > 0: demo_queue -= 1
- img.fill(Color(0.71,0.51,0.30))
- tex.update(img)
- progress = 0.0
- active = true
- laser_light.visible = true
-func _process(delta: float) -> void:
- if not active: return
- var old_row := mini(int(progress * 256.0),255)
- progress = minf(progress + delta * 0.045 * speed,1.0)
- var new_row := mini(int(progress * 256.0),255)
- for y in range(old_row,new_row+1):
-  for x in range(256):
+ var buttons := HBoxContainer.new()
+ panel.add_child(buttons)
+ var add_button := Button.new()
+ add_button.text = "Añadir retrato"
+ add_button.pressed.connect(_add_demo)
+ buttons.add_child(add_button)
+ var start_button := Button.new()
+ start_button.text = "Iniciar"
+ start_button.pressed.connect(_start)
+ buttons.add_child(start_button)
+ var speed_button := Button.new()
+ speed_button.text = "Velocidad +"
+ speed_button.pressed.connect(func(): speed = minf(speed+0.5,5.0))
+ buttons.add_child(speed_button)
+ _add_demo()
+
+func _add_demo() -> void:
+ var portrait := Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
+ portrait.fill(Color(0.91,0.79,0.62))
+ for y in range(SIZE):
+  for x in range(SIZE):
    var dx := (float(x)-127.5)/128.0
    var dy := (float(y)-127.5)/128.0
-   var d := sqrt(dx*dx+dy*dy)
-   if d < 0.87:
-    var eyes := abs(dy+0.19)<0.055 and (abs(dx-0.3)<0.08 or abs(dx+0.3)<0.08)
-    var smile := abs(dy-0.24-0.22*(1.0-dx*dx))<0.045 and abs(dx)<0.52
-    var dark := eyes or smile or d>0.83
-    img.set_pixel(x,y,Color(0.15,0.08,0.04) if dark else Color(0.55,0.35,0.18))
- tex.update(img)
- var row_fraction := fmod(progress*256.0,1.0)
- laser.position = Vector3(-0.87 + 1.74*(row_fraction if new_row%2==0 else 1.0-row_fraction),0.25,-0.87 + 1.74*float(new_row)/255.0)
- laser_light.position = laser.position + Vector3(0.0,-0.15,0.0)
- status.text = "Grabando %d%% · Grabados %d" % [int(progress*100.0),count]
- if progress >= 1.0:
-  active = false
+   var radius := sqrt(dx*dx+dy*dy)
+   if radius < 0.86:
+    var eye := abs(dy+0.18)<0.065 and (abs(dx-0.28)<0.08 or abs(dx+0.28)<0.08)
+    var mouth := abs(dy-0.25-0.23*(1.0-dx*dx))<0.04 and abs(dx)<0.5
+    portrait.set_pixel(x,y,Color(0.14,0.09,0.05) if eye or mouth else Color(0.7,0.5,0.3))
+ queue.append(portrait)
+ names.append("Donador demo %d" % (finished + queue.size() + int(working)))
+ status.text = "En cola: %d" % queue.size()
+
+func _start() -> void:
+ if working or queue.is_empty(): return
+ source = queue.pop_front()
+ current_name = names.pop_front()
+ image.fill(Color(0.74,0.54,0.32))
+ texture.update(image)
+ scan = 0
+ working = true
+ laser_light.visible = true
+
+func _process(delta: float) -> void:
+ if not working: return
+ var end := mini(PIXELS,scan + maxi(1,int(delta*3500.0*speed)))
+ for i in range(scan,end):
+  var y: int = i / SIZE
+  var col: int = i % SIZE
+  var x: int = col if y%2==0 else SIZE-1-col
+  var dx := (float(x)-127.5)/128.0
+  var dy := (float(y)-127.5)/128.0
+  if dx*dx+dy*dy < 0.74:
+   var pixel := source.get_pixel(x,y)
+   var value := (pixel.r+pixel.g+pixel.b)/3.0
+   image.set_pixel(x,y,Color(0.14+0.48*value,0.08+0.40*value,0.04+0.28*value))
+ scan = end
+ texture.update(image)
+ var pos := mini(scan,PIXELS-1)
+ var row: int = pos / SIZE
+ var col: int = pos % SIZE
+ var x: int = col if row%2==0 else SIZE-1-col
+ head.position = Vector3(-0.71+1.42*float(x)/255.0,0.29,-0.76+1.52*float(row)/255.0)
+ laser_light.position = head.position + Vector3(0,-0.14,0)
+ status.text = "%s · %d%% · Cola %d" % [current_name,int(float(scan)*100.0/PIXELS),queue.size()]
+ if scan >= PIXELS:
+  working = false
   laser_light.visible = false
-  count += 1
-  status.text = "Grabado terminado · Total %d · Cola %d" % [count,demo_queue]
-  if demo_queue > 0: _start()
+  finished += 1
+  status.text = "Terminado: %s · Total %d" % [current_name,finished]
+  if not queue.is_empty(): _start()
