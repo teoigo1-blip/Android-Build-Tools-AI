@@ -7,6 +7,7 @@ var active := false
 var progress := 0.0
 var speed := 1.0
 var count := 0
+var demo_queue := 0
 var status: Label
 func _ready() -> void:
  var world := WorldEnvironment.new()
@@ -76,12 +77,17 @@ func _ready() -> void:
  start.text = "Grabar retrato de prueba"
  start.pressed.connect(_start)
  panel.add_child(start)
+ var queue_button := Button.new()
+ queue_button.text = "Añadir a cola"
+ queue_button.pressed.connect(func(): demo_queue += 1; status.text = "En cola: %d" % demo_queue)
+ panel.add_child(queue_button)
  var faster := Button.new()
  faster.text = "Velocidad +"
  faster.pressed.connect(func(): speed = minf(speed + 0.5,5.0))
  panel.add_child(faster)
 func _start() -> void:
  if active: return
+ if demo_queue > 0: demo_queue -= 1
  img.fill(Color(0.71,0.51,0.30))
  tex.update(img)
  progress = 0.0
@@ -108,4 +114,5 @@ func _process(delta: float) -> void:
  if progress >= 1.0:
   active = false
   count += 1
-  status.text = "Grabado terminado · Total %d" % count
+  status.text = "Grabado terminado · Total %d · Cola %d" % [count,demo_queue]
+  if demo_queue > 0: _start()
