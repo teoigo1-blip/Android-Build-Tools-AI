@@ -1,0 +1,61 @@
+name: Reusable Android APK Build
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        type: string
+        default: '17'
+      api-level:
+        type: string
+        default: '36'
+      build-tools-version:
+        type: string
+        default: '36.0.0'
+      gradle-task:
+        type: string
+        default: 'assembleDebug'
+      artifact-path:
+        type: string
+        default: '**/build/outputs/apk/**/*.apk'
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+          cache: gradle
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        env:
+          API_LEVEL: ${{ inputs.api-level }}
+          BUILD_TOOLS: ${{ inputs.build-tools-version }}
+        run: sdkmanager --install "platform-tools" "platforms;android-${API_LEVEL}" "build-tools;${BUILD_TOOLS}"
+      - name: Build APK
+        env:
+          GRADLE_TASK: ${{ inputs.gradle-task }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew "$GRADLE_TASK" --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: ${{ inputs.artifact-path }}
+          if-no-files-found: error
