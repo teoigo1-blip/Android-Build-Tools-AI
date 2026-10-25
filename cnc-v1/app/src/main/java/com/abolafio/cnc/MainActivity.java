@@ -15,6 +15,8 @@ public class MainActivity extends Activity {
   private Printer printer;
   private TextView status;
   private boolean fullColor=true;
+  private int machine=0;
+  private final String[] machines={"Plotter con bolígrafo","Grabadora láser","Impresora de color"};
   private int speed=4;
   private final ArrayDeque<Bitmap> queue=new ArrayDeque<>();
   private Bitmap selected;
@@ -30,6 +32,18 @@ public class MainActivity extends Activity {
     heading.setTextSize(20); heading.setTextColor(Color.WHITE);
     heading.setGravity(Gravity.CENTER);
     root.addView(heading);
+    Spinner machinePicker=new Spinner(this);
+    ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,machines);
+    machinePicker.setAdapter(adapter);
+    machinePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+      public void onNothingSelected(android.widget.AdapterView<?> parent){}
+      public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+        machine=position;
+        if(printer!=null)printer.invalidate();
+        update();
+      }
+    });
+    root.addView(machinePicker);
     printer=new Printer();
     root.addView(printer,new LinearLayout.LayoutParams(-1,0,1));
     status=new TextView(this); status.setTextColor(Color.WHITE);
@@ -73,7 +87,7 @@ public class MainActivity extends Activity {
     printer.begin(queue.remove());update();
   }
   private void update(){
-    if(status!=null)status.setText("En espera: "+queue.size()+" · Terminados: "+completed+" · Velocidad: "+speed+" · "+(fullColor?"Color":"Blanco y negro")+" · Sin conexión LIVE");
+    if(status!=null)status.setText("En espera: "+queue.size()+" · Terminados: "+completed+" · Velocidad: "+speed+" · "+(fullColor?"Color":"Blanco y negro")+" · "+machines[machine]+" · Sin conexión LIVE");
   }
   @Override protected void onActivityResult(int req,int result,Intent data){
     super.onActivityResult(req,result,data);
@@ -90,23 +104,83 @@ public class MainActivity extends Activity {
     Bitmap preview;float progress=0;boolean running=false;
     Printer(){super(MainActivity.this);}
     void begin(Bitmap bitmap){preview=bitmap;progress=0;running=true;invalidate();}
+    void drawImage(Canvas canvas,float x,float y,float side){
+      paint.setColorFilter(null);
+      if(machine!=2 || !fullColor){
+        ColorMatrix cm=new ColorMatrix();cm.setSaturation(0);
+        paint.setColorFilter(new ColorMatrixColorFilter(cm));
+      }
+      canvas.drawBitmap(preview,null,new RectF(x,y,x+side,y+side),paint);
+      paint.setColorFilter(null);
+      if(machine==1){
+        paint.setColor(0x4486532B);
+        canvas.drawRect(x,y,x+side,y+side,paint);
+      }
+    }
     @Override protected void onDraw(Canvas canvas){
       super.onDraw(canvas);
       float side=Math.min(getWidth()-24,getHeight()-48);
       if(side<=0)return;
       float x=(getWidth()-side)/2,y=(getHeight()-side)/2;
-      paint.setColor(Color.DKGRAY);canvas.drawRoundRect(x-8,y-8,x+side+8,y+side+8,12,12,paint);
-      paint.setColor(Color.WHITE);canvas.drawRect(x,y,x+side,y+side,paint);
+      // Mesa, soporte y superficie de trabajo
+      paint.setStyle(Paint.Style.FILL);
+      paint.setColor(Color.rgb(37,43,51));
+      canvas.drawRoundRect(x-20,y-34,x+side+20,y+side+28,14,14,paint);
+      paint.setColor(machine==1?Color.rgb(191,147,92):Color.rgb(244,241,232));
+      canvas.drawRect(x,y,x+side,y+side,paint);
+      // Dibujo trazado de izquierda a derecha, en pasadas alternas.
       if(preview!=null){
-        canvas.save();canvas.clipRect(x,y,x+side,y+side*progress);
-        if(fullColor){paint.setColor(Color.WHITE);paint.setColorFilter(null);}
-        else {ColorMatrix cm=new ColorMatrix();cm.setSaturation(0);paint.setColorFilter(new ColorMatrixColorFilter(cm));}
-        canvas.drawBitmap(preview,null,new RectF(x,y,x+side,y+side),paint);
-        paint.setColorFilter(null);canvas.restore();
+        canvas.save();
+        float rows=100f;
+        float done=progress*rows;
+        int complete=(int)done;
+        float fraction=done-complete;
+        if(complete>0){
+          canvas.clipRect(x,y,x+side,y+side*Math.min(complete/rows,1f));
+          drawImage(canvas,x,y,side);
+          canvas.restore();
+          canvas.save();
+        }
+        if(complete<100){
+          float top=y+side*complete/rows;
+          float bottom=y+side*(complete+1)/rows;
+          boolean leftToRight=complete%2==0;
+          float cut=leftToRight?x+side*fraction:x+side*(1-fraction);
+          canvas.clipRect(leftToRight?x:cut,top,leftToRight?cut:x+side,bottom);
+          drawImage(canvas,x,y,side);
+        }
+        canvas.restore();
       }
-      float scan=y+side*progress;
-      paint.setColor(Color.rgb(255,180,0));canvas.drawRect(x-9,scan-4,x+side+9,scan+4,paint);
-      paint.setColor(Color.RED);canvas.drawCircle(x+side*.7f,scan,7,paint);
+      float scanRow=Math.min(99,(int)(progress*100));
+      float headY=y+side*(scanRow+.5f)/100f;
+      float fractional=progress*100-(int)(progress*100);
+      float headX=x+side*(scanRow%2==0?fractional:1-fractional);
+      // Guías y puente X/Y
+      paint.setColor(Color.rgb(135,149,165));
+      canvas.drawRoundRect(x-20,y-35,x-11,y+side+28,3,3,paint);
+      canvas.drawRoundRect(x+side+11,y-35,x+side+20,y+side+28,3,3,paint);
+      paint.setColor(Color.rgb(185,198,211));
+      canvas.drawRoundRect(x-23,headY-11,x+side+23,headY+1,4,4,paint);
+      paint.setColor(Color.rgb(48,55,65));
+      canvas.drawRoundRect(headX-19,headY-35,headX+19,headY+12,6,6,paint);
+      paint.setColor(machine==0?Color.rgb(30,30,30):machine==1?Color.rgb(250,156,29):Color.rgb(42,183,225));
+      canvas.drawRoundRect(headX-9,headY-24,headX+9,headY+17,4,4,paint);
+      if(machine==1 && running){
+        paint.setColor(Color.rgb(255,78,12));
+        canvas.drawCircle(headX,headY+18,7,paint);
+        paint.setColor(Color.YELLOW);
+        canvas.drawCircle(headX,headY+18,3,paint);
+      }else if(machine==0){
+        paint.setColor(Color.BLACK);
+        canvas.drawCircle(headX,headY+17,3,paint);
+      }else if(machine==2){
+        paint.setColor(Color.MAGENTA);
+        canvas.drawCircle(headX-6,headY+14,3,paint);
+        paint.setColor(Color.CYAN);
+        canvas.drawCircle(headX+6,headY+14,3,paint);
+      }
+      paint.setColor(Color.WHITE);paint.setTextSize(26);
+      canvas.drawText((int)(progress*100)+"%",x+6,y+side+55,paint);
       if(running){
         progress=Math.min(1,progress+speed*.00065f);
         if(progress>=1){running=false;completed++;postDelayed(()->next(),300);update();}
