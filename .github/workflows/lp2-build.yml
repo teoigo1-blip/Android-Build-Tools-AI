@@ -1,0 +1,39 @@
+name: LP2 Optimizador APK
+on:
+  push:
+    branches: [lp2-optimizador]
+    paths: ['lp2/**', '.github/workflows/lp2-build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and sign LP2
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:?Android SDK missing}"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          BT="$SDK/build-tools/35.0.0"
+          JAR="$SDK/platforms/android-35/android.jar"
+          mkdir -p out/classes out/dex
+          javac -source 8 -target 8 -classpath "$JAR" -d out/classes lp2/src/com/abolafio/lp2/MainActivity.java
+          "$BT/d8" --lib "$JAR" --min-api 29 --output out/dex $(find out/classes -name '*.class')
+          "$BT/aapt2" link -I "$JAR" --manifest lp2/AndroidManifest.xml -o out/unsigned.apk
+          (cd out/dex && zip -q ../unsigned.apk classes.dex)
+          "$BT/zipalign" -p 4 out/unsigned.apk out/aligned.apk
+          keytool -genkeypair -keystore out/debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=LP2 Debug"
+          "$BT/apksigner" sign --ks out/debug.jks --ks-pass pass:android --key-pass pass:android --out out/LP2.apk out/aligned.apk
+          "$BT/apksigner" verify --verbose out/LP2.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LP2-APK
+          path: out/LP2.apk
+          if-no-files-found: error
