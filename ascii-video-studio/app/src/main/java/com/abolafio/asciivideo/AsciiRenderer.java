@@ -13,9 +13,9 @@ public final class AsciiRenderer {
  int layout=mode/4;mode%=4;if(layout!=0)return mixed(source,width,height,cell,contrast,brightness,mode,saturation,layout);
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
  Bitmap small=Bitmap.createScaledBitmap(source,cols*2,rows*2,true);
- int[] pixels=new int[cols*rows*4];small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();adjust(pixels);
+ if(sampleBuffer==null||sampleBuffer.length!=cols*rows*4)sampleBuffer=new int[cols*rows*4];int[] pixels=sampleBuffer;small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();adjust(pixels);
  if(cachedWidth!=cw||cachedHeight!=ch||masks==null){buildMasks(cw,ch);cachedWidth=cw;cachedHeight=ch;}
- int[] out=new int[width*height];int stride=cols*2;
+ if(outputBuffer==null||outputBuffer.length!=width*height)outputBuffer=new int[width*height];int[] out=outputBuffer;int stride=cols*2;
  for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
  int k=y*2*stride+x*2,a=pixels[k],b=pixels[k+1],c=pixels[k+stride],d=pixels[k+stride+1];
  int r=(Color.red(a)+Color.red(b)+Color.red(c)+Color.red(d))/4,g=(Color.green(a)+Color.green(b)+Color.green(c)+Color.green(d))/4,bl=(Color.blue(a)+Color.blue(b)+Color.blue(c)+Color.blue(d))/4;
@@ -41,6 +41,7 @@ public final class AsciiRenderer {
  }return out;
  }
 
+ private int[] sampleBuffer,outputBuffer;
  private int cachedWidth=-1,cachedHeight=-1;private int[][] masks;private Integer[] order;
  private void buildMasks(int cw,int ch){
  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(Math.min(.91f*ch,cw*1.55f));
