@@ -3,7 +3,7 @@ import android.graphics.*;
 public final class AsciiRenderer {
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private static final String RAMP=" .,:;irsXA253hMHGS#9B&@";
- public Bitmap render(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode){
+ public Bitmap render(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode,float saturation){
  cell=Math.max(4,cell);
  int rows=Math.max(1,height/cell),cols=Math.max(1,width/Math.max(2,cell*3/5));
  Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);
@@ -19,10 +19,10 @@ public final class AsciiRenderer {
  float v=Math.max(0,Math.min(255,(float)Math.pow(l/255f,0.65)*255*contrast+brightness+edge));
  char c=RAMP.charAt(Math.round(v*(RAMP.length()-1)/255));
  if(mode==3&&v>20)c=((x+y)&1)==0?'0':'1';
- paint.setColor(mode==1?Color.rgb(0,255,90):mode==2?Color.WHITE:boost(p));
+ paint.setColor(mode==1?Color.rgb(0,255,90):mode==2?Color.WHITE:boost(p,saturation));
  canvas.drawText(String.valueOf(c),x*dx,(y+0.85f)*dy,paint);
  }return out;
  }
- private static int boost(int p){float[] hsv=new float[3];Color.colorToHSV(p,hsv);hsv[1]=Math.min(1,hsv[1]*1.25f);hsv[2]=(float)Math.pow(hsv[2],0.65);return Color.HSVToColor(hsv);}
+ private static int boost(int p,float saturation){float[] hsv=new float[3];Color.colorToHSV(p,hsv);hsv[1]=Math.min(1,hsv[1]*saturation);hsv[2]=(float)Math.pow(hsv[2],0.65);return Color.HSVToColor(hsv);}
  private static float lum(int p){return .2126f*Color.red(p)+.7152f*Color.green(p)+.0722f*Color.blue(p);}
 }
