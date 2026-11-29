@@ -8,7 +8,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 public final class VideoConverter {
  public interface Progress {void update(int percent);}
- public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,Progress progress) throws Exception {
+ public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,Progress progress) throws Exception {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
@@ -36,7 +36,7 @@ public final class VideoConverter {
  for(long n=0;n<=frames;n++){
  if(n<frames){Bitmap src=retriever.getFrameAtTime(n*1000000/fps,MediaMetadataRetriever.OPTION_CLOSEST);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
- Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode);src.recycle();
+ Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
  }else codec.signalEndOfInputStream();
  while(true){int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);
