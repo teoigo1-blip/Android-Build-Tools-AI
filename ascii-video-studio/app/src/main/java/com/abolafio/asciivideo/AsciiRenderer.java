@@ -7,6 +7,7 @@ public final class AsciiRenderer {
  public static Bitmap frame(android.media.MediaMetadataRetriever m,long time){if(android.os.Build.VERSION.SDK_INT>=30){android.media.MediaMetadataRetriever.BitmapParams p=new android.media.MediaMetadataRetriever.BitmapParams();p.setPreferredConfig(Bitmap.Config.ARGB_8888);return m.getFrameAtTime(time,android.media.MediaMetadataRetriever.OPTION_CLOSEST,p);}return m.getFrameAtTime(time,android.media.MediaMetadataRetriever.OPTION_CLOSEST);}
  
  public Bitmap render(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode,float saturation){
+ int layout=mode/4;mode%=4;if(layout!=0)return mixed(source,width,height,cell,contrast,brightness,mode,saturation,layout);
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
  Bitmap small=Bitmap.createScaledBitmap(source,cols*2,rows*2,true);
  int[] pixels=new int[cols*rows*4];small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();
@@ -27,5 +28,17 @@ public final class AsciiRenderer {
  for(int j=0;j<ch&&y*ch+j<height;j++)for(int i=0;i<cw&&x*cw+i<width;i++){int m=mask[j*cw+i];out[(y*ch+j)*width+x*cw+i]=Color.rgb(rb+(rr-rb)*m/255,gb+(gg-gb)*m/255,bbb+(bb-bbb)*m/255);}
  }
  return Bitmap.createBitmap(out,width,height,Bitmap.Config.ARGB_8888);
+ }
+ private Bitmap mixed(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode,float saturation,int layout){
+ int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
+ Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);int[] pix=new int[cols*rows];small.getPixels(pix,0,cols,0,0,cols,rows);if(small!=source)small.recycle();
+ Bitmap out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(out);canvas.drawColor(Color.BLACK);
+ Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);boolean[] used=new boolean[pix.length];
+ for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){if(used[y*cols+x])continue;int size=1;
+ for(int s=3;s>=2;s--){if(x+s>cols||y+s>rows||((x%s)!=0)||((y%s)!=0))continue;int min=255,max=0;boolean free=true;for(int j=0;j<s;j++)for(int i=0;i<s;i++){int k=(y+j)*cols+x+i;free&=!used[k];int l=lum(pix[k]);min=Math.min(min,l);max=Math.max(max,l);}if(free&&(max-min<(layout==1?22:65))){size=s;break;}}
+ int r=0,g=0,b=0;for(int j=0;j<size;j++)for(int i=0;i<size;i++){int k=(y+j)*cols+x+i;used[k]=true;r+=Color.red(pix[k]);g+=Color.green(pix[k]);b+=Color.blue(pix[k]);}int n=size*size;r/=n;g/=n;b/=n;int l=(r*54+g*183+b*19)>>8;int level=Math.round(clamp((l-128)*contrast+128+brightness)*(RAMP.length()-1)/255f);if(l>9&&level==0)level=1;
+ if(mode==0){r=clamp(l+(r-l)*saturation);g=clamp(l+(g-l)*saturation);b=clamp(l+(b-l)*saturation);}else if(mode==1){r=l/5;g=l;b=l/2;}else if(mode==2){r=g=b=l;}
+ paint.setColor(Color.rgb(r/20,g/20,b/20));canvas.drawRect(x*cw,y*ch,(x+size)*cw,(y+size)*ch,paint);paint.setColor(Color.rgb(clamp(r*1.125f),clamp(g*1.125f),clamp(b*1.125f)));paint.setTextSize(Math.min(ch*.91f,cw*1.55f)*size);Paint.FontMetrics fm=paint.getFontMetrics();canvas.drawText(mode==3?(((x+y)&1)==0?"0":"1"):RAMP.substring(level,level+1),(x+size*.5f)*cw,(y+size*.5f)*ch-(fm.ascent+fm.descent)/2,paint);
+ }return out;
  }
 }
