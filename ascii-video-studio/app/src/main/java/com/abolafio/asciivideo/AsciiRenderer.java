@@ -30,17 +30,18 @@ public final class AsciiRenderer {
  }
  private Bitmap mixed(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode,float saturation,int layout){
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
- Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);int[] pix=new int[cols*rows];small.getPixels(pix,0,cols,0,0,cols,rows);if(small!=source)small.recycle();adjust(pix);
- Bitmap out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(out);canvas.drawColor(Color.BLACK);
- Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);boolean[] used=new boolean[pix.length];
+ int stride=cols*2;Bitmap small=Bitmap.createScaledBitmap(source,stride,rows*2,true);int[] pix=new int[stride*rows*2];small.getPixels(pix,0,stride,0,0,stride,rows*2);if(small!=source)small.recycle();adjust(pix);
+ int[] colors=new int[cols*rows];for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){int k=y*2*stride+x*2;int a=pix[k],b=pix[k+1],c=pix[k+stride],d=pix[k+stride+1];colors[y*cols+x]=Color.rgb((Color.red(a)+Color.red(b)+Color.red(c)+Color.red(d))/4,(Color.green(a)+Color.green(b)+Color.green(c)+Color.green(d))/4,(Color.blue(a)+Color.blue(b)+Color.blue(c)+Color.blue(d))/4);}
+ if(mixedMasks==null||mixedW!=cw||mixedH!=ch){mixedMasks=new AsciiRenderer[3];for(int i=0;i<3;i++){mixedMasks[i]=new AsciiRenderer();mixedMasks[i].buildMasks(cw*(i+1),ch*(i+1));}mixedW=cw;mixedH=ch;}
+ int[] out=new int[width*height];boolean[] used=new boolean[colors.length];
  for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){if(used[y*cols+x])continue;int size=1;
- for(int s=3;s>=2;s--){if(x+s>cols||y+s>rows||((x%s)!=0)||((y%s)!=0))continue;int min=255,max=0;boolean free=true;for(int j=0;j<s;j++)for(int i=0;i<s;i++){int k=(y+j)*cols+x+i;free&=!used[k];int l=lum(pix[k]);min=Math.min(min,l);max=Math.max(max,l);}if(free&&(max-min<(layout==1?22:65))){size=s;break;}}
- int r=0,g=0,b=0;for(int j=0;j<size;j++)for(int i=0;i<size;i++){int k=(y+j)*cols+x+i;used[k]=true;r+=Color.red(pix[k]);g+=Color.green(pix[k]);b+=Color.blue(pix[k]);}int n=size*size;r/=n;g/=n;b/=n;int l=(r*54+g*183+b*19)>>8;int level=Math.round(clamp((l-128)*contrast+128+brightness)*(RAMP.length()-1)/255f);if(l>9&&level==0)level=1;
- if(mode==0){r=clamp(l+(r-l)*saturation);g=clamp(l+(g-l)*saturation);b=clamp(l+(b-l)*saturation);}else if(mode==1){r=l/5;g=l;b=l/2;}else if(mode==2){r=g=b=l;}
- paint.setColor(Color.rgb(r/20,g/20,b/20));canvas.drawRect(x*cw,y*ch,(x+size)*cw,(y+size)*ch,paint);paint.setColor(Color.rgb(clamp(r*1.125f),clamp(g*1.125f),clamp(b*1.125f)));paint.setTextSize(Math.min(ch*.91f,cw*1.55f)*size);Paint.FontMetrics fm=paint.getFontMetrics();canvas.drawText(mode==3?(((x+y)&1)==0?"0":"1"):RAMP.substring(level,level+1),(x+size*.5f)*cw,(y+size*.5f)*ch-(fm.ascent+fm.descent)/2,paint);
- }return out;
+ for(int s=3;s>=2;s--){if(x+s>cols||y+s>rows||x%s!=0||y%s!=0)continue;int min=255,max=0,rl=255,rh=0,gl=255,gh=0,bl=255,bh=0;boolean free=true;for(int j=0;j<s;j++)for(int i=0;i<s;i++){int k=(y+j)*cols+x+i,v=colors[k];free&=!used[k];int l=lum(v);min=Math.min(min,l);max=Math.max(max,l);rl=Math.min(rl,Color.red(v));rh=Math.max(rh,Color.red(v));gl=Math.min(gl,Color.green(v));gh=Math.max(gh,Color.green(v));bl=Math.min(bl,Color.blue(v));bh=Math.max(bh,Color.blue(v));}if(free&&max-min<(layout==1?22:65)&&Math.max(rh-rl,Math.max(gh-gl,bh-bl))<(layout==1?32:85)){size=s;break;}}
+ int sum=0;for(int j=0;j<size;j++)for(int i=0;i<size;i++){int k=(y+j)*cols+x+i;used[k]=true;sum+=lum(colors[k]);}int l=sum/(size*size),level=Math.round(clamp((l-128)*contrast+128+brightness)*(RAMP.length()-1)/255f);if(l>9&&level==0)level=1;
+ AsciiRenderer atlas=mixedMasks[size-1];int mw=cw*size,mh=ch*size;int[] mask=atlas.masks[mode==3?RAMP.indexOf(((x+y)&1)==0?'o':'i'):atlas.order[level]];
+ for(int j=0;j<mh&&y*ch+j<height;j++)for(int i=0;i<mw&&x*cw+i<width;i++){int v=colors[(y+j/ch)*cols+x+i/cw],r=Color.red(v),g=Color.green(v),b=Color.blue(v),local=lum(v);if(mode==0){r=clamp(local+(r-local)*saturation);g=clamp(local+(g-local)*saturation);b=clamp(local+(b-local)*saturation);}else if(mode==1){r=local/5;g=local;b=local/2;}else if(mode==2){r=g=b=local;}int m=mask[j*mw+i],rb=r*12/255,gb=g*12/255,bb=b*12/255;out[(y*ch+j)*width+x*cw+i]=Color.rgb(rb+(clamp(r*1.125f)-rb)*m/255,gb+(clamp(g*1.125f)-gb)*m/255,bb+(clamp(b*1.125f)-bb)*m/255);}
+ }return Bitmap.createBitmap(out,width,height,Bitmap.Config.ARGB_8888);
  }
-
+ private AsciiRenderer[] mixedMasks;private int mixedW,mixedH;
  private int[] sampleBuffer,outputBuffer;
  private int cachedWidth=-1,cachedHeight=-1;private int[][] masks;private Integer[] order;
  private void buildMasks(int cw,int ch){
