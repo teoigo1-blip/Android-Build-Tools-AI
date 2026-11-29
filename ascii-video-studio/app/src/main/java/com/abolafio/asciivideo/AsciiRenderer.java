@@ -34,7 +34,7 @@ public final class AsciiRenderer {
  }
  private Bitmap mixed(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode,float saturation,int layout){
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
- Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);int[] pix=new int[cols*rows];small.getPixels(pix,0,cols,0,0,cols,rows);if(small!=source)small.recycle();
+ Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);int[] pix=new int[cols*rows];small.getPixels(pix,0,cols,0,0,cols,rows);if(small!=source)small.recycle();adjust(pix);
  Bitmap out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(out);canvas.drawColor(Color.BLACK);
  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);boolean[] used=new boolean[pix.length];
  for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){if(used[y*cols+x])continue;int size=1;
