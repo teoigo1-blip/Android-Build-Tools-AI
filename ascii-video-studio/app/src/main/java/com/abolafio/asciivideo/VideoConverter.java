@@ -8,7 +8,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 public final class VideoConverter {
  public interface Progress {void update(int percent);}
- public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,Progress progress) throws Exception {
+ public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,Progress progress) throws Exception {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
@@ -31,7 +31,7 @@ public final class VideoConverter {
  mux=new MediaMuxer(output.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
  int at=-1,vt=-1;
  for(int i=0;i<audio.getTrackCount();i++){MediaFormat f=audio.getTrackFormat(i);String mime=f.getString(MediaFormat.KEY_MIME);if("audio/mp4a-latm".equals(mime)){audio.selectTrack(i);at=mux.addTrack(f);break;}}
- AsciiRenderer renderer=new AsciiRenderer();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+ AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  for(long n=0;n<=frames;n++){
  if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,n*1000000/fps);
