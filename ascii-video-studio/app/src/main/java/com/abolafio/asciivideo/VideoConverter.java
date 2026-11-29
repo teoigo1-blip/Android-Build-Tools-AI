@@ -16,7 +16,7 @@ public final class VideoConverter {
  try {
  retriever.setDataSource(ctx,uri);audio.setDataSource(ctx,uri,null);
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
- Bitmap first=retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST);
+ Bitmap first=AsciiRenderer.frame(retriever,0);
  if(first==null)throw new IllegalArgumentException("Video no compatible");
  float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
  int w=(Math.round((ratio>=1?resolution*ratio:resolution)/16f))*16;
@@ -34,7 +34,7 @@ public final class VideoConverter {
  AsciiRenderer renderer=new AsciiRenderer();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  for(long n=0;n<=frames;n++){
- if(n<frames){Bitmap src=retriever.getFrameAtTime(n*1000000/fps,MediaMetadataRetriever.OPTION_CLOSEST);
+ if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,n*1000000/fps);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
  Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
