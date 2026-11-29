@@ -1,0 +1,55 @@
+package com.abolafio.asciivideo;
+import android.content.Context;
+import android.net.Uri;
+import android.graphics.*;
+import android.media.*;
+import android.view.Surface;
+import java.io.File;
+import java.nio.ByteBuffer;
+public final class VideoConverter {
+ public interface Progress {void update(int percent);}
+ public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,Progress progress) throws Exception {
+ MediaMetadataRetriever retriever=new MediaMetadataRetriever();
+ MediaExtractor audio=new MediaExtractor();
+ MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
+ boolean started=false;
+ try {
+ retriever.setDataSource(ctx,uri);audio.setDataSource(ctx,uri,null);
+ long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
+ Bitmap first=retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST);
+ if(first==null)throw new IllegalArgumentException("Video no compatible");
+ float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
+ int w=(Math.round((ratio>=1?resolution*ratio:resolution)/16f))*16;
+ int h=(Math.round((ratio>=1?resolution:resolution/ratio)/16f))*16;
+ int fps=30;
+ MediaFormat format=MediaFormat.createVideoFormat("video/avc",w,h);
+ format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+ format.setInteger(MediaFormat.KEY_BIT_RATE,Math.min(50000000,w*h*8));
+ format.setInteger(MediaFormat.KEY_FRAME_RATE,fps);format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
+ codec=MediaCodec.createEncoderByType("video/avc");codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
+ surface=codec.createInputSurface();codec.start();
+ mux=new MediaMuxer(output.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+ int at=-1,vt=-1;
+ for(int i=0;i<audio.getTrackCount();i++){MediaFormat f=audio.getTrackFormat(i);String mime=f.getString(MediaFormat.KEY_MIME);if("audio/mp4a-latm".equals(mime)){audio.selectTrack(i);at=mux.addTrack(f);break;}}
+ AsciiRenderer renderer=new AsciiRenderer();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+ long frames=(duration*fps+999999)/1000000, written=0;
+ for(long n=0;n<=frames;n++){
+ if(n<frames){Bitmap src=retriever.getFrameAtTime(n*1000000/fps,MediaMetadataRetriever.OPTION_CLOSEST);
+ if(src==null)throw new IllegalStateException("Fotograma no disponible");
+ Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode);src.recycle();
+ Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
+ }else codec.signalEndOfInputStream();
+ while(true){int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);
+ if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
+ else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
+ if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}
+ boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;codec.releaseOutputBuffer(index,false);if(eos)break;
+ }else if(n<frames)break;
+ }
+ progress.update((int)(n*95/Math.max(1,frames)));
+ }
+ if(at>=0){ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){buf.clear();int size=audio.readSampleData(buf,0);if(size<0)break;info.set(0,size,audio.getSampleTime(),audio.getSampleFlags());mux.writeSampleData(at,buf,info);audio.advance();}}
+ progress.update(100);
+ }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
+ }
+}
