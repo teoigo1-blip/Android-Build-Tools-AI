@@ -16,12 +16,13 @@ public final class AsciiRenderer {
  for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
  int p=pixels[y*cols+x];float l=lum(p);
  float edge=0;if(x>0&&x<cols-1&&y>0&&y<rows-1)edge=(Math.abs(lum(pixels[y*cols+x+1])-lum(pixels[y*cols+x-1]))+Math.abs(lum(pixels[(y+1)*cols+x])-lum(pixels[(y-1)*cols+x])))*0.15f;
- float v=Math.max(0,Math.min(255,(l-128)*contrast+128+brightness+edge));
+ float v=Math.max(0,Math.min(255,(float)Math.pow(l/255f,0.65)*255*contrast+brightness+edge));
  char c=RAMP.charAt(Math.round(v*(RAMP.length()-1)/255));
  if(mode==3&&v>20)c=((x+y)&1)==0?'0':'1';
- paint.setColor(mode==1?Color.rgb(0,255,90):mode==2?Color.WHITE:Color.rgb(Math.min(255,Color.red(p)*2),Math.min(255,Color.green(p)*2),Math.min(255,Color.blue(p)*2)));
+ paint.setColor(mode==1?Color.rgb(0,255,90):mode==2?Color.WHITE:boost(p));
  canvas.drawText(String.valueOf(c),x*dx,(y+0.85f)*dy,paint);
  }return out;
  }
+ private static int boost(int p){float[] hsv=new float[3];Color.colorToHSV(p,hsv);hsv[1]=Math.min(1,hsv[1]*1.25f);hsv[2]=(float)Math.pow(hsv[2],0.65);return Color.HSVToColor(hsv);}
  private static float lum(int p){return .2126f*Color.red(p)+.7152f*Color.green(p)+.0722f*Color.blue(p);}
 }
