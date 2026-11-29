@@ -8,7 +8,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 public final class VideoConverter {
  public interface Progress {void update(int percent);}
- public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,Progress progress) throws Exception {
+ public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,RectF crop,Progress progress) throws Exception {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
@@ -18,7 +18,7 @@ public final class VideoConverter {
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
  Bitmap first=AsciiRenderer.frame(retriever,0);
  if(first==null)throw new IllegalArgumentException("Video no compatible");
- float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
+ first=CropView.apply(first,crop);float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
  int w=(Math.round((ratio>=1?resolution*ratio:resolution)/16f))*16;
  int h=(Math.round((ratio>=1?resolution:resolution/ratio)/16f))*16;
  int fps=30;
@@ -36,7 +36,7 @@ public final class VideoConverter {
  for(long n=0;n<=frames;n++){
  if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,n*1000000/fps);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
- Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
+ src=CropView.apply(src,crop);Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
  }else codec.signalEndOfInputStream();
  while(true){int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);
