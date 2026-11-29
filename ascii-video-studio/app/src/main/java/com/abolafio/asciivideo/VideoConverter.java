@@ -8,7 +8,7 @@ import java.io.File;
 import java.nio.ByteBuffer;
 public final class VideoConverter {
  public interface Progress {void update(int percent);}
- public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,RectF crop,Progress progress) throws Exception {
+ public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,RectF crop,long startMs,long endMs,Progress progress) throws Exception {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
@@ -16,7 +16,7 @@ public final class VideoConverter {
  try {
  retriever.setDataSource(ctx,uri);audio.setDataSource(ctx,uri,null);
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
- Bitmap first=AsciiRenderer.frame(retriever,0);
+ long startUs=Math.max(0,startMs)*1000;long endUs=endMs==Long.MAX_VALUE?duration:Math.min(duration,endMs*1000);duration=endUs-startUs;if(duration<=0)throw new IllegalArgumentException("Recorte temporal vacío");Bitmap first=AsciiRenderer.frame(retriever,startUs);
  if(first==null)throw new IllegalArgumentException("Video no compatible");
  first=CropView.apply(first,crop);float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
  int w=(Math.round((ratio>=1?resolution*ratio:resolution)/16f))*16;
@@ -34,7 +34,7 @@ public final class VideoConverter {
  AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  for(long n=0;n<=frames;n++){
- if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,n*1000000/fps);
+ if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,startUs+n*1000000/fps);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
  src=CropView.apply(src,crop);Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
@@ -48,7 +48,7 @@ public final class VideoConverter {
  }
  progress.update((int)(n*95/Math.max(1,frames)));
  }
- if(at>=0){ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){buf.clear();int size=audio.readSampleData(buf,0);if(size<0)break;info.set(0,size,audio.getSampleTime(),audio.getSampleFlags());mux.writeSampleData(at,buf,info);audio.advance();}}
+ if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,audio.getSampleFlags());mux.writeSampleData(at,buf,info);audio.advance();}}
  progress.update(100);
  }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
  }
