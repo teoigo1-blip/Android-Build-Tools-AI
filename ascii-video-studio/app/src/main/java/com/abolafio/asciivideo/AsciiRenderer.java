@@ -1,6 +1,9 @@
 package com.abolafio.asciivideo;
 import android.graphics.*;
 public final class AsciiRenderer {
+ private final int[] light=new int[256];private boolean adjusted;
+ public void lighting(float exposure,float gamma,float shadows,float highlights){adjusted=exposure!=0||gamma!=1||shadows!=0||highlights!=0;for(int i=0;i<256;i++){double x=i/255.0;x=Math.pow(Math.min(1,x*Math.pow(2,exposure)),1/Math.max(.1,gamma));x+=shadows*4*x*(1-x)*(1-x)+highlights*4*x*x*(1-x);light[i]=clamp((float)(255*x));}}
+ private void adjust(int[] p){if(adjusted)for(int i=0;i<p.length;i++){int v=p[i];p[i]=Color.rgb(light[Color.red(v)],light[Color.green(v)],light[Color.blue(v)]);}}
  private static final String RAMP=" .,:;!-+~ioxcuvsazO=XSZHMWB%#@";
  private static int clamp(float v){return Math.max(0,Math.min(255,Math.round(v)));}
  private static int lum(int p){return (Color.red(p)*54+Color.green(p)*183+Color.blue(p)*19)>>8;}
@@ -10,7 +13,7 @@ public final class AsciiRenderer {
  int layout=mode/4;mode%=4;if(layout!=0)return mixed(source,width,height,cell,contrast,brightness,mode,saturation,layout);
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
  Bitmap small=Bitmap.createScaledBitmap(source,cols*2,rows*2,true);
- int[] pixels=new int[cols*rows*4];small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();
+ int[] pixels=new int[cols*rows*4];small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();adjust(pixels);
  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(Math.min(.91f*ch,cw*1.55f));
  int area=cw*ch;int[][] masks=new int[RAMP.length()][area];Integer[] order=new Integer[RAMP.length()];int[] sums=new int[RAMP.length()];
  Bitmap glyph=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);Canvas gc=new Canvas(glyph);paint.setColor(Color.WHITE);Paint.FontMetrics fm=paint.getFontMetrics();
