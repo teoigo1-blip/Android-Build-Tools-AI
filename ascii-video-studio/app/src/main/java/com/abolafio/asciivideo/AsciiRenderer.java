@@ -1,0 +1,27 @@
+package com.abolafio.asciivideo;
+import android.graphics.*;
+public final class AsciiRenderer {
+ private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private static final String RAMP=" .,:;irsXA253hMHGS#9B&@";
+ public Bitmap render(Bitmap source,int width,int height,int cell,float contrast,float brightness,int mode){
+ cell=Math.max(4,cell);
+ int rows=Math.max(1,height/cell),cols=Math.max(1,width/Math.max(2,cell*3/5));
+ Bitmap small=Bitmap.createScaledBitmap(source,cols,rows,true);
+ int[] pixels=new int[cols*rows];small.getPixels(pixels,0,cols,0,0,cols,rows);
+ if(small!=source)small.recycle();
+ Bitmap out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+ Canvas canvas=new Canvas(out);canvas.drawColor(Color.BLACK);
+ paint.setTypeface(Typeface.MONOSPACE);paint.setTextSize(cell);
+ float dx=(float)width/cols,dy=(float)height/rows;
+ for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
+ int p=pixels[y*cols+x];float l=lum(p);
+ float edge=0;if(x>0&&x<cols-1&&y>0&&y<rows-1)edge=(Math.abs(lum(pixels[y*cols+x+1])-lum(pixels[y*cols+x-1]))+Math.abs(lum(pixels[(y+1)*cols+x])-lum(pixels[(y-1)*cols+x])))*0.15f;
+ float v=Math.max(0,Math.min(255,(l-128)*contrast+128+brightness+edge));
+ char c=RAMP.charAt(Math.round(v*(RAMP.length()-1)/255));
+ if(mode==3&&v>20)c=((x+y)&1)==0?'0':'1';
+ paint.setColor(mode==1?Color.rgb(0,255,90):mode==2?Color.WHITE:Color.rgb(Math.min(255,Color.red(p)*2),Math.min(255,Color.green(p)*2),Math.min(255,Color.blue(p)*2)));
+ canvas.drawText(String.valueOf(c),x*dx,(y+0.85f)*dy,paint);
+ }return out;
+ }
+ private static float lum(int p){return .2126f*Color.red(p)+.7152f*Color.green(p)+.0722f*Color.blue(p);}
+}
