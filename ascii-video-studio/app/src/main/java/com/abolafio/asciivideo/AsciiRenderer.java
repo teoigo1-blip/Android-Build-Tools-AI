@@ -14,11 +14,7 @@ public final class AsciiRenderer {
  int ch=Math.max(4,cell),cw=Math.max(3,Math.round(ch*.65f)),cols=(width+cw-1)/cw,rows=(height+ch-1)/ch;
  Bitmap small=Bitmap.createScaledBitmap(source,cols*2,rows*2,true);
  int[] pixels=new int[cols*rows*4];small.getPixels(pixels,0,cols*2,0,0,cols*2,rows*2);if(small!=source)small.recycle();adjust(pixels);
- Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(Math.min(.91f*ch,cw*1.55f));
- int area=cw*ch;int[][] masks=new int[RAMP.length()][area];Integer[] order=new Integer[RAMP.length()];int[] sums=new int[RAMP.length()];
- Bitmap glyph=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);Canvas gc=new Canvas(glyph);paint.setColor(Color.WHITE);Paint.FontMetrics fm=paint.getFontMetrics();
- for(int i=0;i<RAMP.length();i++){gc.drawColor(Color.BLACK);gc.drawText(RAMP.substring(i,i+1),cw/2f,(ch-fm.ascent-fm.descent)/2f,paint);glyph.getPixels(masks[i],0,cw,0,0,cw,ch);order[i]=i;for(int j=0;j<area;j++){masks[i][j]=Color.red(masks[i][j]);sums[i]+=masks[i][j];}}
- glyph.recycle();java.util.Arrays.sort(order,(a,b)->Integer.compare(sums[a],sums[b]));
+ if(cachedWidth!=cw||cachedHeight!=ch||masks==null){buildMasks(cw,ch);cachedWidth=cw;cachedHeight=ch;}
  int[] out=new int[width*height];int stride=cols*2;
  for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
  int k=y*2*stride+x*2,a=pixels[k],b=pixels[k+1],c=pixels[k+stride],d=pixels[k+stride+1];
@@ -43,5 +39,15 @@ public final class AsciiRenderer {
  if(mode==0){r=clamp(l+(r-l)*saturation);g=clamp(l+(g-l)*saturation);b=clamp(l+(b-l)*saturation);}else if(mode==1){r=l/5;g=l;b=l/2;}else if(mode==2){r=g=b=l;}
  paint.setColor(Color.rgb(r/20,g/20,b/20));canvas.drawRect(x*cw,y*ch,(x+size)*cw,(y+size)*ch,paint);paint.setColor(Color.rgb(clamp(r*1.125f),clamp(g*1.125f),clamp(b*1.125f)));paint.setTextSize(Math.min(ch*.91f,cw*1.55f)*size);Paint.FontMetrics fm=paint.getFontMetrics();canvas.drawText(mode==3?(((x+y)&1)==0?"0":"1"):RAMP.substring(level,level+1),(x+size*.5f)*cw,(y+size*.5f)*ch-(fm.ascent+fm.descent)/2,paint);
  }return out;
+ }
+
+ private int cachedWidth=-1,cachedHeight=-1;private int[][] masks;private Integer[] order;
+ private void buildMasks(int cw,int ch){
+ Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTypeface(Typeface.MONOSPACE);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(Math.min(.91f*ch,cw*1.55f));
+ int area=cw*ch;masks=new int[RAMP.length()][area];order=new Integer[RAMP.length()];int[] sums=new int[RAMP.length()];
+ Bitmap glyph=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);Canvas gc=new Canvas(glyph);paint.setColor(Color.WHITE);Paint.FontMetrics fm=paint.getFontMetrics();
+ for(int i=0;i<RAMP.length();i++){gc.drawColor(Color.BLACK);gc.drawText(RAMP.substring(i,i+1),cw/2f,(ch-fm.ascent-fm.descent)/2f,paint);glyph.getPixels(masks[i],0,cw,0,0,cw,ch);order[i]=i;for(int j=0;j<area;j++){masks[i][j]=Color.red(masks[i][j]);sums[i]+=masks[i][j];}}
+ glyph.recycle();java.util.Arrays.sort(order,(a,b)->Integer.compare(sums[a],sums[b]));
+
  }
 }
