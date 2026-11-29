@@ -142,3 +142,145 @@ REGLA DE FUNDIDOS: tipo corte_directo exige ambos fundidos 0. tipo fundido_audio
 DISEÑO DE TRANSICIONES AVANZADAS: el crossfade debe conservar audibles las últimas palabras permitidas de A y las primeras de B, sin recuperar la última palabra excluida de A ni duplicar la palabra de enlace. Protege consonantes y sílabas; evita superposición vocal que perjudique inteligibilidad. Puedes recomendar loops instrumentales de 1, 2, 4, 8 o 16 tiempos, con puntos de inicio y fin originales verificados, repeticiones, BPM objetivo y posición de inserción; calcula su duración y evita bucles vocales que alteren el sentido. Si no existe margen musical seguro, usa corte directo. Hasta implementar un esquema y motor compatibles, documenta crossfade y loops únicamente como recomendaciones en megamix.md, sin introducir campos nuevos ni solapamientos en el JSON 1.0 ejecutable.
 
 SCRATCH INTELIGENTE: decide si mejora musicalmente cada transición; nunca es obligatorio. Considera baby, chirp, transform, backspin y scratch con loop. Selecciona fuente, intervalo original verificado, posición de inserción, duración de salida, patrón de velocidades con signo, envolvente de ganancia, repeticiones y sincronización con BPM y compás. Protege últimas y primeras palabras, no recuperes la palabra excluida ni dupliques el enlace. Sincroniza audio y vídeo durante el efecto y restablece reproducción normal al terminar. Recalcula duración y evita clipping. Si no hay fragmento seguro, omite scratch. Hasta disponer de motor y esquema compatibles, documenta estas decisiones en megamix.md exclusivamente; no añadas campos scratch al JSON 1.0 ni simules su ejecución.
+
+ESQUEMA 1.1 CANDIDATO (pendiente de pruebas; usar 1.0 hasta confirmar compilación y exportación): conserva todos los campos 1.0 y añade loops a cada transición no final. Array vacío si no se necesita loop. Solo inserciones consecutivas entre pistas, sin solapamiento; insercion_ms empieza en salida_megamix_ms de la pista anterior y avanza por cada loop. Solo fuentes presentes en pistas, intervalos instrumentales verificados, repeticiones 1..64, velocidad 0.25..4. La duración de cada loop es round((salida_ms-entrada_ms)/velocidad)*repeticiones. Sumarla antes de la entrada de la siguiente pista. Nunca repetir palabras de enlace. Ejemplo completo ficticio, no exportable:
+{
+  "schema_version": "1.1",
+  "nombre": "Ejemplo ficticio",
+  "unidad_tiempo": "ms",
+  "estado": "pendiente_revision",
+  "duracion_total_ms": 335900,
+  "exportacion": {
+    "archivo": "Megamix.mp4",
+    "contenedor": "mp4",
+    "codec_video": "h264",
+    "codec_audio": "aac",
+    "resolucion": "original",
+    "fps": 30,
+    "audio_hz": 48000,
+    "audio_canales": 2,
+    "audio_bitrate": 320000,
+    "conservar_proporciones": true,
+    "sin_marca_de_agua": true
+  },
+  "pistas": [
+    {
+      "orden": 1,
+      "archivo": "Canción A.mp4",
+      "titulo": "Canción A",
+      "artista": null,
+      "duracion_original_ms": 210000,
+      "entrada_ms": 0,
+      "salida_ms": 92800,
+      "duracion_fragmento_ms": 92800,
+      "entrada_megamix_ms": 0,
+      "salida_megamix_ms": 92800,
+      "bpm_original": null,
+      "bpm_ajustado": null,
+      "tonalidad_original": null,
+      "tonalidad_ajustada": null,
+      "velocidad": 1,
+      "conservar_tono": true,
+      "tono_semitonos": 0,
+      "volumen_db": 0,
+      "ecualizacion": {
+        "graves_db": 0,
+        "medios_db": 0,
+        "agudos_db": 0
+      },
+      "palabra_entrada": null,
+      "palabra_salida": "amor",
+      "transicion_siguiente": {
+        "tipo": "corte_directo",
+        "duracion_ms": 0,
+        "sincronizar_compas": false,
+        "fundido_salida_ms": 0,
+        "fundido_entrada_ms": 0,
+        "loops": [
+          {
+            "archivo": "Canción A.mp4",
+            "entrada_ms": 8000,
+            "salida_ms": 8500,
+            "velocidad": 1,
+            "repeticiones": 2,
+            "insercion_ms": 92800,
+            "volumen_db": -6,
+            "conservar_tono": true,
+            "verificado": false,
+            "instrumental": true
+          }
+        ]
+      },
+      "verificado": false
+    },
+    {
+      "orden": 2,
+      "archivo": "Pop/Canción B.mp4",
+      "titulo": "Canción B",
+      "artista": null,
+      "duracion_original_ms": 195000,
+      "entrada_ms": 45200,
+      "salida_ms": 125600,
+      "duracion_fragmento_ms": 80400,
+      "entrada_megamix_ms": 93800,
+      "salida_megamix_ms": 174200,
+      "bpm_original": null,
+      "bpm_ajustado": null,
+      "tonalidad_original": null,
+      "tonalidad_ajustada": null,
+      "velocidad": 1,
+      "conservar_tono": true,
+      "tono_semitonos": 0,
+      "volumen_db": 0,
+      "ecualizacion": {
+        "graves_db": 0,
+        "medios_db": 0,
+        "agudos_db": 0
+      },
+      "palabra_entrada": "amor",
+      "palabra_salida": "corazón",
+      "transicion_siguiente": {
+        "tipo": "corte_directo",
+        "duracion_ms": 0,
+        "sincronizar_compas": false,
+        "fundido_salida_ms": 0,
+        "fundido_entrada_ms": 0,
+        "loops": []
+      },
+      "verificado": false
+    },
+    {
+      "orden": 3,
+      "archivo": "Canción C.mp4",
+      "titulo": "Canción C",
+      "artista": null,
+      "duracion_original_ms": 220000,
+      "entrada_ms": 58300,
+      "salida_ms": null,
+      "duracion_fragmento_ms": 161700,
+      "entrada_megamix_ms": 174200,
+      "salida_megamix_ms": 335900,
+      "bpm_original": null,
+      "bpm_ajustado": null,
+      "tonalidad_original": null,
+      "tonalidad_ajustada": null,
+      "velocidad": 1,
+      "conservar_tono": true,
+      "tono_semitonos": 0,
+      "volumen_db": 0,
+      "ecualizacion": {
+        "graves_db": 0,
+        "medios_db": 0,
+        "agudos_db": 0
+      },
+      "palabra_entrada": "corazón",
+      "palabra_salida": null,
+      "transicion_siguiente": null,
+      "verificado": false
+    }
+  ],
+  "archivos_descartados": [],
+  "advertencias": [
+    "Ejemplo ficticio; no exportar."
+  ]
+}
