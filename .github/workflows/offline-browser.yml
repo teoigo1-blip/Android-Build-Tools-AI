@@ -3,6 +3,8 @@ on:
   push:
     branches: [offline-browser]
     paths: ['offline-browser/**', '.github/workflows/offline-browser.yml']
+  pull_request:
+    paths: ['offline-browser/**', '.github/workflows/offline-browser.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -17,6 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle -p offline-browser assembleDebug
       - uses: actions/upload-artifact@v4
         with:
