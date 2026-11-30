@@ -34,7 +34,12 @@ public final class EmojiVideoConverter {
  if(at<0)throw new IllegalStateException("No se encontró audio AAC en la mezcla");AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  for(long n=0;n<=frames;n++){if(Thread.currentThread().isInterrupted())throw new InterruptedException();
- if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,startUs+n*1000000/fps);
+ if(n<frames){long frameTime=startUs+n*1000000/fps;
+ Bitmap src;
+ if(mode%5==4 && android.os.Build.VERSION.SDK_INT>=27 && (crop==null||(crop.left==0f&&crop.top==0f&&crop.right==1f&&crop.bottom==1f))){
+ int sampleW=Math.max(16,Math.min(w,640)),sampleH=Math.max(16,Math.round(sampleW*(float)h/w));
+ src=retriever.getScaledFrameAtTime(frameTime,MediaMetadataRetriever.OPTION_CLOSEST,sampleW,sampleH);
+ }else src=AsciiRenderer.frame(retriever,frameTime);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
  Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);if(logo!=null){float x=w*wx,y=h*wy,lw=logo.getWidth()*ws,lh=logo.getHeight()*ws;Paint paint=new Paint(3);paint.setAlpha(Math.round(255*wa));c.save();c.rotate(-wr,x,y);c.drawBitmap(logo,null,new RectF(x-lw/2,y-lh/2,x+lw/2,y+lh/2),paint);c.restore();}}finally{surface.unlockCanvasAndPost(c);b.recycle();}
