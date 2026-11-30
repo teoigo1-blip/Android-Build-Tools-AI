@@ -34,12 +34,18 @@ public final class VideoConverter {
  AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  for(long n=0;n<=frames;n++){
- if(n<frames){Bitmap src=AsciiRenderer.frame(retriever,startUs+n*1000000/fps);
+ if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+ if(n<frames){long frameTime=startUs+n*1000000/fps;
+ Bitmap src;
+ if(mode%5==4 && android.os.Build.VERSION.SDK_INT>=27 && (crop==null||(crop.left==0f&&crop.top==0f&&crop.right==1f&&crop.bottom==1f))){
+ int sampleW=Math.max(16,Math.min(w,640)),sampleH=Math.max(16,Math.round(sampleW*(float)h/w));
+ src=retriever.getScaledFrameAtTime(frameTime,MediaMetadataRetriever.OPTION_CLOSEST,sampleW,sampleH);
+ }else src=AsciiRenderer.frame(retriever,frameTime);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
  src=CropView.apply(src,crop);Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
  }else codec.signalEndOfInputStream();
- while(true){int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);
+ int idle=0;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);if(index<0&&n==frames&&++idle>300)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
  else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
  if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}
