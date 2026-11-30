@@ -1,0 +1,30 @@
+name: Offline Browser APK
+on:
+  push:
+    branches: [offline-browser]
+    paths: ['offline-browser/**', '.github/workflows/offline-browser.yml']
+  pull_request:
+    paths: ['offline-browser/**', '.github/workflows/offline-browser.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check preinstalled Android SDK
+        run: |
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+          test -d "$ANDROID_HOME/platforms/android-35"
+      - run: gradle -p offline-browser assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfflineBrowser-APK
+          path: offline-browser/app/build/outputs/apk/debug/*.apk

@@ -1,0 +1,2 @@
+# Offline Browser
+Prototipo Android 10–16. Captura GET públicos HTTPS de grandtheftgta.com y media.grandtheftgta.com mientras la web está abierta. Exporta ZIP con manifiesto, URLs, MIME y tamaño. Modo offline en WebView. No archiva contenido autenticado, no-store, privado ni redirecciones. No garantiza compatibilidad con solicitudes no interceptadas, WebSockets o servicios remotos. Usa solo recursos con permiso de archivo. No redistribuye los recursos del sitio.
