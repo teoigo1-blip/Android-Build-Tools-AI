@@ -25,7 +25,8 @@ public final class VideoConverter {
  MediaFormat format=MediaFormat.createVideoFormat("video/avc",w,h);
  format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
  format.setInteger(MediaFormat.KEY_BIT_RATE,Math.min(50000000,w*h*8));
- format.setInteger(MediaFormat.KEY_FRAME_RATE,fps);format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
+ format.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
+ if(android.os.Build.VERSION.SDK_INT>=29)format.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
  codec=MediaCodec.createEncoderByType("video/avc");codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
  surface=codec.createInputSurface();codec.start();
  mux=new MediaMuxer(output.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -55,6 +56,7 @@ public final class VideoConverter {
  progress.update((int)(n*95/Math.max(1,frames)));
  }
  if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
+ if(written!=frames)throw new IllegalStateException("Fotogramas codificados: "+written+" de "+frames);
  if(started){mux.stop();started=false;}
  progress.update(100);
  }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
