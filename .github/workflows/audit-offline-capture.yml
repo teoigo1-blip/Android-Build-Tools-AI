@@ -1,0 +1,61 @@
+name: Auditar captura offline
+on:
+  push:
+    branches: [offline-browser]
+    paths: ['offline-browser/captura/**', '.github/workflows/audit-offline-capture.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar captura sin ejecutar recursos
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, zipfile, urllib.parse, collections
+          root=pathlib.Path('offline-browser/captura')
+          zpath=root/'GrandTheftGTA_captura.zip'
+          z=zipfile.ZipFile(zpath) if zpath.is_file() else None
+          def read_manifest():
+              if z:
+                  info=z.getinfo('manifest.json')
+                  if info.file_size>20_000_000: raise ValueError('Manifest demasiado grande')
+                  return json.loads(z.read(info))
+              p=root/'manifest.json'
+              return json.loads(p.read_bytes()) if p.is_file() and p.stat().st_size<20_000_000 else None
+          manifest=read_manifest()
+          if manifest is None:
+              print('Pendiente: subir ZIP o manifest.json')
+              raise SystemExit(0)
+          types=collections.Counter()
+          hosts=collections.Counter()
+          missing=[]
+          mismatches=[]
+          total=0
+          found=0
+          for url,meta in manifest.items():
+              if not isinstance(meta,dict): continue
+              n=meta.get('file','')
+              size=meta.get('bytes',0)
+              if not isinstance(n,str) or len(n)!=64 or any(c not in '0123456789abcdef' for c in n): continue
+              if not isinstance(size,int) or size<0: continue
+              total+=size
+              types[str(meta.get('mime','unknown'))]+=1
+              hosts[urllib.parse.urlsplit(url).hostname or 'unknown']+=1
+              try:
+                  actual=z.getinfo(n).file_size if z else (root/n).stat().st_size
+                  found+=1
+                  if actual!=size: mismatches.append(url)
+              except (KeyError,FileNotFoundError): missing.append(url)
+          report={'entradas':len(manifest),'bytes_manifest':total,'archivos_presentes':found,'faltantes':missing,'tamanos_incorrectos':mismatches,'mime':dict(types),'dominios':dict(hosts),'nota':'Auditoria de estructura; no demuestra funcionamiento offline.'}
+          pathlib.Path('auditoria.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+          print(json.dumps(report,indent=2,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Auditoria-captura
+          path: auditoria.json
+          if-no-files-found: ignore
