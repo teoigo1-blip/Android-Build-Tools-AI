@@ -45,7 +45,7 @@ public final class VideoConverter {
  src=CropView.apply(src,crop);Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);b.recycle();}
  }else codec.signalEndOfInputStream();
- int idle=0;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);if(index<0&&n==frames&&++idle>300)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
+ long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
  else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
  if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}
@@ -54,7 +54,7 @@ public final class VideoConverter {
  }
  progress.update((int)(n*95/Math.max(1,frames)));
  }
- if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,audio.getSampleFlags());mux.writeSampleData(at,buf,info);audio.advance();}}
+ if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
  if(started){mux.stop();started=false;}
  progress.update(100);
  }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
