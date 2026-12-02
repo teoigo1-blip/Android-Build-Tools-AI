@@ -12,7 +12,7 @@ public final class EmojiVideoConverter {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
- boolean started=false;
+ boolean started=false, completed=false;
  try {
  retriever.setDataSource(ctx,uri);audio.setDataSource(ctx,uri,null);
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
@@ -57,7 +57,13 @@ public final class EmojiVideoConverter {
  if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
  if(written!=frames)throw new IllegalStateException("Fotogramas codificados: "+written+" de "+frames);
  if(started){mux.stop();started=false;}
+ completed=true;
  progress.update(100);
- }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
+ }finally{
+ try { if(codec!=null){try{codec.stop();}finally{codec.release();}} }
+ finally { try { if(surface!=null)surface.release(); }
+ finally { try { if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}} }
+ finally { try {audio.release();} finally {try {retriever.release();} finally {if(!completed)output.delete();}} } } }
+ }
  }
 }
