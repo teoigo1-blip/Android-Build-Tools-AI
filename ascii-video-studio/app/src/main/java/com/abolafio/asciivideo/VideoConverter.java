@@ -12,15 +12,15 @@ public final class VideoConverter {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
  MediaExtractor audio=new MediaExtractor();
  MediaCodec codec=null; MediaMuxer mux=null; Surface surface=null;
- boolean started=false;
+ boolean started=false, completed=false;
  try {
  retriever.setDataSource(ctx,uri);audio.setDataSource(ctx,uri,null);
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
  long startUs=Math.max(0,startMs)*1000;long endUs=endMs==Long.MAX_VALUE?duration:Math.min(duration,endMs*1000);duration=endUs-startUs;if(duration<=0)throw new IllegalArgumentException("Recorte temporal vacío");Bitmap first=AsciiRenderer.frame(retriever,startUs);
  if(first==null)throw new IllegalArgumentException("Video no compatible");
  first=CropView.apply(first,crop);float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
- int w=(Math.round((ratio>=1?resolution*ratio:resolution)/16f))*16;
- int h=(Math.round((ratio>=1?resolution:resolution/ratio)/16f))*16;
+ int w=Math.max(16,Math.round((ratio>=1?resolution*ratio:resolution)/16f)*16);
+ int h=Math.max(16,Math.round((ratio>=1?resolution:resolution/ratio)/16f)*16);
  int fps=30;
  MediaFormat format=MediaFormat.createVideoFormat("video/avc",w,h);
  format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -58,7 +58,13 @@ public final class VideoConverter {
  if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
  if(written!=frames)throw new IllegalStateException("Fotogramas codificados: "+written+" de "+frames);
  if(started){mux.stop();started=false;}
+ completed=true;
  progress.update(100);
- }finally{if(surface!=null)surface.release();if(codec!=null){try{codec.stop();}finally{codec.release();}}if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}}audio.release();retriever.release();}
+ }finally{
+ try { if(codec!=null){try{codec.stop();}finally{codec.release();}} }
+ finally { try { if(surface!=null)surface.release(); }
+ finally { try { if(mux!=null){try{if(started)mux.stop();}finally{mux.release();}} }
+ finally { try {audio.release();} finally {try {retriever.release();} finally {if(!completed)output.delete();}} } } }
+ }
  }
 }
