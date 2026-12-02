@@ -34,6 +34,7 @@ public final class VideoConverter {
  for(int i=0;i<audio.getTrackCount();i++){MediaFormat f=audio.getTrackFormat(i);String mime=f.getString(MediaFormat.KEY_MIME);if("audio/mp4a-latm".equals(mime)){audio.selectTrack(i);at=mux.addTrack(f);break;}}
  AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
+ int lastProgress=-1;
  for(long n=0;n<=frames;n++){
  if(Thread.currentThread().isInterrupted())throw new InterruptedException();
  if(n<frames){long frameTime=startUs+n*1000000/fps;
@@ -53,7 +54,7 @@ public final class VideoConverter {
  boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;codec.releaseOutputBuffer(index,false);if(eos)break;
  }else if(n<frames)break;
  }
- progress.update((int)(n*95/Math.max(1,frames)));
+ int percent=(int)(n*95/Math.max(1,frames));if(percent!=lastProgress){lastProgress=percent;progress.update(percent);}
  }
  if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();int size=audio.readSampleData(buf,0);if(size<0||audio.getSampleTime()>=endUs)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
  if(written!=frames)throw new IllegalStateException("Fotogramas codificados: "+written+" de "+frames);
