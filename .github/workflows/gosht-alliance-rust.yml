@@ -1,0 +1,17 @@
+name: Gosht Alliance Rust
+on:
+  push:
+    paths:
+      - 'gosht-alliance/**'
+      - '.github/workflows/gosht-alliance-rust.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gosht-alliance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --all-targets
