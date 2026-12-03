@@ -1,3 +1,4 @@
+pub mod characters;
 use num_bigint::BigUint;
 
 #[derive(Clone, Debug)]
