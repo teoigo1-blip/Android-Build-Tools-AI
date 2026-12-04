@@ -192,14 +192,14 @@ pub mod adventure {
  use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
  use num_bigint::BigUint;
  #[derive(Clone,Debug)]
- pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item> }
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize> }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
  impl Adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
    let hp=BigUint::from(s.endurance*20);
-   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new()}
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new()}
   }
   pub fn equipment(&self)->&[Item]{&self.equipment}
   fn apply_item(&mut self,item:&Item,add:bool){
@@ -248,6 +248,18 @@ pub mod adventure {
    self.inventory.push(loot(&self.session.floor.depth,self.rng,boss));
    self.spawn();Ok(true)
   }
+  // Called by the movement layer after reaching a secret platform.
+  pub fn claim_secret(&mut self, body:&super::physics::Body)->bool {
+   if !self.player.alive() || !body.grounded || self.claimed_secrets.contains(&self.session.room){return false;}
+   let room=&self.session.floor.rooms[self.session.room];
+   if room.feature!=Feature::Combat{return false;}
+   let layout=super::level_design::layout(&self.session.floor,self.session.seed);
+   if !layout.secrets.iter().any(|p|p.x>=room.x as f32 && p.x+p.width<=(room.x+room.width) as f32 && body.x>=p.x && body.x<=p.x+p.width && (body.y-p.y).abs()<0.01){return false;}
+   self.claimed_secrets.push(self.session.room);
+   self.rng=self.rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+   self.inventory.push(loot(&self.session.floor.depth,self.rng,false));
+   true
+  }
   pub fn lever(&mut self)->bool{self.player.alive() && self.session.activate_lever()}
   pub fn advance(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
@@ -261,7 +273,7 @@ pub mod adventure {
   }
   pub fn descend(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
-   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.player.hp=self.player.max_hp.clone();Ok(())
+   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
   }
  }
  #[test] fn combat_controls_room_progress(){
@@ -296,6 +308,23 @@ pub mod adventure {
   a.retreat().unwrap();assert_eq!(a.session().room,0);
   a.advance().unwrap();assert_eq!(a.session().enemies(),0);
   assert!(a.enemy().is_none());assert_eq!(a.inventory.len(),items);assert_eq!(a.progress.xp,xp);
+ }
+ #[test] fn secret_reward_requires_landing_and_is_unique(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  a.advance().unwrap();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let p=layout.secrets[0];
+  let mut body=Body{x:p.x+10.0,y:p.y,vx:0.0,vy:0.0,grounded:false};
+  assert!(!a.claim_secret(&body));
+  body.grounded=true;body.y=240.0;
+  assert!(!a.claim_secret(&body));
+  body.y=p.y;
+  assert!(a.claim_secret(&body));assert_eq!(a.inventory.len(),1);
+  assert!(!a.claim_secret(&body));assert_eq!(a.inventory.len(),1);
+  while a.session().enemies()>0{a.strike().unwrap();}
+  a.retreat().unwrap();a.advance().unwrap();
+  assert!(!a.claim_secret(&body));
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
