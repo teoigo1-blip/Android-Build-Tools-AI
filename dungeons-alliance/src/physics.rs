@@ -4,6 +4,9 @@ pub struct Body {pub x:f32,pub y:f32,pub vx:f32,pub vy:f32,pub grounded:bool}
 pub struct Platform {pub x:f32,pub y:f32,pub width:f32}
 impl Body {
  pub fn step(&mut self,axis:f32,jump:bool,platforms:&[Platform]){
+ self.step_surfaces(axis,jump,platforms.iter());
+ }
+ pub fn step_surfaces<'a>(&mut self,axis:f32,jump:bool,platforms:impl Iterator<Item=&'a Platform>){
  let dt=1.0/60.0;
  self.vx=axis.clamp(-1.0,1.0)*220.0;
  if jump && self.grounded {self.vy=-420.0;}
@@ -11,7 +14,7 @@ impl Body {
  let old_y=self.y;
  self.x+=self.vx*dt;self.y+=self.vy*dt;self.grounded=false;
  if self.vy>=0.0 {
- let landing=platforms.iter().filter(|p|self.x>=p.x && self.x<=p.x+p.width && old_y<=p.y && self.y>=p.y).min_by(|a,b|a.y.total_cmp(&b.y));
+ let landing=platforms.filter(|p|self.x>=p.x && self.x<=p.x+p.width && old_y<=p.y && self.y>=p.y).min_by(|a,b|a.y.total_cmp(&b.y));
  if let Some(p)=landing {self.y=p.y;self.vy=0.0;self.grounded=true;}
  }
  }
