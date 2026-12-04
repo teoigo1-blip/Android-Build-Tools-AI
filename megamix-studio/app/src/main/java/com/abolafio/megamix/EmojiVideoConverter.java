@@ -7,6 +7,13 @@ import android.view.Surface;
 import java.io.File;
 import java.nio.ByteBuffer;
 public final class EmojiVideoConverter {
+ private static Bitmap applyCrop(Bitmap source,RectF crop){
+ if(crop==null)return source;
+ int w=source.getWidth(),h=source.getHeight();
+ int x=Math.max(0,Math.min(w-1,Math.round(crop.left*w))),y=Math.max(0,Math.min(h-1,Math.round(crop.top*h)));
+ int right=Math.max(x+1,Math.min(w,Math.round(crop.right*w))),bottom=Math.max(y+1,Math.min(h,Math.round(crop.bottom*h)));
+ Bitmap result=Bitmap.createBitmap(source,x,y,right-x,bottom-y);if(result!=source)source.recycle();return result;
+ }
  public interface Progress {void update(int percent);}
  public void convert(Context ctx,Uri uri,File output,int resolution,int cell,int mode,float contrast,float brightness,float saturation,float exposure,float gamma,float shadows,float highlights,RectF crop,long startMs,long endMs,Bitmap logo,float wx,float wy,float ws,float wa,float wr,Progress progress) throws Exception {
  MediaMetadataRetriever retriever=new MediaMetadataRetriever();
@@ -18,7 +25,7 @@ public final class EmojiVideoConverter {
  long duration=Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))*1000;
  long startUs=Math.max(0,startMs)*1000;long endUs=endMs==Long.MAX_VALUE?duration:Math.min(duration,endMs*1000);duration=endUs-startUs;if(duration<=0)throw new IllegalArgumentException("Recorte temporal vacío");Bitmap first=AsciiRenderer.frame(retriever,startUs);
  if(first==null)throw new IllegalArgumentException("Video no compatible");
- float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
+ first=applyCrop(first,crop);float ratio=(float)first.getWidth()/first.getHeight();first.recycle();
  int w=Math.max(16,Math.round((ratio>=1?resolution*ratio:resolution)/16f)*16);
  int h=Math.max(16,Math.round((ratio>=1?resolution:resolution/ratio)/16f)*16);
  int fps=30;
@@ -39,11 +46,11 @@ public final class EmojiVideoConverter {
  if(n<frames){long frameTime=startUs+n*1000000/fps;
  Bitmap src;
  if(mode%5==4 && android.os.Build.VERSION.SDK_INT>=27 && (crop==null||(crop.left==0f&&crop.top==0f&&crop.right==1f&&crop.bottom==1f))){
- int sampleW=Math.max(16,Math.min(w,640)),sampleH=Math.max(16,Math.round(sampleW*(float)h/w));
+ int step=Math.max(7,cell); int sampleW=Math.max(16,Math.min(w,2*((w+step-1)/step))),sampleH=Math.max(16,Math.min(h,2*((h+step-1)/step)));
  src=retriever.getScaledFrameAtTime(frameTime,MediaMetadataRetriever.OPTION_CLOSEST,sampleW,sampleH);
  }else src=AsciiRenderer.frame(retriever,frameTime);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
- Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
+ src=applyCrop(src,crop);Bitmap b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);src.recycle();
  Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);if(logo!=null){float x=w*wx,y=h*wy,lw=logo.getWidth()*ws,lh=logo.getHeight()*ws;Paint paint=new Paint(3);paint.setAlpha(Math.round(255*wa));c.save();c.rotate(-wr,x,y);c.drawBitmap(logo,null,new RectF(x-lw/2,y-lh/2,x+lw/2,y+lh/2),paint);c.restore();}}finally{surface.unlockCanvasAndPost(c);b.recycle();}
  }else codec.signalEndOfInputStream();
  long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("Tiempo de espera del codificador agotado");
