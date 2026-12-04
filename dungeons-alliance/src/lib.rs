@@ -144,3 +144,70 @@ pub mod session {
   }
  }
 }
+
+pub mod adventure {
+ use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
+ use num_bigint::BigUint;
+ #[derive(Clone,Debug)]
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64 }
+ #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+ pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
+ impl Adventure {
+  pub fn new(character:Character,seed:u64)->Self {
+   let s=character.stats;
+   let hp=BigUint::from(s.endurance*20);
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed}
+  }
+  pub fn session(&self)->&Session{&self.session}
+  pub fn enemy(&self)->Option<&Fighter>{self.enemy.as_ref()}
+  fn spawn(&mut self){
+   if self.session.enemies()>0 && self.enemy.is_none(){
+    self.enemy=Some(Fighter::enemy(&self.session.floor.depth,self.session.floor.rooms[self.session.room].feature==Feature::Boss));
+   }
+  }
+  pub fn strike(&mut self)->Result<bool,ActionError>{
+   if !self.player.alive(){return Err(ActionError::Dead);}
+   self.spawn();
+   let enemy=self.enemy.as_mut().ok_or(ActionError::NoEnemy)?;
+   enemy.hit(&self.player.attack);
+   if enemy.alive(){self.player.hit(&enemy.attack);return Ok(false);}
+   self.enemy=None;
+   self.session.defeat_enemy();
+   let boss=self.session.floor.rooms[self.session.room].feature==Feature::Boss;
+   let old=self.progress.level.clone();
+   self.progress.award(&self.session.floor.depth*if boss{100u32}else{20u32});
+   let gained=&self.progress.level-&old;
+   self.player.attack+=&gained*3u32;
+   self.player.defense+=&gained;
+   self.player.max_hp+=&gained*10u32;
+   self.player.hp=(&self.player.hp+&gained*10u32).min(self.player.max_hp.clone());
+   self.rng=self.rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+   self.inventory.push(loot(&self.session.floor.depth,self.rng,boss));
+   self.spawn();Ok(true)
+  }
+  pub fn lever(&mut self)->bool{self.player.alive() && self.session.activate_lever()}
+  pub fn advance(&mut self)->Result<(),ActionError>{
+   if !self.player.alive(){return Err(ActionError::Dead);}
+   self.session.advance().map_err(ActionError::Blocked)?;self.enemy=None;self.spawn();Ok(())
+  }
+  pub fn descend(&mut self)->Result<(),ActionError>{
+   if !self.player.alive(){return Err(ActionError::Dead);}
+   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.player.hp=self.player.max_hp.clone();Ok(())
+  }
+ }
+ #[test] fn combat_controls_room_progress(){
+  use crate::characters::{Class,Appearance};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  a.advance().unwrap();
+  assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Enemies)));
+  let count=a.session().enemies();
+  while a.session().enemies()>0{a.strike().unwrap();}
+  assert_eq!(a.inventory.len(),count as usize);
+  assert!(a.enemy().is_none());a.advance().unwrap();
+ }
+ #[test] fn dead_player_cannot_progress(){
+  use crate::characters::{Class,Appearance};
+  let mut a=Adventure::new(Character::new(Class::Mage,Appearance::Female),0);
+  a.player.hp=0u32.into();assert_eq!(a.advance(),Err(ActionError::Dead));assert_eq!(a.strike(),Err(ActionError::Dead));
+ }
+}
