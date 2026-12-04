@@ -87,6 +87,36 @@ pub mod level_design {
  false
  }
  pub fn main_route_valid(l:&Layout)->bool{!l.platforms.is_empty() && l.platforms.windows(2).all(|p|can_cross(p[0],p[1]))}
+ // Validate both the jump onto a secret ledge and the return to its base.
+ pub fn secret_reachable(l:&Layout,secret:Platform)->bool{
+  l.platforms.iter().any(|base|{
+   if secret.x<base.x+8.0 || secret.x+secret.width+16.0>base.x+base.width{return false;}
+   let mut body=Body{x:secret.x-8.0,y:base.y,vx:0.0,vy:0.0,grounded:true};
+   for frame in 0..120{
+    let direction=if body.x<secret.x+secret.width*0.5{1.0}else{0.0};
+    body.step(direction,frame==0,&[*base,secret]);
+    if body.grounded && body.y==secret.y && body.x>=secret.x && body.x<=secret.x+secret.width{
+     for _ in 0..120{
+      let axis=if body.x<secret.x+secret.width+12.0{1.0}else{0.0};
+      body.step(axis,false,&[*base,secret]);
+      if body.grounded && body.y==base.y{return true;}
+     }
+     return false;
+    }
+   }
+   false
+  })
+ }
+ #[test] fn secret_ledges_are_reachable(){
+  for depth in 1..=6u32 {for seed in 0..64 {
+   let f=super::generate(depth.into(),seed);let l=layout(&f,seed);
+   assert!(l.secrets.iter().all(|s|secret_reachable(&l,*s)),"depth {} seed {}",depth,seed);
+  }}
+ }
+ #[test] fn unreachable_secret_is_rejected(){
+  let l=Layout{biome:Biome::Crypt,platforms:vec![Platform{x:0.0,y:240.0,width:640.0}],secrets:vec![]};
+  assert!(!secret_reachable(&l,Platform{x:200.0,y:20.0,width:96.0}));
+ }
  #[test] fn generated_routes_are_crossable(){
  for seed in 0..256 {let f=super::generate(1u32.into(),seed);assert!(main_route_valid(&layout(&f,seed)),"seed {}",seed);}
  }
