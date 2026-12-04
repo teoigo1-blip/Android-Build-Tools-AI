@@ -58,6 +58,8 @@ pub mod level_design {
  #[derive(Clone,Debug)]
  pub struct Layout {pub biome:Biome,pub platforms:Vec<Platform>,pub secrets:Vec<Platform>}
  pub fn layout(floor:&Floor,seed:u64)->Layout {
+ // Mix the full arbitrary-precision depth into the layout seed.
+ let seed=floor.depth.to_u64_digits().iter().fold(seed,|acc,d|acc.rotate_left(17)^d);
  let theme=biome(seed);
  let mut platforms=Vec::new();let mut secrets=Vec::new();
  for (i,r) in floor.rooms.iter().enumerate(){
@@ -87,6 +89,17 @@ pub mod level_design {
  pub fn main_route_valid(l:&Layout)->bool{!l.platforms.is_empty() && l.platforms.windows(2).all(|p|can_cross(p[0],p[1]))}
  #[test] fn generated_routes_are_crossable(){
  for seed in 0..256 {let f=super::generate(1u32.into(),seed);assert!(main_route_valid(&layout(&f,seed)),"seed {}",seed);}
+ }
+ #[test] fn biomes_change_with_depth_and_are_reproducible(){
+  let mut seen=Vec::new();
+  for depth in 1..=12u32 {
+   let f=super::generate(depth.into(),42);
+   let a=layout(&f,42);let b=layout(&f,42);
+   assert_eq!(a.biome,b.biome);
+   assert!(main_route_valid(&a));
+   if !seen.contains(&a.biome){seen.push(a.biome);}
+  }
+  assert_eq!(seen.len(),6);
  }
  #[test] fn impossible_gap_rejected(){
  assert!(!can_cross(Platform{x:0.0,y:240.0,width:100.0},Platform{x:500.0,y:240.0,width:100.0}));
