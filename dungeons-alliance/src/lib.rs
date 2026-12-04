@@ -210,6 +210,12 @@ pub mod adventure {
    if !self.player.alive(){return Err(ActionError::Dead);}
    self.session.advance().map_err(ActionError::Blocked)?;self.enemy=None;self.spawn();Ok(())
   }
+  pub fn retreat(&mut self)->Result<(),ActionError>{
+   if !self.player.alive(){return Err(ActionError::Dead);}
+   // Prevent resetting a wounded enemy by leaving an unfinished encounter.
+   if self.session.enemies()>0{return Err(ActionError::Blocked(MoveError::Enemies));}
+   self.session.retreat().map_err(ActionError::Blocked)?;self.enemy=None;self.spawn();Ok(())
+  }
   pub fn descend(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
    self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.player.hp=self.player.max_hp.clone();Ok(())
@@ -235,6 +241,18 @@ pub mod adventure {
   assert_eq!(a.equipment().len(),1);assert_eq!(a.inventory.len(),1);
   assert!(a.unequip(Slot::Weapon));assert_eq!(a.player.attack,base);
   assert_eq!(a.inventory.len(),2);assert!(!a.equip(99));
+ }
+ #[test] fn retreat_preserves_cleared_encounters(){
+  use crate::characters::{Class,Appearance};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  assert_eq!(a.retreat(),Err(ActionError::Blocked(MoveError::Boundary)));
+  a.advance().unwrap();
+  assert_eq!(a.retreat(),Err(ActionError::Blocked(MoveError::Enemies)));
+  while a.session().enemies()>0{a.strike().unwrap();}
+  let items=a.inventory.len();let xp=a.progress.xp.clone();
+  a.retreat().unwrap();assert_eq!(a.session().room,0);
+  a.advance().unwrap();assert_eq!(a.session().enemies(),0);
+  assert!(a.enemy().is_none());assert_eq!(a.inventory.len(),items);assert_eq!(a.progress.xp,xp);
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
