@@ -149,14 +149,34 @@ pub mod adventure {
  use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
  use num_bigint::BigUint;
  #[derive(Clone,Debug)]
- pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64 }
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item> }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
  impl Adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
    let hp=BigUint::from(s.endurance*20);
-   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed}
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new()}
+  }
+  pub fn equipment(&self)->&[Item]{&self.equipment}
+  fn apply_item(&mut self,item:&Item,add:bool){
+   use super::combat::Slot;
+   let stat=match item.slot {Slot::Weapon|Slot::Ring|Slot::Amulet=>&mut self.player.attack,_=>&mut self.player.defense};
+   if add{*stat+=&item.power;}else{*stat-= &item.power;}
+  }
+  pub fn equip(&mut self,index:usize)->bool{
+   if !self.player.alive() || index>=self.inventory.len(){return false;}
+   let item=self.inventory.remove(index);
+   if let Some(i)=self.equipment.iter().position(|old|old.slot==item.slot){
+    let old=self.equipment.remove(i);self.apply_item(&old,false);self.inventory.push(old);
+   }
+   self.apply_item(&item,true);self.equipment.push(item);true
+  }
+  pub fn unequip(&mut self,slot:super::combat::Slot)->bool{
+   if !self.player.alive(){return false;}
+   if let Some(i)=self.equipment.iter().position(|old|old.slot==slot){
+    let item=self.equipment.remove(i);self.apply_item(&item,false);self.inventory.push(item);true
+   }else{false}
   }
   pub fn session(&self)->&Session{&self.session}
   pub fn enemy(&self)->Option<&Fighter>{self.enemy.as_ref()}
@@ -204,6 +224,17 @@ pub mod adventure {
   while a.session().enemies()>0{a.strike().unwrap();}
   assert_eq!(a.inventory.len(),count as usize);
   assert!(a.enemy().is_none());a.advance().unwrap();
+ }
+ #[test] fn equipment_swap_preserves_stats_and_items(){
+  use crate::{characters::{Class,Appearance},combat::{Slot,Rarity}};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  let base=a.player.attack.clone();
+  for power in [10u32,20]{a.inventory.push(Item{slot:Slot::Weapon,rarity:Rarity::Common,level:1u32.into(),power:power.into(),sprite:"weapon".into()});}
+  assert!(a.equip(0));assert_eq!(a.player.attack,&base+10u32);
+  assert!(a.equip(0));assert_eq!(a.player.attack,&base+20u32);
+  assert_eq!(a.equipment().len(),1);assert_eq!(a.inventory.len(),1);
+  assert!(a.unequip(Slot::Weapon));assert_eq!(a.player.attack,base);
+  assert_eq!(a.inventory.len(),2);assert!(!a.equip(99));
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
