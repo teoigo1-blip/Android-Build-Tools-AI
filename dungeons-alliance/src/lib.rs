@@ -248,6 +248,22 @@ pub mod adventure {
    self.inventory.push(loot(&self.session.floor.depth,self.rng,boss));
    self.spawn();Ok(true)
   }
+  // Fixed-step movement; cache geometry in the caller for the lifetime of a floor.
+  pub fn step_movement(&mut self, body:&mut super::physics::Body, axis:f32, jump:bool, layout:&super::level_design::Layout)->bool {
+   if !self.player.alive() || !axis.is_finite(){return false;}
+   let room=&self.session.floor.rooms[self.session.room];
+   let left=room.x as f32;
+   let right=(room.x+room.width) as f32;
+   let platforms:Vec<_>=layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).copied().collect();
+   body.step(axis,jump,&platforms);
+   body.x=body.x.clamp(left,right);
+   // Recover from a missed bridge jump at the room entrance.
+   if body.y>480.0 {
+    *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+    return false;
+   }
+   self.claim_secret(body)
+  }
   // Called by the movement layer after reaching a secret platform.
   pub fn claim_secret(&mut self, body:&super::physics::Body)->bool {
    if !self.player.alive() || !body.grounded || self.claimed_secrets.contains(&self.session.room){return false;}
@@ -325,6 +341,21 @@ pub mod adventure {
   while a.session().enemies()>0{a.strike().unwrap();}
   a.retreat().unwrap();a.advance().unwrap();
   assert!(!a.claim_secret(&body));
+ }
+ #[test] fn movement_collects_secret_after_real_jump(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  a.advance().unwrap();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let p=layout.secrets[0];
+  let mut body=Body{x:p.x-8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  let mut rewards=0;
+  for frame in 0..120 {
+   let axis=if body.x<p.x+p.width*0.5{1.0}else{0.0};
+   if a.step_movement(&mut body,axis,frame==0,&layout){rewards+=1;}
+  }
+  assert_eq!(rewards,1);assert_eq!(a.inventory.len(),1);
+  assert!(body.grounded);assert_eq!(body.y,p.y);
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
