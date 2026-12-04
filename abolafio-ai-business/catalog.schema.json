@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catálogo autorizado privado",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "authorized",
+      "category",
+      "title",
+      "seller",
+      "source",
+      "verifiedAt",
+      "affiliateUrl",
+      "price",
+      "currency"
+    ],
+    "properties": {
+      "authorized": {
+        "const": true
+      },
+      "category": {
+        "enum": [
+          "bicicletas",
+          "patinetes",
+          "recambios"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1
+      },
+      "seller": {
+        "type": "string",
+        "minLength": 1
+      },
+      "source": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://"
+      },
+      "verifiedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "affiliateUrl": {
+        "type": "string",
+        "pattern": "^https://([a-zA-Z0-9-]+\\.)*aliexpress\\.com(/|\\?)"
+      },
+      "price": {
+        "type": "number",
+        "minimum": 0
+      },
+      "currency": {
+        "const": "EUR"
+      },
+      "brand": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "voltage": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "power": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "range": {
+        "type": "number",
+        "minimum": 0
+      },
+      "compatibility": {
+        "type": "string"
+      },
+      "safety": {
+        "type": "string"
+      },
+      "imageUrl": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://"
+      },
+      "imageRightsSource": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "dependentRequired": {
+      "imageUrl": [
+        "imageRightsSource"
+      ]
+    }
+  }
+}
