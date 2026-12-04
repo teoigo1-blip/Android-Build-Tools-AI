@@ -254,13 +254,20 @@ pub mod adventure {
    let room=&self.session.floor.rooms[self.session.room];
    let left=room.x as f32;
    let right=(room.x+room.width) as f32;
+   let surfaces=layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right);
    let mut platforms=[super::physics::Platform{x:0.0,y:0.0,width:0.0};3];
    let mut count=0;
-   for p in layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right){
-    if count==platforms.len(){return false;} // Current room modules have at most three surfaces.
-    platforms[count]=*p;count+=1;
+   let mut overflow=Vec::new();
+   for p in surfaces {
+    if count<platforms.len(){platforms[count]=*p;count+=1;}
+    else {
+     if overflow.is_empty(){overflow.extend_from_slice(&platforms);}
+     overflow.push(*p);
+    }
    }
-   body.step(axis,jump,&platforms[..count]);
+   // Preserve the allocation-free common case without freezing complex rooms.
+   let active=if overflow.is_empty(){&platforms[..count]}else{overflow.as_slice()};
+   body.step(axis,jump,active);
    body.x=body.x.clamp(left,right);
    // Recover from a missed bridge jump at the room entrance.
    if body.y>480.0 {
@@ -364,6 +371,15 @@ pub mod adventure {
   }
   assert_eq!(rewards,1);assert_eq!(a.inventory.len(),1);
   assert!(body.grounded);assert_eq!(body.y,p.y);
+ }
+ #[test] fn movement_supports_complex_room_geometry(){
+  use crate::{characters::{Class,Appearance},physics::{Body,Platform}};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  let mut layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  for x in [40.0,80.0,120.0,160.0] {layout.platforms.push(Platform{x,y:180.0,width:24.0});}
+  let mut body=Body{x:8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  for _ in 0..10 {a.step_movement(&mut body,1.0,false,&layout);}
+  assert!(body.x>8.0);assert!(body.grounded);
  }
  #[test] fn room_geometry_fits_movement_buffer(){
   for depth in 1..=6u32 {for seed in 0..64 {
