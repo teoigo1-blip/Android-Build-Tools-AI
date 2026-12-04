@@ -58,7 +58,7 @@ public final class VideoConverter {
  }
  if(at>=0){audio.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);ByteBuffer buf=ByteBuffer.allocate(2*1024*1024);while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();buf.clear();long sampleTime=audio.getSampleTime();if(sampleTime<0||sampleTime>=endUs)break;long sampleSize=audio.getSampleSize();if(sampleSize<0)break;if(sampleSize>Integer.MAX_VALUE)throw new IllegalStateException("Muestra AAC demasiado grande");if(sampleSize>buf.capacity())buf=ByteBuffer.allocate((int)sampleSize);int size=audio.readSampleData(buf,0);if(size<0)break;if(audio.getSampleTime()<startUs){audio.advance();continue;}info.set(0,size,audio.getSampleTime()-startUs,(audio.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);mux.writeSampleData(at,buf,info);audio.advance();}}
  if(written!=frames)throw new IllegalStateException("Fotogramas codificados: "+written+" de "+frames);
- if(started){mux.stop();started=false;}
+ if(started){started=false;mux.stop();}
  completed=true;
  progress.update(100);
  }finally{
