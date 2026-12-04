@@ -92,3 +92,55 @@ pub mod level_design {
  assert!(!can_cross(Platform{x:0.0,y:240.0,width:100.0},Platform{x:500.0,y:240.0,width:100.0}));
  }
 }
+
+pub mod session {
+ use super::{generate,Floor,Feature};
+ use num_bigint::BigUint;
+ #[derive(Clone,Debug)]
+ pub struct Session { pub floor:Floor, pub seed:u64, pub room:usize, remaining:Vec<u32>, levers:Vec<bool> }
+ #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+ pub enum MoveError { Enemies, Lever, Boundary, NotExit }
+ impl Session {
+  pub fn new(depth:BigUint,seed:u64)->Self {
+   let floor=generate(depth,seed);
+   let remaining=floor.rooms.iter().map(|r|r.enemies).collect();
+   let levers=vec![false;floor.rooms.len()];
+   Self{floor,seed,room:0,remaining,levers}
+  }
+  pub fn enemies(&self)->u32 {self.remaining[self.room]}
+  pub fn defeat_enemy(&mut self)->bool {
+   if self.remaining[self.room]==0{return false;}
+   self.remaining[self.room]-=1;true
+  }
+  pub fn activate_lever(&mut self)->bool {
+   if self.floor.rooms[self.room].feature!=Feature::Lever{return false;}
+   self.levers[self.room]=true;true
+  }
+  pub fn advance(&mut self)->Result<(),MoveError>{
+   if self.enemies()>0{return Err(MoveError::Enemies);}
+   if self.room+1>=self.floor.rooms.len(){return Err(MoveError::Boundary);}
+   if self.floor.rooms[self.room+1].feature==Feature::MovingPlatform && !self.levers[self.room]{return Err(MoveError::Lever);}
+   self.room+=1;Ok(())
+  }
+  pub fn retreat(&mut self)->Result<(),MoveError>{
+   if self.room==0{return Err(MoveError::Boundary);}
+   self.room-=1;Ok(())
+  }
+  pub fn descend(&mut self)->Result<(),MoveError>{
+   if self.floor.rooms[self.room].feature!=Feature::Exit{return Err(MoveError::NotExit);}
+   *self=Self::new(&self.floor.depth+1u32,self.seed);Ok(())
+  }
+ }
+ #[test] fn boss_and_levers_gate_progress(){
+  for seed in 0..128 {
+   let mut s=Session::new(1u32.into(),seed);
+   assert_eq!(s.descend(),Err(MoveError::NotExit));
+   while s.floor.rooms[s.room].feature!=Feature::Exit {
+    if s.enemies()>0 {assert_eq!(s.advance(),Err(MoveError::Enemies));while s.defeat_enemy(){}}
+    if s.floor.rooms[s.room].feature==Feature::Lever {assert_eq!(s.advance(),Err(MoveError::Lever));assert!(s.activate_lever());}
+    s.advance().unwrap();
+   }
+   s.descend().unwrap();assert_eq!(s.floor.depth,2u32.into());assert_eq!(s.room,0);
+  }
+ }
+}
