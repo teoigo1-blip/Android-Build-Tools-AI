@@ -254,22 +254,30 @@ pub mod adventure {
    let room=&self.session.floor.rooms[self.session.room];
    let left=room.x as f32;
    let right=(room.x+room.width) as f32;
-   let platforms:Vec<_>=layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).copied().collect();
-   body.step(axis,jump,&platforms);
+   let mut platforms=[super::physics::Platform{x:0.0,y:0.0,width:0.0};3];
+   let mut count=0;
+   for p in layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right){
+    if count==platforms.len(){return false;} // Current room modules have at most three surfaces.
+    platforms[count]=*p;count+=1;
+   }
+   body.step(axis,jump,&platforms[..count]);
    body.x=body.x.clamp(left,right);
    // Recover from a missed bridge jump at the room entrance.
    if body.y>480.0 {
     *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
     return false;
    }
-   self.claim_secret(body)
+   self.claim_secret_with_layout(body,layout)
   }
   // Called by the movement layer after reaching a secret platform.
   pub fn claim_secret(&mut self, body:&super::physics::Body)->bool {
+   let layout=super::level_design::layout(&self.session.floor,self.session.seed);
+   self.claim_secret_with_layout(body,&layout)
+  }
+  fn claim_secret_with_layout(&mut self,body:&super::physics::Body,layout:&super::level_design::Layout)->bool {
    if !self.player.alive() || !body.grounded || self.claimed_secrets.contains(&self.session.room){return false;}
    let room=&self.session.floor.rooms[self.session.room];
    if room.feature!=Feature::Combat{return false;}
-   let layout=super::level_design::layout(&self.session.floor,self.session.seed);
    if !layout.secrets.iter().any(|p|p.x>=room.x as f32 && p.x+p.width<=(room.x+room.width) as f32 && body.x>=p.x && body.x<=p.x+p.width && (body.y-p.y).abs()<0.01){return false;}
    self.claimed_secrets.push(self.session.room);
    self.rng=self.rng.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -356,6 +364,15 @@ pub mod adventure {
   }
   assert_eq!(rewards,1);assert_eq!(a.inventory.len(),1);
   assert!(body.grounded);assert_eq!(body.y,p.y);
+ }
+ #[test] fn room_geometry_fits_movement_buffer(){
+  for depth in 1..=6u32 {for seed in 0..64 {
+   let f=super::generate(depth.into(),seed);let l=super::level_design::layout(&f,seed);
+   for r in &f.rooms {let left=r.x as f32;let right=(r.x+r.width) as f32;
+    let n=l.platforms.iter().chain(l.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).count();
+    assert!((1..=3).contains(&n));
+   }
+  }}
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
