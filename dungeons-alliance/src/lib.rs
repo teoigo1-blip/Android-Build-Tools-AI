@@ -255,19 +255,7 @@ pub mod adventure {
    let left=room.x as f32;
    let right=(room.x+room.width) as f32;
    let surfaces=layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right);
-   let mut platforms=[super::physics::Platform{x:0.0,y:0.0,width:0.0};3];
-   let mut count=0;
-   let mut overflow=Vec::new();
-   for p in surfaces {
-    if count<platforms.len(){platforms[count]=*p;count+=1;}
-    else {
-     if overflow.is_empty(){overflow.extend_from_slice(&platforms);}
-     overflow.push(*p);
-    }
-   }
-   // Preserve the allocation-free common case without freezing complex rooms.
-   let active=if overflow.is_empty(){&platforms[..count]}else{overflow.as_slice()};
-   body.step(axis,jump,active);
+   body.step_surfaces(axis,jump,surfaces);
    body.x=body.x.clamp(left,right);
    // Recover from a missed bridge jump at the room entrance.
    if body.y>480.0 {
