@@ -104,6 +104,7 @@ pub mod level_design {
  }
  // Exercise the actual fixed-step physics rather than an analytical jump estimate.
  pub fn can_cross(a:Platform,b:Platform)->bool{
+ if b.x+b.width<a.x || b.x<a.x{return false;}
  if b.x<=a.x+a.width && b.y==a.y{return true;}
  let mut body=Body{x:a.x+a.width-4.0,y:a.y,vx:0.0,vy:0.0,grounded:true};
  for frame in 0..120{
@@ -156,6 +157,11 @@ pub mod level_design {
    if !seen.contains(&a.biome){seen.push(a.biome);}
   }
   assert_eq!(seen.len(),6);
+ }
+ #[test] fn reversed_route_is_rejected(){
+ let a=Platform{x:500.0,y:240.0,width:100.0};
+ let b=Platform{x:0.0,y:240.0,width:100.0};
+ assert!(!can_cross(a,b));
  }
  #[test] fn impossible_gap_rejected(){
  assert!(!can_cross(Platform{x:0.0,y:240.0,width:100.0},Platform{x:500.0,y:240.0,width:100.0}));
