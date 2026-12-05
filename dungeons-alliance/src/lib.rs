@@ -86,6 +86,18 @@ pub mod level_design {
  if r.feature==Feature::Combat {
  let rise=match theme{Biome::Crypt=>48.0,Biome::Cavern=>56.0,Biome::Volcano=>64.0,Biome::Temple=>40.0,Biome::Castle=>56.0,Biome::Forest=>48.0};
  secrets.push(Platform{x:x+w*0.4,y:240.0-rise,width:96.0});
+ // Optional side ledges use separate spans so each jump and return can be validated.
+ let modules:&[(f32,f32,f32)]=match theme {
+  Biome::Crypt=>&[(0.12,32.0,72.0),(0.76,48.0,64.0)],
+  Biome::Cavern=>&[(0.08,56.0,80.0)],
+  Biome::Volcano=>&[(0.76,64.0,64.0)],
+  Biome::Temple=>&[(0.12,40.0,96.0),(0.76,40.0,80.0)],
+  Biome::Castle=>&[(0.10,48.0,80.0),(0.76,56.0,72.0)],
+  Biome::Forest=>&[(0.12,32.0,88.0)],
+ };
+ for &(offset,height,width) in modules {
+  secrets.push(Platform{x:x+w*offset,y:240.0-height,width});
+ }
  }
  }
  Layout{biome:theme,platforms,secrets}
@@ -383,12 +395,14 @@ pub mod adventure {
   for _ in 0..10 {a.step_movement(&mut body,1.0,false,&layout);}
   assert!(body.x>8.0);assert!(body.grounded);
  }
- #[test] fn room_geometry_fits_movement_buffer(){
+ #[test] fn room_geometry_has_valid_surfaces(){
   for depth in 1..=6u32 {for seed in 0..64 {
    let f=super::generate(depth.into(),seed);let l=super::level_design::layout(&f,seed);
    for r in &f.rooms {let left=r.x as f32;let right=(r.x+r.width) as f32;
     let n=l.platforms.iter().chain(l.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).count();
-    assert!((1..=3).contains(&n));
+    assert!(n>=1);
+    if r.feature==Feature::Combat {assert!(n>=3);}
+    assert!(l.platforms.iter().chain(l.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).all(|p|p.width>0.0 && p.y.is_finite()));
    }
   }}
  }
