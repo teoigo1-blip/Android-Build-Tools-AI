@@ -114,6 +114,27 @@ pub mod level_design {
  false
  }
  pub fn main_route_valid(l:&Layout)->bool{!l.platforms.is_empty() && l.platforms.windows(2).all(|p|can_cross(p[0],p[1]))}
+ // Mirror horizontal coordinates to exercise the same physics for return routes.
+ pub fn can_return(a:Platform,b:Platform)->bool {
+  let mirror=|p:Platform| Platform{x:-p.x-p.width,y:p.y,width:p.width};
+  can_cross(mirror(a),mirror(b))
+ }
+ pub fn return_route_valid(l:&Layout)->bool {
+  !l.platforms.is_empty() && l.platforms.windows(2).all(|p|can_return(p[1],p[0]))
+ }
+ #[test] fn generated_bridge_routes_allow_backtracking(){
+  for depth in 1..=6u32 {for seed in 0..256 {
+   let f=super::generate(depth.into(),seed);
+   assert!(return_route_valid(&layout(&f,seed)),"depth {} seed {}",depth,seed);
+  }}
+ }
+ #[test] fn return_validator_rejects_impossible_gap(){
+  let a=Platform{x:500.0,y:240.0,width:100.0};
+  let b=Platform{x:0.0,y:240.0,width:100.0};
+  assert!(!can_return(a,b));
+  assert!(!can_return(b,a));
+ }
+
  // Validate both the jump onto a secret ledge and the return to its base.
  pub fn secret_reachable(l:&Layout,secret:Platform)->bool{
   l.platforms.iter().any(|base|{
