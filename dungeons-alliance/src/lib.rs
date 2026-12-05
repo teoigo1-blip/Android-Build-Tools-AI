@@ -211,6 +211,14 @@ pub mod session {
   pub fn lever_active(&self)->bool {
    self.floor.rooms[self.room].feature==Feature::Lever && self.levers[self.room]
   }
+  // Renderer-facing state for a platform, including when revisiting its room.
+  pub fn platform_unlocked(&self, room:usize)->bool {
+   room.checked_sub(1).map_or(false, |previous| {
+    self.floor.rooms.get(room).map_or(false, |r|r.feature==Feature::MovingPlatform)
+     && self.floor.rooms.get(previous).map_or(false, |r|r.feature==Feature::Lever)
+     && self.levers.get(previous).copied().unwrap_or(false)
+   })
+  }
   pub fn activate_lever(&mut self)->bool {
    if self.floor.rooms[self.room].feature!=Feature::Lever{return false;}
    self.levers[self.room]=true;true
@@ -218,7 +226,7 @@ pub mod session {
   pub fn advance(&mut self)->Result<(),MoveError>{
    if self.enemies()>0{return Err(MoveError::Enemies);}
    if self.room+1>=self.floor.rooms.len(){return Err(MoveError::Boundary);}
-   if self.floor.rooms[self.room+1].feature==Feature::MovingPlatform && !self.levers[self.room]{return Err(MoveError::Lever);}
+   if self.floor.rooms[self.room+1].feature==Feature::MovingPlatform && !self.platform_unlocked(self.room+1){return Err(MoveError::Lever);}
    self.room+=1;Ok(())
   }
   pub fn retreat(&mut self)->Result<(),MoveError>{
@@ -237,10 +245,15 @@ pub mod session {
    s.advance().unwrap();
   }
   assert!(!s.lever_active());
+  assert!(!s.platform_unlocked(s.room+1));
+  assert!(!s.platform_unlocked(0));
+  assert!(!s.platform_unlocked(usize::MAX));
   assert_eq!(s.advance(),Err(MoveError::Lever));
   assert!(s.activate_lever());
   assert!(s.lever_active());
+  assert!(s.platform_unlocked(s.room+1));
   s.advance().unwrap();
+  assert!(s.platform_unlocked(s.room));
   assert!(!s.lever_active());
   s.retreat().unwrap();
   assert!(s.lever_active());
