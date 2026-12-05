@@ -27,9 +27,11 @@ pub fn generate(depth:BigUint, seed:u64)->Floor {
  let mut rooms=Vec::new(); let mut x=0;
  let mut add=|feature,width,enemies| { rooms.push(Room{feature,x,width,enemies}); x+=width; };
  add(Feature::Entry,320,0);
- for _ in 0..8 {
+ let sections=6+((state ^ (state>>32))%5) as usize;
+ for _ in 0..sections {
   state=state.wrapping_mul(6364136223846793005).wrapping_add(1);
-  add(Feature::Combat,640,2+((state>>32)%5) as u32);
+  let width=[576,640,704,768][((state>>24)&3) as usize];
+  add(Feature::Combat,width,2+((state>>32)%5) as u32);
   match (state>>40)%3 {
    0=>add(Feature::Bridge,320,0),
    1=>add(Feature::Trap,320,0),
@@ -42,6 +44,18 @@ pub fn generate(depth:BigUint, seed:u64)->Floor {
 #[cfg(test)]
 mod tests {
  use super::*;
+ #[test] fn floor_shapes_vary(){
+  let mut counts=std::collections::BTreeSet::new();
+  let mut widths=std::collections::BTreeSet::new();
+  for seed in 0..256 {
+   let f=generate(1u32.into(),seed);
+   let combat:Vec<_>=f.rooms.iter().filter(|r|r.feature==Feature::Combat).collect();
+   assert!((6..=10).contains(&combat.len()));
+   counts.insert(combat.len());
+   widths.extend(combat.iter().map(|r|r.width));
+  }
+  assert_eq!(counts.len(),5);assert_eq!(widths.len(),4);
+ }
  #[test] fn no_level_cap(){let mut p=Progress{level:10000u32.into(),..Default::default()};p.award(p.required());assert_eq!(p.level,10001u32.into());}
  #[test] fn layout_order(){for seed in 0..100 {let f=generate(1u32.into(),seed);assert_eq!(f.rooms.first().unwrap().feature,Feature::Entry);assert_eq!(f.rooms[f.rooms.len()-2].feature,Feature::Boss);assert_eq!(f.rooms.last().unwrap().feature,Feature::Exit);for (i,r) in f.rooms.iter().enumerate(){if r.feature==Feature::MovingPlatform{assert_eq!(f.rooms[i-1].feature,Feature::Lever);}}}}
 }
