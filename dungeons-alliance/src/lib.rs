@@ -208,6 +208,9 @@ pub mod session {
    if self.remaining[self.room]==0{return false;}
    self.remaining[self.room]-=1;true
   }
+  pub fn lever_active(&self)->bool {
+   self.floor.rooms[self.room].feature==Feature::Lever && self.levers[self.room]
+  }
   pub fn activate_lever(&mut self)->bool {
    if self.floor.rooms[self.room].feature!=Feature::Lever{return false;}
    self.levers[self.room]=true;true
@@ -226,6 +229,22 @@ pub mod session {
    if self.floor.rooms[self.room].feature!=Feature::Exit{return Err(MoveError::NotExit);}
    *self=Self::new(&self.floor.depth+1u32,self.seed);Ok(())
   }
+ }
+ #[test] fn lever_state_survives_backtracking(){
+  let mut s=(0..128).map(|seed|Session::new(1u32.into(),seed)).find(|s|s.floor.rooms.iter().any(|r|r.feature==Feature::Lever)).unwrap();
+  while s.floor.rooms[s.room].feature!=Feature::Lever {
+   while s.defeat_enemy(){}
+   s.advance().unwrap();
+  }
+  assert!(!s.lever_active());
+  assert_eq!(s.advance(),Err(MoveError::Lever));
+  assert!(s.activate_lever());
+  assert!(s.lever_active());
+  s.advance().unwrap();
+  assert!(!s.lever_active());
+  s.retreat().unwrap();
+  assert!(s.lever_active());
+  s.advance().unwrap();
  }
  #[test] fn boss_and_levers_gate_progress(){
   for seed in 0..128 {
