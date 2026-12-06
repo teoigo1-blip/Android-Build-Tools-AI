@@ -277,14 +277,14 @@ pub mod adventure {
  use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
  use num_bigint::BigUint;
  #[derive(Clone,Debug)]
- pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize> }
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)> }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
  impl Adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
    let hp=BigUint::from(s.endurance*20);
-   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new()}
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new(),lift:None}
   }
   pub fn equipment(&self)->&[Item]{&self.equipment}
   fn apply_item(&mut self,item:&Item,add:bool){
@@ -333,6 +333,9 @@ pub mod adventure {
    self.inventory.push(loot(&self.session.floor.depth,self.rng,boss));
    self.spawn();Ok(true)
   }
+  pub fn active_lift(&self)->Option<super::physics::Platform>{
+   self.lift.filter(|(room,_)|*room==self.session.room).map(|(_,lift)|lift.platform)
+  }
   // Fixed-step movement; cache geometry in the caller for the lifetime of a floor.
   pub fn step_movement(&mut self, body:&mut super::physics::Body, axis:f32, jump:bool, layout:&super::level_design::Layout)->bool {
    if !self.player.alive() || !axis.is_finite(){return false;}
@@ -340,7 +343,19 @@ pub mod adventure {
    let left=room.x as f32;
    let right=(room.x+room.width) as f32;
    let surfaces=layout.platforms.iter().chain(layout.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right);
-   body.step_surfaces(axis,jump,surfaces);
+   if room.feature==Feature::MovingPlatform {
+    let index=self.session.room;
+    if self.lift.as_ref().map(|(i,_)|*i)!=Some(index){
+     self.lift=Some((index,super::physics::Lift{platform:super::physics::Platform{x:left+112.0,y:240.0,width:96.0},low:240.0,high:144.0,enabled:false}));
+    }
+    let (_,lift)=self.lift.as_mut().unwrap();
+    lift.enabled=self.session.platform_unlocked(index);
+    lift.step_with_rider(body);
+    body.step_surfaces(axis,jump,surfaces.chain(std::iter::once(&lift.platform)));
+   }else{
+    self.lift=None;
+    body.step_surfaces(axis,jump,surfaces);
+   }
    body.x=body.x.clamp(left,right);
    // Recover from a missed bridge jump at the room entrance.
    if body.y>480.0 {
@@ -444,6 +459,16 @@ pub mod adventure {
   }
   assert_eq!(rewards,1);assert_eq!(a.inventory.len(),1);
   assert!(body.grounded);assert_eq!(body.y,p.y);
+ }
+ #[test] fn unlocked_room_lift_carries_player(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=(0..128).map(|seed|Adventure::new(Character::new(Class::Warrior,Appearance::Male),seed)).find(|a|a.session.floor.rooms.iter().any(|r|r.feature==Feature::Lever)).unwrap();
+  while a.session.floor.rooms[a.session.room].feature!=Feature::Lever {while a.session.defeat_enemy(){} a.session.advance().unwrap();}
+  assert!(a.lever());a.session.advance().unwrap();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let mut body=Body{x:a.session.floor.rooms[a.session.room].x as f32+160.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  for _ in 0..60 {a.step_movement(&mut body,0.0,false,&layout);}
+  assert_eq!(body.y,144.0);assert!(body.grounded);assert_eq!(a.active_lift().unwrap().y,144.0);
  }
  #[test] fn movement_supports_complex_room_geometry(){
   use crate::{characters::{Class,Appearance},physics::{Body,Platform}};
