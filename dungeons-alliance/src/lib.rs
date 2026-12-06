@@ -277,14 +277,14 @@ pub mod adventure {
  use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
  use num_bigint::BigUint;
  #[derive(Clone,Debug)]
- pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)> }
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)>, trap_cooldown:u32 }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
  impl Adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
    let hp=BigUint::from(s.endurance*20);
-   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new(),lift:None}
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new(),lift:None,trap_cooldown:0}
   }
   pub fn equipment(&self)->&[Item]{&self.equipment}
   fn apply_item(&mut self,item:&Item,add:bool){
@@ -336,6 +336,12 @@ pub mod adventure {
   pub fn active_lift(&self)->Option<super::physics::Platform>{
    self.lift.filter(|(room,_)|*room==self.session.room).map(|(_,lift)|lift.platform)
   }
+  /// World-space hazard bounds and active phase for the renderer.
+  pub fn active_trap(&self)->Option<(f32,f32,bool)>{
+   let room=&self.session.floor.rooms[self.session.room];
+   if room.feature!=Feature::Trap{return None;}
+   Some((room.x as f32+112.0,room.x as f32+208.0,self.trap_cooldown==0))
+  }
   // Fixed-step movement; cache geometry in the caller for the lifetime of a floor.
   pub fn step_movement(&mut self, body:&mut super::physics::Body, axis:f32, jump:bool, layout:&super::level_design::Layout)->bool {
    if !self.player.alive() || !axis.is_finite(){return false;}
@@ -362,6 +368,14 @@ pub mod adventure {
     *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
     return false;
    }
+   self.trap_cooldown=self.trap_cooldown.saturating_sub(1);
+   if let Some((start,end,true))=self.active_trap(){
+    if body.grounded && body.y>=239.0 && body.x>=start && body.x<=end {
+     let damage=(&self.player.max_hp/10u32).max(BigUint::from(1u32));
+     self.player.hp=if self.player.hp>damage{&self.player.hp-&damage}else{0u32.into()};
+     self.trap_cooldown=60;
+    }
+   }
    self.claim_secret_with_layout(body,layout)
   }
   // Called by the movement layer after reaching a secret platform.
@@ -382,17 +396,17 @@ pub mod adventure {
   pub fn lever(&mut self)->bool{self.player.alive() && self.session.activate_lever()}
   pub fn advance(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
-   self.session.advance().map_err(ActionError::Blocked)?;self.enemy=None;self.spawn();Ok(())
+   self.session.advance().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
   }
   pub fn retreat(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
    // Prevent resetting a wounded enemy by leaving an unfinished encounter.
    if self.session.enemies()>0{return Err(ActionError::Blocked(MoveError::Enemies));}
-   self.session.retreat().map_err(ActionError::Blocked)?;self.enemy=None;self.spawn();Ok(())
+   self.session.retreat().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
   }
   pub fn descend(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
-   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
+   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
   }
  }
  #[test] fn combat_controls_room_progress(){
@@ -469,6 +483,22 @@ pub mod adventure {
   let mut body=Body{x:a.session.floor.rooms[a.session.room].x as f32+160.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
   for _ in 0..60 {a.step_movement(&mut body,0.0,false,&layout);}
   assert_eq!(body.y,144.0);assert!(body.grounded);assert_eq!(a.active_lift().unwrap().y,144.0);
+ }
+ #[test] fn trap_damage_has_cooldown_and_airborne_safety(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=(0..128).map(|seed|Adventure::new(Character::new(Class::Warrior,Appearance::Male),seed)).find(|a|a.session.floor.rooms.iter().any(|r|r.feature==Feature::Trap)).unwrap();
+  a.session.room=a.session.floor.rooms.iter().position(|r|r.feature==Feature::Trap).unwrap();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let (start,end,_)=a.active_trap().unwrap();
+  let mut body=Body{x:(start+end)/2.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  let hp=a.player.hp.clone();
+  a.step_movement(&mut body,0.0,true,&layout);assert_eq!(a.player.hp,hp);
+  body.y=240.0;body.vy=0.0;body.grounded=true;
+  a.step_movement(&mut body,0.0,false,&layout);assert!(a.player.hp<hp);
+  let after=a.player.hp.clone();
+  for _ in 0..59{a.step_movement(&mut body,0.0,false,&layout);}
+  assert_eq!(a.player.hp,after);
+  a.step_movement(&mut body,0.0,false,&layout);assert!(a.player.hp<after);
  }
  #[test] fn movement_supports_complex_room_geometry(){
   use crate::{characters::{Class,Appearance},physics::{Body,Platform}};
