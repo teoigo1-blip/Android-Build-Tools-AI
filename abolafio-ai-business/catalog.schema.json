@@ -46,7 +46,7 @@
       },
       "affiliateUrl": {
         "type": "string",
-        "pattern": "^https://([a-zA-Z0-9-]+\\.)*aliexpress\\.com(/|\\?)"
+        "pattern": "^https://s\\.click\\.aliexpress\\.com/e/_[A-Za-z0-9]+/?(?:\\?[^#\\s]*)?(?:#[^\\s]*)?$"
       },
       "price": {
         "type": "number",
@@ -86,7 +86,8 @@
       },
       "imageRightsSource": {
         "type": "string",
-        "format": "uri"
+        "format": "uri",
+        "pattern": "^https://"
       }
     },
     "dependentRequired": {
