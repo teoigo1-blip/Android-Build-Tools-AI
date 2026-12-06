@@ -280,6 +280,8 @@ pub mod adventure {
  pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)>, trap_cooldown:u32 }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
+ #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+ pub enum Attribute { Attack, Defense, Vitality }
  impl Adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
@@ -305,6 +307,17 @@ pub mod adventure {
    if let Some(i)=self.equipment.iter().position(|old|old.slot==slot){
     let item=self.equipment.remove(i);self.apply_item(&item,false);self.inventory.push(item);true
    }else{false}
+  }
+  /// Spend one earned attribute point; invalid or dead characters cannot spend.
+  pub fn spend_point(&mut self, attribute:Attribute)->bool {
+   if !self.player.alive() || self.progress.points==BigUint::from(0u32){return false;}
+   self.progress.points-=1u32;
+   match attribute {
+    Attribute::Attack=>self.player.attack+=2u32,
+    Attribute::Defense=>self.player.defense+=1u32,
+    Attribute::Vitality=>{self.player.max_hp+=10u32;self.player.hp+=10u32;}
+   }
+   true
   }
   pub fn session(&self)->&Session{&self.session}
   pub fn enemy(&self)->Option<&Fighter>{self.enemy.as_ref()}
@@ -408,6 +421,16 @@ pub mod adventure {
    if !self.player.alive(){return Err(ActionError::Dead);}
    self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
   }
+ }
+ #[test] fn earned_attribute_points_are_spendable(){
+  use crate::characters::{Class,Appearance};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  assert!(!a.spend_point(Attribute::Attack));
+  a.progress.award(100u32.into());
+  let attack=a.player.attack.clone();let defense=a.player.defense.clone();let hp=a.player.max_hp.clone();
+  assert!(a.spend_point(Attribute::Attack));assert!(a.spend_point(Attribute::Defense));assert!(a.spend_point(Attribute::Vitality));
+  assert_eq!(a.player.attack,attack+2u32);assert_eq!(a.player.defense,defense+1u32);assert_eq!(a.player.max_hp,hp+10u32);
+  assert!(!a.spend_point(Attribute::Vitality));
  }
  #[test] fn combat_controls_room_progress(){
   use crate::characters::{Class,Appearance};
