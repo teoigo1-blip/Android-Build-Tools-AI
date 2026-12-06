@@ -1,0 +1,27 @@
+name: Dungeons Alliance OpenGame setup
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DISABLE_TELEMETRY: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.11.1'
+      - name: Install official Codex skill
+        run: npx --yes skills@1.9.0 add https://github.com/nexu-io/opengame/tree/skills --skill opengame --global --agent codex --copy --yes
+      - name: Fetch and build Studio
+        run: |
+          git -c filter.lfs.process= -c filter.lfs.smudge= -c filter.lfs.required=false clone --depth 1 --single-branch --branch main https://github.com/nexu-io/opengame.git
+          cd opengame
+          git lfs install --local --skip-smudge
+          npm ci --include=optional
+          npm run build:studio
+          test -f mcp.ts
+          git rev-parse HEAD
