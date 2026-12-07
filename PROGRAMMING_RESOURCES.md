@@ -134,3 +134,182 @@ Inferencia local cuando sea necesaria, herramientas de desarrollo y pruebas Pyth
 
 ## Reglas de adopción
 Fijar versiones y hashes; instalar solo dependencias necesarias; revisar licencias y avisos, medir rendimiento y estabilidad, verificar compilación Android 10–16 ARM64 y páginas 16 KB cuando proceda; no ejecutar instaladores desconocidos ni importar repositorios completos sin revisión. Registrar cambios reales y resultados de pruebas.
+
+## Quinta revisión — herramientas avanzadas
+
+### Editores y entornos de programación
+Editores, análisis de código, árboles sintácticos y control de versiones; evaluar herramientas que funcionen en Android/Termux cuando proceda.
+
+- [microsoft/vscode](https://github.com/microsoft/vscode)
+- [helix-editor/helix](https://github.com/helix-editor/helix)
+- [zed-industries/zed](https://github.com/zed-industries/zed)
+- [neovim/neovim](https://github.com/neovim/neovim)
+- [lapce/lapce](https://github.com/lapce/lapce)
+- [rust-lang/rust-analyzer](https://github.com/rust-lang/rust-analyzer)
+- [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter)
+- [termux/termux-app](https://github.com/termux/termux-app)
+- [git/git](https://github.com/git/git)
+
+### Algoritmos y sistemas Rust
+Grafos, navegación, concurrencia, datos, FFI/WASM, matemáticas y herramientas del compilador.
+
+- [petgraph/petgraph](https://github.com/petgraph/petgraph)
+- [rust-random/rand](https://github.com/rust-random/rand)
+- [tokio-rs/tokio](https://github.com/tokio-rs/tokio)
+- [crossbeam-rs/crossbeam](https://github.com/crossbeam-rs/crossbeam)
+- [rust-lang/regex](https://github.com/rust-lang/regex)
+- [BurntSushi/aho-corasick](https://github.com/BurntSushi/aho-corasick)
+- [rust-lang/hashbrown](https://github.com/rust-lang/hashbrown)
+- [wasm-bindgen/wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)
+- [bytecodealliance/wasmtime](https://github.com/bytecodealliance/wasmtime)
+- [rust-lang/cargo](https://github.com/rust-lang/cargo)
+- [dimforge/nalgebra](https://github.com/dimforge/nalgebra)
+- [rust-itertools/itertools](https://github.com/rust-itertools/itertools)
+- [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs)
+- [rust-lang/log](https://github.com/rust-lang/log)
+- [tokio-rs/tracing](https://github.com/tokio-rs/tracing)
+- [clap-rs/clap](https://github.com/clap-rs/clap)
+
+### Animación y creación 3D
+Modelado, animación esqueletal, formatos glTF, shaders, Vulkan y administración de memoria GPU.
+
+- [blender/blender](https://github.com/blender/blender)
+- [godotengine/godot-cpp](https://github.com/godotengine/godot-cpp)
+- [godot-rust/gdext](https://github.com/godot-rust/gdext)
+- [gltf-rs/gltf](https://github.com/gltf-rs/gltf)
+- [JOML-CI/JOML](https://github.com/JOML-CI/JOML)
+- [g-truc/glm](https://github.com/g-truc/glm)
+- [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets)
+- [KhronosGroup/glTF](https://github.com/KhronosGroup/glTF)
+- [GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)
+- [KhronosGroup/Vulkan-Samples](https://github.com/KhronosGroup/Vulkan-Samples)
+- [KhronosGroup/SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools)
+- [google/shaderc](https://github.com/google/shaderc)
+- [google/skia](https://github.com/google/skia)
+- [guillaumeblanc/ozz-animation](https://github.com/guillaumeblanc/ozz-animation)
+- [NVIDIA-Omniverse/PhysX](https://github.com/NVIDIA-Omniverse/PhysX)
+- [google/draco](https://github.com/google/draco)
+- [KhronosGroup/SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)
+- [KhronosGroup/glslang](https://github.com/KhronosGroup/glslang)
+- [google/dawn](https://github.com/google/dawn)
+
+### Físicas y simulación
+Colisiones, cuerpos rígidos, navegación y simulación; escoger un motor compatible, evitar duplicaciones.
+
+- [erincatto/box2d](https://github.com/erincatto/box2d)
+- [bulletphysics/bullet3](https://github.com/bulletphysics/bullet3)
+- [jrouwe/JoltPhysics](https://github.com/jrouwe/JoltPhysics)
+- [davideberly/GeometricTools](https://github.com/davideberly/GeometricTools)
+- [recastnavigation/recastnavigation](https://github.com/recastnavigation/recastnavigation)
+- [pmndrs/cannon-es](https://github.com/pmndrs/cannon-es)
+- [danfis/libccd](https://github.com/danfis/libccd)
+- [DanielChappuis/reactphysics3d](https://github.com/DanielChappuis/reactphysics3d)
+
+### Audio visual y multimedia
+Procesamiento de audio/vídeo, códecs, filtros y mediciones; priorizar compatibilidad ARM64 y licencias.
+
+- [spotify/pedalboard](https://github.com/spotify/pedalboard)
+- [libsndfile/libsndfile](https://github.com/libsndfile/libsndfile)
+- [xiph/opus](https://github.com/xiph/opus)
+- [xiph/vorbis](https://github.com/xiph/vorbis)
+- [xiph/flac](https://github.com/xiph/flac)
+- [lameproject/lame](https://github.com/lameproject/lame)
+- [GStreamer/gstreamer](https://github.com/GStreamer/gstreamer)
+- [google/angle](https://github.com/google/angle)
+- [KhronosGroup/Vulkan-ValidationLayers](https://github.com/KhronosGroup/Vulkan-ValidationLayers)
+- [image-rs/imageproc](https://github.com/image-rs/imageproc)
+- [mozilla/mozjpeg](https://github.com/mozilla/mozjpeg)
+- [leandromoreira/ffmpeg-libav-tutorial](https://github.com/leandromoreira/ffmpeg-libav-tutorial)
+- [strukturag/libde265](https://github.com/strukturag/libde265)
+- [webmproject/libvpx](https://github.com/webmproject/libvpx)
+- [AOMediaCodec/libavif](https://github.com/AOMediaCodec/libavif)
+- [jcodec/jcodec](https://github.com/jcodec/jcodec)
+- [umjammer/vavi-sound](https://github.com/umjammer/vavi-sound)
+
+### Datos y almacenamiento
+Persistencia local, formatos, bases de datos y herramientas de consulta; escoger opciones ligeras para APK.
+
+- [realm/realm-kotlin](https://github.com/realm/realm-kotlin)
+- [google/leveldb](https://github.com/google/leveldb)
+- [meta/rocksdb](https://github.com/meta/rocksdb)
+- [duckdb/duckdb](https://github.com/duckdb/duckdb)
+- [redis/redis](https://github.com/redis/redis)
+- [jOOQ/jOOQ](https://github.com/jOOQ/jOOQ)
+- [jdbi/jdbi](https://github.com/jdbi/jdbi)
+- [apache/arrow](https://github.com/apache/arrow)
+- [dbeaver/dbeaver](https://github.com/dbeaver/dbeaver)
+- [serde-rs/json](https://github.com/serde-rs/json)
+- [toml-rs/toml](https://github.com/toml-rs/toml)
+- [sqlcipher/sqlcipher](https://github.com/sqlcipher/sqlcipher)
+
+### Web y aplicaciones
+Interfaces, gráficos, aplicaciones web y render interactivo; elegir dependencias mínimas.
+
+- [sveltejs/svelte](https://github.com/sveltejs/svelte)
+- [vuejs/core](https://github.com/vuejs/core)
+- [react/react](https://github.com/react/react)
+- [solidjs/solid](https://github.com/solidjs/solid)
+- [preactjs/preact](https://github.com/preactjs/preact)
+- [tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
+- [chartjs/Chart.js](https://github.com/chartjs/Chart.js)
+- [apache/echarts](https://github.com/apache/echarts)
+- [tradingview/lightweight-charts](https://github.com/tradingview/lightweight-charts)
+- [pixijs/pixijs](https://github.com/pixijs/pixijs)
+- [konvajs/konva](https://github.com/konvajs/konva)
+- [fabricjs/fabric.js](https://github.com/fabricjs/fabric.js)
+- [jgraph/drawio](https://github.com/jgraph/drawio)
+- [electron/electron](https://github.com/electron/electron)
+
+### Desarrollo y QA
+Pruebas, compiladores, sistemas de build, cachés, diagnóstico y actualización controlada de dependencias.
+
+- [google/googletest](https://github.com/google/googletest)
+- [catchorg/Catch2](https://github.com/catchorg/Catch2)
+- [cucumber/cucumber-jvm](https://github.com/cucumber/cucumber-jvm)
+- [microsoft/playwright](https://github.com/microsoft/playwright)
+- [vitest-dev/vitest](https://github.com/vitest-dev/vitest)
+- [jestjs/jest](https://github.com/jestjs/jest)
+- [gradle/gradle-profiler](https://github.com/gradle/gradle-profiler)
+- [google/oss-fuzz](https://github.com/google/oss-fuzz)
+- [ben-manes/gradle-versions-plugin](https://github.com/ben-manes/gradle-versions-plugin)
+- [dependabot/dependabot-core](https://github.com/dependabot/dependabot-core)
+- [renovatebot/renovate](https://github.com/renovatebot/renovate)
+- [jqlang/jq](https://github.com/jqlang/jq)
+- [BurntSushi/ripgrep](https://github.com/BurntSushi/ripgrep)
+- [sharkdp/fd](https://github.com/sharkdp/fd)
+- [openjdk/jdk](https://github.com/openjdk/jdk)
+- [JetBrains/kotlin](https://github.com/JetBrains/kotlin)
+- [google/ksp](https://github.com/google/ksp)
+- [bazelbuild/bazel](https://github.com/bazelbuild/bazel)
+- [ninja-build/ninja](https://github.com/ninja-build/ninja)
+- [Kitware/CMake](https://github.com/Kitware/CMake)
+- [mesonbuild/meson](https://github.com/mesonbuild/meson)
+- [ccache/ccache](https://github.com/ccache/ccache)
+- [mozilla/sccache](https://github.com/mozilla/sccache)
+- [google/flatbuffers](https://github.com/google/flatbuffers)
+- [protocolbuffers/protobuf](https://github.com/protocolbuffers/protobuf)
+
+### Recursos y herramientas de juegos
+Motores adicionales, bibliotecas y herramientas de creación; validar Android, tamaño y calidad antes de migrar.
+
+- [mgerhardy/fips](https://github.com/mgerhardy/fips)
+- [nothings/stb](https://github.com/nothings/stb)
+- [nfrechette/acl](https://github.com/nfrechette/acl)
+- [richgel999/miniz](https://github.com/richgel999/miniz)
+- [aseprite/laf](https://github.com/aseprite/laf)
+- [nesbox/TIC-80](https://github.com/nesbox/TIC-80)
+- [love2d/love](https://github.com/love2d/love)
+- [defold/defold](https://github.com/defold/defold)
+- [armory3d/armory](https://github.com/armory3d/armory)
+- [stride3d/stride](https://github.com/stride3d/stride)
+- [HaxeFlixel/flixel](https://github.com/HaxeFlixel/flixel)
+- [cocos/cocos-engine](https://github.com/cocos/cocos-engine)
+- [raysan5/raygui](https://github.com/raysan5/raygui)
+- [HaxeFoundation/haxe](https://github.com/HaxeFoundation/haxe)
+- [Kode/Kha](https://github.com/Kode/Kha)
+- [jMonkeyEngine/jmonkeyengine](https://github.com/jMonkeyEngine/jmonkeyengine)
+- [libgdx/gdx-ai](https://github.com/libgdx/gdx-ai)
+- [libgdx/box2dlights](https://github.com/libgdx/box2dlights)
+- [libgdx/gdx-liftoff](https://github.com/libgdx/gdx-liftoff)
+
+Candidatos de prioridad: CMake/Ninja/sccache para compilación reproducible; ozz-animation y formatos glTF para animación, Box2D/Jolt/Recast para físicas y navegación, códecs y bibliotecas de audio para exportación, SQLite/formatos compactos para almacenamiento. Verificar licencia y funcionamiento en cada proyecto antes de instalar. No ejecutar código de terceros sin revisión.
