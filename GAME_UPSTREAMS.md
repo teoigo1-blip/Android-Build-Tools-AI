@@ -28,3 +28,24 @@ Catálogo de candidatos para integración incremental; no equivale a instalar de
 2. Comparar FPS, tiempo de fotograma, memoria, tamaño APK y estabilidad contra la versión previa.
 3. Integrar únicamente con mejora demostrada, licencias compatibles y compilación correcta; documentar procedencia y versión.
 4. Localizar los repositorios reales de Earth Evolution y Micro Geometry antes de modificar sus código. No crear duplicados ni reemplazar motores sin evaluación.
+
+## Segunda revisión — recursos adicionales
+
+### Niveles y gráficos
+- [LDtk](https://github.com/deepnight/ldtk) — MIT comprobada; editor visual para diseñar niveles, colisiones y entidades 2D.
+- [Tiled](https://github.com/mapeditor/tiled) — editor alternativo de mapas; comprobar licencia de integración.
+- [Level Generator](https://github.com/sogh/level-generator) — MIT comprobada; generación procedural de salas y laberintos en Rust. Adaptar a plataformas y verificar que siempre exista ruta transitable.
+- [Universal LPC Spritesheet Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator) — personajes por capas, ropa, equipo y animaciones. Licencias variables por capa; conservar créditos y seleccionar recursos compatibles.
+- [2D Assets](https://github.com/Tiddybub/2d-assets) — catálogo de sprites, tiles y UI por género; declaración CC0 del repositorio comprobada, verificar procedencia individual.
+- [Effekseer](https://github.com/effekseer/Effekseer) — MIT comprobada; editor de partículas y efectos 2D/3D; validar coste en móvil.
+
+### Earth Evolution: rendimiento
+- [Voxelize](https://github.com/voxelize/voxelize) — MIT comprobada; revisar optimización de mallas y sectores, incluyendo WASM.
+- [block-mesh-rs](https://github.com/bonsairobo/block-mesh-rs) — algoritmos de mallas voxel; comprobar licencia antes de importar.
+- [FastNoiseLite](https://github.com/Auburn/FastNoiseLite) — MIT comprobada; generar biomas, elevación y variaciones naturales de terreno.
+
+### Audio y multijugador
+- [Kira](https://github.com/tesselode/kira) — audio en Rust; evaluar mezcla y temporización de efectos musicales, licencia y soporte objetivo.
+- [Renet](https://github.com/lucaspoffo/renet) — red multijugador en Rust; evaluar sesiones LAN de Micro Geometry y Dungeons Alliance, no exponer servicios públicos sin necesidad. Validar licencia y soporte móvil.
+
+Prioridad adicional: LDtk + Level Generator + Effekseer para Dungeons Alliance; FastNoiseLite + block-mesh-rs para Earth Evolution; Kira + Renet para Micro Geometry. Todos son candidatos, no dependencias instaladas.
