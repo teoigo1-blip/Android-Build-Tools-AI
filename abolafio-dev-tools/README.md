@@ -19,3 +19,7 @@ python3 -m unittest discover -s abolafio-dev-tools -v
 - Validar una APK real de cada proyecto y registrar los fallos.
 - Incorporar componentes comunes únicamente cuando superen tests, revisión de licencia y métricas de rendimiento.
 - Mantener compatibilidad Android 10–16 y ARM64, sin romper las versiones actuales.
+
+## CI Android
+
+El workflow manual [Abolafio Android Build Check](../.github/workflows/abolafio-android-check.yml) compila Megamix y ASCII Video Studio con JDK 17, Gradle 8.9, SDK 35. Comprueba tests, APK, firma y alineación de 16 KB; publica APK debug e informe durante 7 días si las comprobaciones pasan. También se ejecuta al cambiar el propio workflow. No sustituye una prueba de instalación en Android 16 ARM64.
