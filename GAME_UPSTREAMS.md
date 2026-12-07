@@ -49,3 +49,44 @@ Catálogo de candidatos para integración incremental; no equivale a instalar de
 - [Renet](https://github.com/lucaspoffo/renet) — red multijugador en Rust; evaluar sesiones LAN de Micro Geometry y Dungeons Alliance, no exponer servicios públicos sin necesidad. Validar licencia y soporte móvil.
 
 Prioridad adicional: LDtk + Level Generator + Effekseer para Dungeons Alliance; FastNoiseLite + block-mesh-rs para Earth Evolution; Kira + Renet para Micro Geometry. Todos son candidatos, no dependencias instaladas.
+
+## Tercera revisión — compilación Android nativa y APK
+
+### Rust / Android NDK
+- [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) — compilar bibliotecas Rust para arm64-v8a e integrar con Gradle/JNI.
+- [cargo-apk](https://github.com/rust-mobile/cargo-apk) — empaquetar aplicaciones Rust NativeActivity.
+- [cargo-apk2](https://github.com/slint-ui/cargo-apk2) — alternativa de empaquetado Rust; evaluar compatibilidad.
+- [android-activity](https://github.com/rust-mobile/android-activity) — ciclo de vida Android y eventos nativos.
+- [ndk](https://github.com/rust-mobile/ndk) — bindings Rust del NDK.
+- [cargo-quad-apk](https://github.com/not-fl3/cargo-quad-apk) — APK para Macroquad/Miniquad.
+- [cargo-quad-apk fork](https://github.com/hoklims/cargo-quad-apk) — candidato para Rust moderno, revisar cambios antes de ejecutar.
+
+### Compilación automatizada en GitHub Actions
+- [setup-android](https://github.com/android-actions/setup-android) — SDK y herramientas Android.
+- [setup-ndk](https://github.com/nttld/setup-ndk) — fijar NDK reproducible.
+- [gradle/actions](https://github.com/gradle/actions) — configuración y caché Gradle.
+- [setup-java](https://github.com/actions/setup-java) — JDK reproducible.
+- [rust-toolchain](https://github.com/dtolnay/rust-toolchain) — Rust y targets de compilación.
+
+### Compilar directamente desde teléfono ARM64
+- [Termux packages](https://github.com/termux/termux-packages) — entorno de compilación local con herramientas nativas.
+- [Termux NDK](https://github.com/Lzhiyong/termux-ndk) — toolchain NDK nativa aarch64; verificar versión y compatibilidad.
+- [termux-android-build](https://github.com/Xtratter/termux-android-build) — referencia GPL-3.0 para Gradle/aapt2 ARM64; revisar manualmente scripts y no activar publicación o manejo de credenciales por defecto.
+- [android-build-tools](https://github.com/lonelykonny/android-build-tools) — alternativa de compilación local ARM; preferir cadena nativa, no emulación.
+- [termux-apkbuild](https://github.com/MBanucu/termux-apkbuild) — empaquetado APK/AAR sin Gradle; opción para proyectos simples.
+- [Star2D](https://github.com/star4droid/Star2D) — editor Android de juegos basado en LibGDX/Box2D, con exportación APK; candidato para prototipos.
+
+### Motores y ejemplos Android
+- [SDL](https://github.com/libsdl-org/SDL) — C/C++, audio, controles y empaquetado Android.
+- [raylib](https://github.com/raysan5/raylib) — motor ligero multiplataforma para juegos 2D/3D.
+- [libGDX](https://github.com/libgdx/libgdx) — motor Java multiplataforma Android.
+- [Godot](https://github.com/godotengine/godot) — motor y exportación Android.
+- [Android NDK samples](https://github.com/android/ndk-samples) — referencias oficiales de compilación nativa.
+- [Android games samples](https://github.com/android/games-samples) — ejemplos oficiales de juegos Android.
+- [Oboe](https://github.com/google/oboe) — audio nativo de baja latencia. Incluye ejemplos RhythmGame y OboeDJ; aprovechar también en DJ si procede.
+
+### Criterios de compilación
+- Android 10–16, ABI arm64-v8a, target API según requisitos del proyecto, minSdk 29 si procede. Mantener compatibilidad de páginas de 16 KB con NDK r28+ y verificar APK y bibliotecas nativas. Referencia: https://developer.android.com/guide/practices/page-sizes .
+- Preferir CI de GitHub con SDK, NDK, JDK y Rust fijados; evitar reinstalar tooling innecesario. Verificar los scripts y licencias antes de ejecutar; fijar acciones externas por SHA.
+- Para compilación local en Realme ARM64, evaluar Termux y aapt2 ARM64 sin prometer compatibilidad hasta completar una prueba real.
+- La incorporación efectiva requiere prueba build, firma debug, comprobación ABI y prueba en dispositivo. No registrar éxitos ni APK inexistentes.
