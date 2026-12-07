@@ -296,6 +296,7 @@ pub mod adventure {
   }
   pub fn equip(&mut self,index:usize)->bool{
    if !self.player.alive() || index>=self.inventory.len(){return false;}
+   if self.inventory[index].level>self.progress.level{return false;}
    let item=self.inventory.remove(index);
    if let Some(i)=self.equipment.iter().position(|old|old.slot==item.slot){
     let old=self.equipment.remove(i);self.apply_item(&old,false);self.inventory.push(old);
@@ -441,6 +442,15 @@ pub mod adventure {
   while a.session().enemies()>0{a.strike().unwrap();}
   assert_eq!(a.inventory.len(),count as usize);
   assert!(a.enemy().is_none());a.advance().unwrap();
+ }
+ #[test] fn equipment_requires_character_level(){
+  use crate::{characters::{Class,Appearance},combat::{Slot,Rarity}};
+  let mut a=Adventure::new(Character::new(Class::Warrior,Appearance::Male),42);
+  let base=a.player.attack.clone();
+  a.inventory.push(Item{slot:Slot::Weapon,rarity:Rarity::Common,level:2u32.into(),power:10u32.into(),sprite:"weapon".into()});
+  assert!(!a.equip(0));assert_eq!(a.inventory.len(),1);assert!(a.equipment().is_empty());assert_eq!(a.player.attack,base);
+  a.progress.award(100u32.into());
+  assert!(a.equip(0));assert_eq!(a.player.attack,base+10u32);
  }
  #[test] fn equipment_swap_preserves_stats_and_items(){
   use crate::{characters::{Class,Appearance},combat::{Slot,Rarity}};
