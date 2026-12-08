@@ -50,7 +50,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Ruta-de-Ceniza-Android
-          path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.1.0.apk
+          path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
           if-no-files-found: error
       - name: Habilitar KVM en el runner
         run: |
@@ -67,13 +67,25 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
           script: |
-            adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.1.0.apk
+            adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
             adb logcat -c
             adb shell am start -W -n com.abolafio.rutadeceniza/.MainActivity
+            mkdir -p ruta-qa
+            adb exec-out screencap -p > ruta-qa/menu.png
             adb shell input keyevent 66
+            sleep 2
+            adb exec-out screencap -p > ruta-qa/ruta.png
+            if cmp -s ruta-qa/menu.png ruta-qa/ruta.png; then exit 1; fi
             adb shell input keyevent 22
             adb shell input keyevent 62
             adb shell input keyevent 111
             adb shell pidof com.abolafio.rutadeceniza
             adb shell dumpsys activity activities | grep -Eq 'topResumedActivity.*com.abolafio.rutadeceniza'
             if adb logcat -d -b crash | grep -F 'Process: com.abolafio.rutadeceniza'; then exit 1; fi
+      - name: Conservar capturas del emulador
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ruta-de-Ceniza-Capturas
+          path: ruta-qa/*.png
+          if-no-files-found: ignore

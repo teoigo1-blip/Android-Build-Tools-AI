@@ -26,10 +26,10 @@ done
 
 "$tools/aapt2" compile --dir "$root/android/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$platform" --manifest "$root/android/AndroidManifest.xml" \
-    -o "$work/unzipaligned.apk" "$work/res.zip"
+    -A "$root/android/assets" -o "$work/unzipaligned.apk" "$work/res.zip"
 
 javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$platform" -d "$work/classes" \
-    "$root/android/src/com/abolafio/rutadeceniza/MainActivity.java"
+    "$root"/android/src/com/abolafio/rutadeceniza/*.java
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 29 --lib "$platform" --output "$work/dex" "$work/classes.jar"
 
@@ -53,7 +53,7 @@ if [[ ! -f "$key" ]]; then
 fi
 
 "$tools/zipalign" -P 16 -f 4 "$work/unzipaligned.apk" "$work/aligned.apk"
-artifact="$out/Ruta_de_Ceniza_v0.1.0.apk"
+artifact="$out/Ruta_de_Ceniza_v0.2.0.apk"
 "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey \
     --ks-pass pass:android --key-pass pass:android --out "$artifact" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose "$artifact"

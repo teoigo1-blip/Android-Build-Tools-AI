@@ -3,7 +3,7 @@ const VIEW: f32 = 260.0;
 const CAMPAIGN: usize = 4;
 const MAX_TURRET: u8 = 2;
 const MAX_ENGINE: u8 = 2;
-pub const HEADER: usize = 29;
+pub const HEADER: usize = 38;
 pub const OBJECT_SIZE: usize = 6;
 pub const PACKET_SIZE: usize = HEADER + 64 * OBJECT_SIZE;
 
@@ -60,6 +60,9 @@ pub struct Inventory {
     contract: bool,
     completed: u32,
     kills: u32,
+    circuits: u32,
+    seals: u32,
+    cores: u32,
 }
 impl Default for Inventory {
     fn default() -> Self {
@@ -74,13 +77,17 @@ impl Default for Inventory {
             contract: false,
             completed: 0,
             kills: 0,
+            circuits: 0,
+            seals: 0,
+            cores: 0,
         }
     }
 }
 
-const HULL: [f32; 5] = [100., 125., 155., 195., 240.];
-const SPEED: [f32; 5] = [31., 35., 39., 43., 47.];
-const RECIPES: [(u32, u32, u32); 4] = [(9, 0, 1), (14, 2, 1), (20, 4, 2), (27, 7, 3)];
+const HULL: [f32; 6] = [100., 120., 145., 173., 205., 250.];
+const SPEED: [f32; 6] = [31., 34., 37., 40., 44., 48.];
+const RECIPES: [(u32, u32, u32); 5] = [(9, 0, 1), (10, 1, 1), (13, 2, 1), (21, 4, 2), (29, 6, 3)];
+const TECH: [(u32, u32); 6] = [(0, 0), (0, 0), (1, 0), (1, 0), (2, 0), (0, 1)];
 
 #[derive(Clone)]
 pub struct Game {
@@ -93,6 +100,9 @@ pub struct Game {
     hull: f32,
     energy: f32,
     lane: f32,
+    lateral_speed: f32,
+    surface: f32,
+    boost_locked: bool,
     target: i32,
     elapsed: f32,
     boost: bool,
@@ -129,6 +139,9 @@ impl Game {
             hull: 100.,
             energy: 100.,
             lane: 0.,
+            lateral_speed: 0.,
+            surface: 1.,
+            boost_locked: false,
             target: 0,
             elapsed: 0.,
             boost: false,
@@ -168,6 +181,9 @@ impl Game {
         self.hull = HULL[self.inventory.tier];
         self.elapsed = 0.;
         self.lane = 0.;
+        self.lateral_speed = 0.;
+        self.surface = 1.;
+        self.boost_locked = false;
         self.target = 0;
         self.cooldown = 0.;
         self.hit = 0.;
@@ -253,7 +269,9 @@ impl Game {
         self.hit = 0.48;
         self.hull = (self.hull - amount).max(0.);
         self.fog -= amount * 0.7;
-        self.speed *= 0.70;
+        let impact = (amount / 45.).min(0.52);
+        self.speed *= 1. - impact;
+        self.lateral_speed *= -0.29;
         self.notice(4);
     }
 
@@ -278,10 +296,29 @@ impl Game {
         enemy.hp = enemy.hp.saturating_sub(1 + self.inventory.turret);
         if enemy.hp == 0 {
             self.inventory.kills += 1;
-            self.inventory.scrap += if enemy.kind == Kind::Chief { 12 } else { 3 };
-            self.inventory.alloy += if enemy.kind == Kind::Chief { 5 } else { 1 };
-            self.inventory.credits += if enemy.kind == Kind::Chief { 32 } else { 7 };
-            self.notice(3);
+            let notice = match enemy.kind {
+                Kind::Raider => {
+                    self.inventory.scrap += 3;
+                    self.inventory.alloy += 1;
+                    self.inventory.credits += 7;
+                    self.inventory.seals += 1;
+                    17
+                }
+                Kind::Drone => {
+                    self.inventory.cells += 2;
+                    self.inventory.circuits += 1;
+                    self.inventory.credits += 5;
+                    18
+                }
+                Kind::Chief => {
+                    self.inventory.alloy += 6;
+                    self.inventory.cores += 1;
+                    self.inventory.credits += 32;
+                    19
+                }
+                _ => return,
+            };
+            self.notice(notice);
         }
     }
 
@@ -289,20 +326,47 @@ impl Game {
         if self.mode != Mode::Driving || !delta.is_finite() {
             return;
         }
-        let dt = delta.clamp(0., 0.05);
+        let dt = delta.clamp(0., 0.12);
+        if dt == 0. {
+            return;
+        }
+        let frames = (dt / (1. / 90.)).ceil() as u32;
+        for _ in 0..frames {
+            if self.mode != Mode::Driving {
+                break;
+            }
+            self.advance(dt / frames as f32);
+        }
+    }
+
+    fn advance(&mut self, dt: f32) {
         self.elapsed += dt;
         self.notice_for = (self.notice_for - dt).max(0.);
         self.hit = (self.hit - dt).max(0.);
         self.muzzle = (self.muzzle - dt).max(0.);
         self.cooldown = (self.cooldown - dt).max(0.);
-        self.lane += (self.target as f32 - self.lane) * (1. - (-11. * dt).exp());
-        let turbo = self.boost && self.energy > 2.;
+        let previous_lane = self.lane;
+        let rough = self.leg > 0 && (self.distance + self.leg as f32 * 61.) % 470. > 361.;
+        let grip = if rough { 0.72 } else { 1. };
+        self.surface += (grip - self.surface) * (1. - (-5. * dt).exp());
+        let response =
+            (self.target as f32 - self.lane) * 114. * self.surface - self.lateral_speed * 18.;
+        self.lateral_speed = (self.lateral_speed + response * dt).clamp(-5.4, 5.4);
+        self.lane = (self.lane + self.lateral_speed * dt).clamp(-1.12, 1.12);
+        if !self.boost || self.energy >= 20. {
+            self.boost_locked = false;
+        }
+        if self.energy <= 2. && self.boost {
+            self.boost_locked = true;
+        }
+        let turbo = self.boost && !self.boost_locked;
         self.energy = (self.energy + if turbo { -31. * dt } else { 10. * dt }).clamp(0., 100.);
         let wanted = SPEED[self.inventory.tier]
             + 3. * self.inventory.engine as f32
             + if turbo { 20. } else { 0. }
             - if self.hit > 0. { 8. } else { 0. };
-        self.speed += (wanted - self.speed) * (1. - (-2.9 * dt).exp());
+        let desired = wanted * (0.90 + 0.10 * self.surface);
+        self.speed += ((desired - self.speed) * 3.8 * dt).clamp(-30. * dt, 28. * dt);
         let previous = self.distance;
         self.distance = (self.distance + self.speed * dt).min(LEG);
         let pressure = 27. + self.leg as f32 * 2.0 + self.distance / LEG * 7.;
@@ -316,16 +380,20 @@ impl Game {
         let mut damage: f32 = 0.;
         for item in &mut self.objects {
             if item.kind == Kind::Bolt {
+                let from = item.at - previous - 9.;
                 item.at -= 74. * dt;
-                if item.at <= self.distance + 9.
-                    && !item.used
-                    && (item.lane - self.lane).abs() < 0.35
-                {
-                    damage = damage.max(11.);
+                let to = item.at - self.distance - 9.;
+                if let Some(touch) = crossing(from, to) {
+                    let lane = previous_lane + (self.lane - previous_lane) * touch;
+                    if (item.lane - lane).abs() < 0.28 {
+                        damage = damage.max(11.);
+                    }
                     item.used = true;
                 }
                 continue;
             }
+            let object_before = item.at;
+            let lane_before = item.lane;
             if item.kind.enemy() && item.hp > 0 {
                 let z = item.at - self.distance;
                 if item.kind == Kind::Chief && z > 22. && z < 94. {
@@ -351,9 +419,18 @@ impl Game {
             if item.used || (item.kind.enemy() && item.hp == 0) {
                 continue;
             }
-            if previous + 9. < item.at && self.distance + 9. >= item.at {
+            if let Some(touch) =
+                crossing(object_before - previous - 9., item.at - self.distance - 9.)
+            {
                 item.used = true;
-                if (item.lane - self.lane).abs() >= 0.40 {
+                let player = previous_lane + (self.lane - previous_lane) * touch;
+                let object_lane = lane_before + (item.lane - lane_before) * touch;
+                let half_width = if matches!(item.kind, Kind::Wreck | Kind::Raider | Kind::Chief) {
+                    0.30 + self.inventory.tier as f32 * 0.021
+                } else {
+                    0.44
+                };
+                if (object_lane - player).abs() >= half_width {
                     continue;
                 }
                 match item.kind {
@@ -408,13 +485,18 @@ impl Game {
 
     fn synthesis(&mut self) {
         if let Some(&(scrap, alloy, cells)) = RECIPES.get(self.inventory.tier) {
-            if self.inventory.scrap >= scrap
+            let (circuit, core) = TECH[self.inventory.tier + 1];
+            if self.inventory.circuits >= circuit
+                && self.inventory.cores >= core
+                && self.inventory.scrap >= scrap
                 && self.inventory.alloy >= alloy
                 && self.inventory.cells >= cells
             {
                 self.inventory.scrap -= scrap;
                 self.inventory.alloy -= alloy;
                 self.inventory.cells -= cells;
+                self.inventory.circuits -= circuit;
+                self.inventory.cores -= core;
                 self.inventory.tier += 1;
                 self.hull = (self.hull + 38.).min(HULL[self.inventory.tier]);
                 self.notice(1);
@@ -442,7 +524,7 @@ impl Game {
             }
             (Mode::Paused, 25) => self.mode = Mode::Driving,
             (Mode::Market, 30) => self.start_leg(),
-            (Mode::Market, 31..=37) => self.trade(action),
+            (Mode::Market, 31..=39) => self.trade(action),
             (Mode::Lost, 2) => {
                 self.inventory = self.checkpoint.clone();
                 self.leg = self.checkpoint_leg;
@@ -501,6 +583,37 @@ impl Game {
             }
             37 if !i.contract => {
                 i.contract = true;
+                true
+            }
+            38 if self.leg == 1 && i.seals > 0 => {
+                i.seals -= 1;
+                i.circuits += 1;
+                true
+            }
+            38 if self.leg == 2 && i.seals > 0 => {
+                i.seals -= 1;
+                i.alloy += 3;
+                true
+            }
+            38 if self.leg == 3 && i.seals > 0 => {
+                i.seals -= 1;
+                i.credits += 13;
+                true
+            }
+            39 if self.leg == 1 && i.credits >= 11 => {
+                i.credits -= 11;
+                i.circuits += 1;
+                true
+            }
+            39 if self.leg == 2 && i.credits >= 10 => {
+                i.credits -= 10;
+                i.circuits += 2;
+                true
+            }
+            39 if self.leg == 3 && i.credits >= 22 && i.circuits >= 2 => {
+                i.credits -= 22;
+                i.circuits -= 2;
+                i.cores += 1;
                 true
             }
             _ => false,
@@ -570,7 +683,16 @@ impl Game {
             need.2 as f32,
             count as f32,
             self.flash_lane,
-            self.boost as u8 as f32,
+            (self.boost && !self.boost_locked) as u8 as f32,
+            self.lateral_speed,
+            self.surface,
+            i.circuits as f32,
+            i.seals as f32,
+            i.cores as f32,
+            TECH.get(i.tier + 1).map(|p| p.0).unwrap_or_default() as f32,
+            TECH.get(i.tier + 1).map(|p| p.1).unwrap_or_default() as f32,
+            self.target as f32,
+            self.speed * 3.6,
         ]);
         out
     }
@@ -581,7 +703,7 @@ impl Game {
         }
         let i = &self.checkpoint;
         format!(
-            "1,{},{},{},{},{},{},{},{},{},{},{},{}",
+            "2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.seed,
             self.checkpoint_leg,
             i.scrap,
@@ -593,7 +715,10 @@ impl Game {
             i.engine,
             i.contract as u8,
             i.completed,
-            i.kills
+            i.kills,
+            i.circuits,
+            i.seals,
+            i.cores
         )
     }
 
@@ -603,21 +728,31 @@ impl Game {
             .map(str::parse::<u64>)
             .collect::<Result<Vec<_>, _>>()
             .ok()?;
-        let [version, seed, leg, scrap, alloy, cells, credits, tier, turret, engine, contract, completed, kills] =
-            numbers[..]
-        else {
-            return None;
+        let (
+            &[version, seed, leg, scrap, alloy, cells, credits, mut tier, turret, engine, contract, completed, kills],
+            tail,
+        ) = numbers.split_first_chunk::<13>()?;
+        let (circuits, seals, cores) = match (version, tail) {
+            (1, []) if tier <= 4 => {
+                if tier >= 2 {
+                    tier += 1;
+                }
+                (0, 0, 0)
+            }
+            (2, [circuits, seals, cores]) => (*circuits, *seals, *cores),
+            _ => return None,
         };
-        if version != 1
-            || leg == 0
+        if leg == 0
             || leg > CAMPAIGN as u64
-            || tier > 4
+            || tier > 5
             || turret > 2
             || engine > 2
             || contract > 1
-            || [scrap, alloy, cells, credits, completed, kills]
-                .iter()
-                .any(|&v| v > 100_000)
+            || [
+                scrap, alloy, cells, credits, completed, kills, circuits, seals, cores,
+            ]
+            .iter()
+            .any(|&v| v > 100_000)
         {
             return None;
         }
@@ -635,6 +770,9 @@ impl Game {
             contract: contract == 1,
             completed: completed as u32,
             kills: kills as u32,
+            circuits: circuits as u32,
+            seals: seals as u32,
+            cores: cores as u32,
         };
         game.checkpoint = game.inventory.clone();
         game.mode = if game.leg == CAMPAIGN {
@@ -644,6 +782,10 @@ impl Game {
         };
         Some(game)
     }
+}
+
+fn crossing(from: f32, to: f32) -> Option<f32> {
+    (from > 0. && to <= 0.).then(|| from / (from - to))
 }
 
 #[cfg(test)]
@@ -749,6 +891,8 @@ mod tests {
                     break;
                 }
                 if game.mode == Mode::Market {
+                    game.command(38);
+                    game.command(39);
                     game.command(31);
                     game.command(37);
                     game.command(24);
@@ -786,6 +930,72 @@ mod tests {
             assert!(game.inventory.tier >= 3);
             assert_eq!(Game::load(&game.save()).unwrap().mode, Mode::Won);
         }
+    }
+
+    #[test]
+    fn loot_varies_by_npc_and_trader() {
+        let cases = [
+            (Kind::Raider, (3, 1, 0, 7, 0, 1, 0)),
+            (Kind::Drone, (0, 0, 2, 5, 1, 0, 0)),
+            (Kind::Chief, (0, 6, 0, 32, 0, 0, 1)),
+        ];
+        for (kind, expected) in cases {
+            let mut game = Game::new(1);
+            game.add(kind, 90., 0., 1, 0.);
+            game.shoot();
+            let i = &game.inventory;
+            assert_eq!(
+                (
+                    i.scrap,
+                    i.alloy,
+                    i.cells,
+                    i.credits - 12,
+                    i.circuits,
+                    i.seals,
+                    i.cores
+                ),
+                expected
+            );
+        }
+        let mut game = Game::new(2);
+        game.mode = Mode::Market;
+        game.leg = 1;
+        game.inventory.seals = 3;
+        game.command(38);
+        assert_eq!(game.inventory.circuits, 1);
+        game.leg = 2;
+        game.command(38);
+        assert_eq!(game.inventory.alloy, 3);
+        game.leg = 3;
+        game.command(38);
+        assert_eq!(game.inventory.credits, 25);
+        assert_eq!(game.inventory.seals, 0);
+    }
+
+    #[test]
+    fn migrates_old_checkpoint_and_persists_parts() {
+        let mut game = Game::load("1,42,2,9,7,4,50,2,1,2,0,1,5").unwrap();
+        assert_eq!(game.inventory.tier, 3);
+        game.command(39);
+        let restored = Game::load(&game.save()).unwrap();
+        assert_eq!(restored.inventory.circuits, 2);
+        assert_eq!(restored.inventory.credits, 40);
+    }
+
+    #[test]
+    fn fixed_steps_match_and_vehicle_does_not_teleport_between_lanes() {
+        let mut slow = Game::new(5);
+        slow.command(1);
+        slow.command(14);
+        let mut fast = slow.clone();
+        slow.tick(0.10);
+        for _ in 0..3 {
+            fast.tick(0.10 / 3.);
+        }
+        assert!((slow.lane - fast.lane).abs() < 0.03);
+        assert!(slow.lane > 0. && slow.lane < 0.7);
+        assert_eq!(crossing(3., -1.), Some(0.75));
+        assert_eq!(crossing(-1., -5.), None);
     }
 
     #[test]
