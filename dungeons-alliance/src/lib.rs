@@ -232,7 +232,7 @@ pub mod session {
  #[derive(Clone,Debug)]
  pub struct Session { pub floor:Floor, pub seed:u64, pub room:usize, remaining:Vec<u32>, levers:Vec<bool> }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
- pub enum MoveError { Enemies, Lever, Boundary, NotExit }
+ pub enum MoveError { Enemies, Lever, Boundary, NotExit, Obstacle }
  impl Session {
   pub fn new(depth:BigUint,seed:u64)->Self {
    let floor=generate(depth,seed);
@@ -314,7 +314,7 @@ pub mod adventure {
  use super::{Progress,Feature,session::{Session,MoveError},combat::{Fighter,Item,loot},characters::Character};
  use num_bigint::BigUint;
  #[derive(Clone,Debug)]
- pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)>, trap_cooldown:u32 }
+ pub struct Adventure { session:Session, pub progress:Progress, pub player:Fighter, pub inventory:Vec<Item>, enemy:Option<Fighter>, rng:u64, equipment:Vec<Item>, claimed_secrets:Vec<usize>, lift:Option<(usize,super::physics::Lift)>, trap_cooldown:u32, bridge_crossed:bool }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
  pub enum ActionError { Dead, NoEnemy, Blocked(MoveError) }
  #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -323,7 +323,7 @@ pub mod adventure {
   pub fn new(character:Character,seed:u64)->Self {
    let s=character.stats;
    let hp=BigUint::from(s.endurance*20);
-   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new(),lift:None,trap_cooldown:0}
+   Self{session:Session::new(1u32.into(),seed),progress:Progress::default(),player:Fighter{hp:hp.clone(),max_hp:hp,attack:(s.strength.max(s.magic)*3).into(),defense:s.endurance.into()},inventory:Vec::new(),enemy:None,rng:seed,equipment:Vec::new(),claimed_secrets:Vec::new(),lift:None,trap_cooldown:0,bridge_crossed:false}
   }
   pub fn equipment(&self)->&[Item]{&self.equipment}
   fn apply_item(&mut self,item:&Item,add:bool){
@@ -419,6 +419,7 @@ pub mod adventure {
     *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
     return false;
    }
+   if room.feature==Feature::Bridge && body.grounded && body.y==240.0 && body.x>=right-16.0 {self.bridge_crossed=true;}
    self.trap_cooldown=self.trap_cooldown.saturating_sub(1);
    if let Some((start,end,true))=self.active_trap(){
     if body.grounded && body.y>=239.0 && body.x>=start && body.x<=end {
@@ -447,17 +448,18 @@ pub mod adventure {
   pub fn lever(&mut self)->bool{self.player.alive() && self.session.activate_lever()}
   pub fn advance(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
-   self.session.advance().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
+   if self.session.floor.rooms[self.session.room].feature==Feature::Bridge && !self.bridge_crossed{return Err(ActionError::Blocked(MoveError::Obstacle));}
+   self.session.advance().map_err(ActionError::Blocked)?;self.bridge_crossed=false;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
   }
   pub fn retreat(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
    // Prevent resetting a wounded enemy by leaving an unfinished encounter.
    if self.session.enemies()>0{return Err(ActionError::Blocked(MoveError::Enemies));}
-   self.session.retreat().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
+   self.session.retreat().map_err(ActionError::Blocked)?;self.bridge_crossed=false;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.spawn();Ok(())
   }
   pub fn descend(&mut self)->Result<(),ActionError>{
    if !self.player.alive(){return Err(ActionError::Dead);}
-   self.session.descend().map_err(ActionError::Blocked)?;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
+   self.session.descend().map_err(ActionError::Blocked)?;self.bridge_crossed=false;self.enemy=None;self.lift=None;self.trap_cooldown=0;self.claimed_secrets.clear();self.player.hp=self.player.max_hp.clone();Ok(())
   }
  }
  #[test] fn earned_attribute_points_are_spendable(){
@@ -589,6 +591,28 @@ pub mod adventure {
     assert!(l.platforms.iter().chain(l.secrets.iter()).filter(|p|p.x>=left && p.x+p.width<=right).all(|p|p.width>0.0 && p.y.is_finite()));
    }
   }}
+ }
+ #[test] fn bridge_requires_physical_crossing(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=(0..128).map(|seed|Adventure::new(Character::new(Class::Warrior,Appearance::Male),seed)).find(|a|a.session.floor.rooms.iter().any(|r|r.feature==Feature::Bridge)).unwrap();
+  a.session.room=a.session.floor.rooms.iter().position(|r|r.feature==Feature::Bridge).unwrap();
+  let room=a.session.floor.rooms[a.session.room].clone();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let left=room.x as f32;let right=(room.x+room.width) as f32;
+  assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
+  let mut body=Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  let edge=layout.platforms.iter().find(|p|p.x==left).unwrap();
+  let jump_at=edge.x+edge.width-8.0;
+  let mut jumped=false;
+  for _ in 0..180 {
+   let jump=!jumped && body.x>=jump_at && body.grounded;
+   jumped|=jump;
+   a.step_movement(&mut body,if body.x<right-8.0{1.0}else{0.0},jump,&layout);
+  }
+  assert!(jumped && body.grounded && body.x>=right-16.0);
+  assert!(a.advance().is_ok());
+  a.retreat().unwrap();
+  assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
  }
  #[test] fn dead_player_cannot_progress(){
   use crate::characters::{Class,Appearance};
