@@ -612,6 +612,11 @@ pub mod adventure {
   }
   assert!(jumped && body.grounded && body.x>=right-16.0);
   assert!(a.advance().is_ok());
+  // Retreat is intentionally blocked until the next room's encounter is cleared.
+  if a.session.enemies()>0 {
+   assert_eq!(a.retreat(),Err(ActionError::Blocked(MoveError::Enemies)));
+   while a.session.defeat_enemy(){}
+  }
   a.retreat().unwrap();
   assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
  }
