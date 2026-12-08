@@ -1,0 +1,42 @@
+name: Ruta de Ceniza Android
+
+on:
+  push:
+    branches:
+      - ruta-de-ceniza/android
+    paths:
+      - 'ruta-de-ceniza/**'
+      - '.github/workflows/ruta-de-ceniza-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruta-de-ceniza-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar Rust y Android
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          rustup default 1.91.1
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - name: Probar el motor
+        run: cargo test --locked --manifest-path ruta-de-ceniza/engine/Cargo.toml
+      - name: Compilar y verificar APK
+        run: bash ruta-de-ceniza/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruta-de-Ceniza-Android
+          path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.1.0.apk
+          if-no-files-found: error
