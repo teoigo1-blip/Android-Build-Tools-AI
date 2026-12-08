@@ -12,7 +12,26 @@ impl Progress {
  pub fn required(&self)->BigUint { &self.level * &self.level * 100u32 }
  pub fn award(&mut self, xp:BigUint) {
   self.xp += xp;
-  loop { let cost=self.required(); if self.xp<cost {break;} self.xp-=cost; self.level+=1u32; self.points+=3u32; }
+  // Sum squared level costs exactly, then find the affordable level count.
+  // Exponential bracketing and binary search avoid one iteration per level.
+  let cost = |n: &BigUint| -> BigUint {
+   let end = &self.level + n;
+   let prefix = |x: &BigUint| -> BigUint {
+    if *x == BigUint::from(0u32) { return 0u32.into(); }
+    x * (x - 1u32) * (x * 2u32 - 1u32) / 6u32
+   };
+   (prefix(&end) - prefix(&self.level)) * 100u32
+  };
+  let mut lo = BigUint::from(0u32);
+  let mut hi = BigUint::from(1u32);
+  while cost(&hi) <= self.xp { lo = hi.clone(); hi *= 2u32; }
+  while &hi - &lo > BigUint::from(1u32) {
+   let mid = (&hi + &lo) / 2u32;
+   if cost(&mid) <= self.xp { lo = mid; } else { hi = mid; }
+  }
+  self.xp -= cost(&lo);
+  self.level += &lo;
+  self.points += lo * 3u32;
  }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +74,24 @@ mod tests {
    widths.extend(combat.iter().map(|r|r.width));
   }
   assert_eq!(counts.len(),5);assert_eq!(widths.len(),4);
+ }
+ #[test] fn bulk_xp_matches_incremental_costs(){
+  for start in [1u32, 7, 10000] {
+   for count in [0u32, 1, 2, 17, 100] {
+    let mut p=Progress{level:start.into(),..Default::default()};
+    let xp:BigUint=(start..start+count).map(|l| BigUint::from(l)*l*100u32).sum();
+    p.award(xp+37u32);
+    assert_eq!(p.level,BigUint::from(start+count));
+    assert_eq!(p.points,BigUint::from(count*3));
+    assert_eq!(p.xp,BigUint::from(37u32));
+   }
+  }
+ }
+ #[test] fn bulk_xp_handles_billion_levels(){
+  let n=BigUint::from(1_000_000_000u32);
+  let xp=&n*(&n+1u32)*(&n*2u32+1u32)/6u32*100u32;
+  let mut p=Progress::default();p.award(xp);
+  assert_eq!(p.level,&n+1u32);assert_eq!(p.points,&n*3u32);assert_eq!(p.xp,0u32.into());
  }
  #[test] fn no_level_cap(){let mut p=Progress{level:10000u32.into(),..Default::default()};p.award(p.required());assert_eq!(p.level,10001u32.into());}
  #[test] fn layout_order(){for seed in 0..100 {let f=generate(1u32.into(),seed);assert_eq!(f.rooms.first().unwrap().feature,Feature::Entry);assert_eq!(f.rooms[f.rooms.len()-2].feature,Feature::Boss);assert_eq!(f.rooms.last().unwrap().feature,Feature::Exit);for (i,r) in f.rooms.iter().enumerate(){if r.feature==Feature::MovingPlatform{assert_eq!(f.rooms[i-1].feature,Feature::Lever);}}}}
