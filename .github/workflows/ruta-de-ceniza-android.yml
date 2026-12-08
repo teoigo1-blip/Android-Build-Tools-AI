@@ -41,6 +41,7 @@ jobs:
           set -o pipefail
           "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: Probar el motor
         run: cargo test --locked --manifest-path ruta-de-ceniza/engine/Cargo.toml
@@ -51,3 +52,28 @@ jobs:
           name: Ruta-de-Ceniza-Android
           path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.1.0.apk
           if-no-files-found: error
+      - name: Habilitar KVM en el runner
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Verificar instalación y arranque en Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: |
+            adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.1.0.apk
+            adb logcat -c
+            adb shell am start -W -n com.abolafio.rutadeceniza/.MainActivity
+            adb shell input keyevent 66
+            adb shell input keyevent 22
+            adb shell input keyevent 62
+            adb shell input keyevent 111
+            adb shell pidof com.abolafio.rutadeceniza
+            adb shell dumpsys activity activities | grep -Eq 'topResumedActivity.*com.abolafio.rutadeceniza'
+            if adb logcat -d -b crash | grep -F 'Process: com.abolafio.rutadeceniza'; then exit 1; fi
