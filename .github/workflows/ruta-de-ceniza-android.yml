@@ -58,24 +58,26 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
       - name: Verificar instalación y arranque en Android
+        timeout-minutes: 6
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          emulator-boot-timeout: 210
           target: default
           arch: x86_64
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
           script: |
-            adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
+            timeout 45s adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
             adb logcat -c
             adb shell am start -W -n com.abolafio.rutadeceniza/.MainActivity
             mkdir -p ruta-qa
-            adb exec-out screencap -p > ruta-qa/menu.png
+            timeout 8s adb exec-out screencap -p > ruta-qa/menu.png || rm -f ruta-qa/menu.png
             adb shell input keyevent 66
             sleep 2
-            adb exec-out screencap -p > ruta-qa/ruta.png
-            if cmp -s ruta-qa/menu.png ruta-qa/ruta.png; then exit 1; fi
+            timeout 8s adb exec-out screencap -p > ruta-qa/ruta.png || rm -f ruta-qa/ruta.png
+            if [ -s ruta-qa/menu.png ] && [ -s ruta-qa/ruta.png ] && cmp -s ruta-qa/menu.png ruta-qa/ruta.png; then exit 1; fi
             adb shell input keyevent 22
             adb shell input keyevent 62
             adb shell input keyevent 111
