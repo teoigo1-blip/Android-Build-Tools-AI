@@ -324,15 +324,26 @@ final class RoadRenderer implements GLSurfaceView.Renderer {
     }
 
     private static final class Geometry {
-        final FloatBuffer data;
-        Geometry(int size){data=ByteBuffer.allocateDirect(size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();}
+        FloatBuffer data;
+        Geometry(int size){data=buffer(size);}
+        private static FloatBuffer buffer(int size){
+            return ByteBuffer.allocateDirect(size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        }
         void clear(){data.clear();}
+        private void reserveTriangle(){
+            if(data.remaining()>=27)return;
+            FloatBuffer bigger=buffer(Math.max(data.capacity()*2,data.position()+27));
+            data.flip();
+            bigger.put(data);
+            data=bigger;
+        }
         void tri(float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,int color){
             float ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az;
             float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
             float n=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
             if(n<.000001f)return;
             nx/=n;ny/=n;nz/=n;
+            reserveTriangle();
             float r=(color>>16&255)/255f,g=(color>>8&255)/255f,b=(color&255)/255f;
             vertex(ax,ay,az,nx,ny,nz,r,g,b);vertex(bx,by,bz,nx,ny,nz,r,g,b);vertex(cx,cy,cz,nx,ny,nz,r,g,b);
         }
