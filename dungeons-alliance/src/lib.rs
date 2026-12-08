@@ -607,7 +607,8 @@ pub mod adventure {
   for _ in 0..180 {
    let jump=!jumped && body.x>=jump_at && body.grounded;
    jumped|=jump;
-   a.step_movement(&mut body,if body.x<right-8.0{1.0}else{0.0},jump,&layout);
+   let direction=if body.x<right-8.0{1.0}else{0.0};
+   a.step_movement(&mut body,direction,jump,&layout);
   }
   assert!(jumped && body.grounded && body.x>=right-16.0);
   assert!(a.advance().is_ok());
