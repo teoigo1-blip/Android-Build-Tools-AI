@@ -39,8 +39,8 @@ public final class VideoConverter {
  if(Thread.currentThread().isInterrupted())throw new InterruptedException();
  if(n<frames){long frameTime=startUs+n*1000000/fps;
  Bitmap src;
- if(mode%5==4 && android.os.Build.VERSION.SDK_INT>=27 && (crop==null||(crop.left==0f&&crop.top==0f&&crop.right==1f&&crop.bottom==1f))){
- int step=Math.max(7,cell); int sampleW=Math.max(16,Math.min(w,2*((w+step-1)/step))),sampleH=Math.max(16,Math.min(h,2*((h+step-1)/step)));
+ if(android.os.Build.VERSION.SDK_INT>=27 && (crop==null||(crop.left==0f&&crop.top==0f&&crop.right==1f&&crop.bottom==1f))){
+ int step=mode%5==4?Math.max(7,cell):Math.max(1,cell); int sampleW=Math.max(16,Math.min(w,2*((w+step-1)/step))),sampleH=Math.max(16,Math.min(h,2*((h+step-1)/step)));
  src=retriever.getScaledFrameAtTime(frameTime,MediaMetadataRetriever.OPTION_CLOSEST,sampleW,sampleH);
  }else src=AsciiRenderer.frame(retriever,frameTime);
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
