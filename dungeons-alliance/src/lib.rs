@@ -416,6 +416,7 @@ pub mod adventure {
    body.x=body.x.clamp(left,right);
    // Recover from a missed bridge jump at the room entrance.
    if body.y>480.0 {
+    self.bridge_crossed=false;
     *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
     return false;
    }
@@ -618,6 +619,19 @@ pub mod adventure {
    while a.session.defeat_enemy(){}
   }
   a.retreat().unwrap();
+  assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
+ }
+ #[test] fn falling_after_crossing_requires_crossing_again(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=(0..128).map(|seed|Adventure::new(Character::new(Class::Warrior,Appearance::Male),seed)).find(|a|a.session.floor.rooms.iter().any(|r|r.feature==Feature::Bridge)).unwrap();
+  a.session.room=a.session.floor.rooms.iter().position(|r|r.feature==Feature::Bridge).unwrap();
+  let room=a.session.floor.rooms[a.session.room].clone();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let mut body=Body{x:(room.x+room.width) as f32-8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  a.step_movement(&mut body,0.0,false,&layout);
+  assert!(a.bridge_crossed);
+  body.y=500.0;body.grounded=false;
+  a.step_movement(&mut body,0.0,false,&layout);
   assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
  }
  #[test] fn dead_player_cannot_progress(){
