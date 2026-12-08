@@ -5,13 +5,16 @@ on:
   push:
     paths:
       - '.github/workflows/abolafio-android-check.yml'
+      - 'megamix-studio/**'
+      - 'ascii-video-studio/**'
+      - 'abolafio-dev-tools/**'
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -23,10 +26,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # ubuntu-latest already provides Android command-line tools.
+      # Pin the runner image with Android SDK preinstalled.
       # Avoid setup-android requesting the retired SDK package 'tools'.
       - name: Check preinstalled Android SDK
-        run: sdkmanager --version
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+          test -x "$manager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          dirname "$manager" >> "$GITHUB_PATH"
+          "$manager" --version
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
