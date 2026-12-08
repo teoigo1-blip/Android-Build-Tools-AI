@@ -59,7 +59,7 @@ public final class EmojiVideoConverter {
  boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
  try{if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}
  }finally{codec.releaseOutputBuffer(index,false);}if(eos){if(n<frames)throw new IllegalStateException("Fin prematuro del codificador");break;}
- }else if(n<frames)break;
+ }else if(n<frames){if(n-written<4)break;if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("Codificador bloqueado con fotogramas pendientes");}
  }
  int percent=(int)(n*95/Math.max(1,frames));if(percent!=lastProgress){lastProgress=percent;progress.update(percent);}
  }
