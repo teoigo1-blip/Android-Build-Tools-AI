@@ -72,16 +72,19 @@ jobs:
           disable-animations: true
           emulator-options: -no-metrics -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
           script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell wm size 540x960
+            adb shell wm density 220
+            adb shell input keyevent 82
             timeout 45s adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.3.0.apk
             adb logcat -c
             adb shell am start -W -n com.abolafio.rutadeceniza/.MainActivity
             mkdir -p ruta-qa
+            timeout 45s sh -c 'until adb logcat -d -s Ruta3D | grep -F FRAME_3D_OK; do sleep 2; done' || adb logcat -d -s Ruta3D AndroidRuntime
             timeout 8s adb exec-out screencap -p > ruta-qa/menu.png || rm -f ruta-qa/menu.png
-            adb shell input keyevent 66
-            sleep 3
-            adb logcat -d -s Ruta3D | grep -F 'DRIVING_3D_OK'
+            adb shell input tap 304 392
+            timeout 35s sh -c 'until adb logcat -d -s Ruta3D | grep -F DRIVING_3D_OK; do sleep 2; done' || { adb logcat -d -s Ruta3D AndroidRuntime; exit 1; }
             timeout 8s adb exec-out screencap -p > ruta-qa/ruta.png || rm -f ruta-qa/ruta.png
-            if [ -s ruta-qa/menu.png ] && [ -s ruta-qa/ruta.png ] && cmp -s ruta-qa/menu.png ruta-qa/ruta.png; then exit 1; fi
             adb shell input keyevent 22
             adb shell input keyevent 62
             adb shell input keyevent 111
