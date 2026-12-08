@@ -50,13 +50,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Ruta-de-Ceniza-Android
-          path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
+          path: ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.3.0.apk
           if-no-files-found: error
       - name: Habilitar KVM en el runner
         run: |
           test -c /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
+          rm -rf "${RUNNER_TEMP}/ruta-android-sdk/ndk"
+          df -h .
       - name: Verificar instalación y arranque en Android
         timeout-minutes: 6
         uses: reactivecircus/android-emulator-runner@v2
@@ -66,16 +68,18 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_5
+          disk-size: 2048M
           disable-animations: true
-          emulator-options: -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
+          emulator-options: -no-metrics -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none
           script: |
-            timeout 45s adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.2.0.apk
+            timeout 45s adb install ruta-de-ceniza/dist/Ruta_de_Ceniza_v0.3.0.apk
             adb logcat -c
             adb shell am start -W -n com.abolafio.rutadeceniza/.MainActivity
             mkdir -p ruta-qa
             timeout 8s adb exec-out screencap -p > ruta-qa/menu.png || rm -f ruta-qa/menu.png
             adb shell input keyevent 66
-            sleep 2
+            sleep 3
+            adb logcat -d -s Ruta3D | grep -F 'DRIVING_3D_OK'
             timeout 8s adb exec-out screencap -p > ruta-qa/ruta.png || rm -f ruta-qa/ruta.png
             if [ -s ruta-qa/menu.png ] && [ -s ruta-qa/ruta.png ] && cmp -s ruta-qa/menu.png ruta-qa/ruta.png; then exit 1; fi
             adb shell input keyevent 22

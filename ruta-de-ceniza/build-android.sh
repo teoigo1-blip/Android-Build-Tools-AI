@@ -53,7 +53,7 @@ if [[ ! -f "$key" ]]; then
 fi
 
 "$tools/zipalign" -P 16 -f 4 "$work/unzipaligned.apk" "$work/aligned.apk"
-artifact="$out/Ruta_de_Ceniza_v0.2.0.apk"
+artifact="$out/Ruta_de_Ceniza_v0.3.0.apk"
 "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey \
     --ks-pass pass:android --key-pass pass:android --out "$artifact" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose "$artifact"

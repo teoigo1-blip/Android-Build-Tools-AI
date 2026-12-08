@@ -1,4 +1,4 @@
-# Ruta de Ceniza 0.2.0
+# Ruta de Ceniza 0.3.0
 
 Prototipo jugable independiente inspirado en la premisa de la supervivencia en carretera.
 Cuatro sectores de 1.250 metros, seis vehículos, niebla, bandidos, drones y un miniboss.
@@ -7,7 +7,7 @@ En los puestos se puede comprar, vender, intercambiar, mejorar la torreta o el m
 El último puesto visitado se guarda en el dispositivo.
 
 Aplicación Android sin permisos de red. El motor de juego e inventario está en Rust.
-La actividad Android recibe una instantánea del motor, dibuja con Canvas y traduce los controles táctiles.
+La actividad Android pasa una instantánea al renderizador 3D y dibuja la interfaz con Canvas.
 
 ## Compilación en Linux
 
@@ -31,3 +31,11 @@ reemplazar la aplicación, por lo que corresponde exportar o conservar la clave 
 El APK incluye todo el arte. Para regenerarlo desde Linux, ejecuta desde esta carpeta
 `blender -b -t 2 --python tools/crear_vehiculos.py` y luego
 `python3 tools/crear_sprites.py` con Pillow instalado.
+
+## 0.3.0 · Renderizado 3D
+
+- OpenGL ES 3.0 con cámara de persecución y búfer de profundidad.
+- Asfalto, arcenes, relieve, vehículos, obstáculos, drones y botín con geometría.
+- Mallas originales de Blender, iluminación, cielo y niebla calculados en la GPU.
+- El simulador en Rust conserva el combate, el inventario y los guardados anteriores.
+- Android 10 o superior y dispositivo compatible con OpenGL ES 3.0.

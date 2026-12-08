@@ -4,15 +4,17 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.LinearGradient;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.Shader;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Bundle;
+import android.opengl.GLSurfaceView;
+import android.widget.FrameLayout;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,13 +29,31 @@ public final class MainActivity extends Activity {
     static native String checkpoint();
 
     private RoadView road;
+    private GLSurfaceView surface;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         SharedPreferences prefs = getSharedPreferences("ruta-ceniza-v1", MODE_PRIVATE);
         initialize(System.nanoTime(), prefs.getString("checkpoint", ""));
-        road = new RoadView(this, prefs);
-        setContentView(road);
+        surface = new GLSurfaceView(this);
+        surface.setEGLContextClientVersion(3);
+        surface.setEGLConfigChooser(true);
+        surface.setPreserveEGLContextOnPause(true);
+        RoadRenderer renderer = new RoadRenderer(getAssets(), new RoadRenderer.Status() {
+            @Override public void failed(final String reason) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { if (road != null) road.graphicsFailed(reason); }
+                });
+            }
+        });
+        surface.setRenderer(renderer);
+        surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+        road = new RoadView(this, prefs, surface, renderer);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(surface, new FrameLayout.LayoutParams(-1,-1));
+        root.addView(road, new FrameLayout.LayoutParams(-1,-1));
+        setContentView(root);
+        road.requestFocus();
         hideBars();
     }
 
@@ -56,10 +76,12 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         if (road != null) road.suspend();
+        if (surface != null) surface.onPause();
         super.onPause();
     }
     @Override protected void onResume() {
         super.onResume();
+        if (surface != null) surface.onResume();
         if (road != null) road.wake();
     }
     @Override protected void onDestroy() {
@@ -72,8 +94,8 @@ public final class MainActivity extends Activity {
     }
 
     private static final class RoadView extends View {
-        private static final float W=1100,H=600,HORIZON=196,LEG=1250,VIEW=260;
-        private static final int READY=0, DRIVE=1, MARKET=2, LOST=3, WON=4, PAUSE=5, HEADER=38, OBJECT=6;
+        private static final float W=1100,H=600,LEG=1250;
+        private static final int READY=0, DRIVE=1, MARKET=2, LOST=3, WON=4, PAUSE=5;
         private static final int LIGHT=0xffeef3eb, DIM=0xffaebfba, GOLD=0xfff6bd73, MINT=0xff9adcc3,
             PANEL=0xf0202e31, DARK=0xff142022, BORDER=0xff4b6264, CORAL=0xffff8977;
         
@@ -93,16 +115,16 @@ public final class MainActivity extends Activity {
             "Bandido: chatarra, aleación, créditos y sello",
             "Dron: células, circuito y créditos",
             "Carcelero: aleación, núcleo y créditos"};
-        private static final int[] SKY={0xff254753,0xff3a424f,0xff304454,0xff323752};
-        private static final int[] SUN={0xffe6a976,0xffe0b07e,0xffdabd91,0xffd39378};
-        private static final int[] LAND={0xff5d675b,0xff695951,0xff555d56,0xff574c58};
-
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG), t=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path shape=new Path();
-        private final float[] s=new float[HEADER+64*OBJECT];
-        private final int[] order=new int[64];
+        private final float[] s=new float[RoadRenderer.PACKET];
+        private final GLSurfaceView surface;
+        private final RoadRenderer renderer;
+        private final Bitmap spriteAtlas;
+        private final Paint spritePaint=new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Rect spriteRect=new Rect();
+        private final RectF spriteTarget=new RectF();
+        private String graphicsError;
         private final SharedPreferences preferences;
-        private final VehicleArt art;
         private final Typeface sans=Typeface.create("sans-serif",Typeface.NORMAL);
         private final Typeface heavy=Typeface.create("sans-serif-condensed",Typeface.BOLD);
         private float scale=1,originX,originY,hadMuzzle,hadHit;
@@ -115,11 +137,16 @@ public final class MainActivity extends Activity {
         private final float[][] hitRects=new float[16][5];
         private int hits;
 
-        RoadView(Context ctx, SharedPreferences prefs) {
+        RoadView(Context ctx, SharedPreferences prefs, GLSurfaceView surface, RoadRenderer renderer) {
             super(ctx);
+            this.surface=surface;
+            this.renderer=renderer;
             preferences=prefs;
-            try { art=new VehicleArt(ctx.getAssets()); }
-            catch(java.io.IOException error){ throw new IllegalStateException("Arte local dañado",error); }
+            Bitmap atlas=null;
+            try(java.io.InputStream asset=ctx.getAssets().open("sprites.png")) {
+                atlas=BitmapFactory.decodeStream(asset);
+            } catch(java.io.IOException ignored) {}
+            spriteAtlas=atlas;
             recorded=prefs.getString("checkpoint","");
             sound=prefs.getBoolean("sound",false);
             setFocusable(true);
@@ -128,6 +155,11 @@ public final class MainActivity extends Activity {
             advance(0,s);
         }
 
+        void graphicsFailed(String reason){
+            graphicsError=reason;
+            if(playing())press(25);
+            invalidate();
+        }
         boolean playing(){return mode()==DRIVE;}
         int mode(){return (int)s[0];}
         int area(){return Math.min(3,(int)s[1]);}
@@ -174,7 +206,8 @@ public final class MainActivity extends Activity {
                 if(s[17]>hadHit+.05f)beep(ToneGenerator.TONE_PROP_NACK,94);
             }
             hadMuzzle=s[18]; hadHit=s[17];
-            c.drawColor(0xff101719);
+            renderer.publish(s);
+            surface.requestRender();
             scale=Math.min(getWidth()/W,getHeight()/H);
             if(scale<=0)return;
             originX=(getWidth()-scale*W)/2;originY=(getHeight()-scale*H)/2;
@@ -182,8 +215,11 @@ public final class MainActivity extends Activity {
             c.translate(originX,originY);c.scale(scale,scale);
             c.clipRect(0,0,W,H);
             hits=0;
-            world();
-            if(mode()==DRIVE) headsUp();
+            if(graphicsError!=null) {
+                box(0,0,W,H,0xff101719);
+                center(graphicsError,W/2,H/2,27,LIGHT,true);
+            }
+            else if(mode()==DRIVE) headsUp();
             else if(mode()==MARKET) market();
             else screen();
             c.restore();
@@ -196,20 +232,6 @@ public final class MainActivity extends Activity {
         private void round(float x,float y,float w,float h,float radius,int color){
             p.setColor(color);canvas.drawRoundRect(x,y,x+w,y+h,radius,radius,p);
         }
-        private void circle(float x,float y,float radius,int color){
-            p.setColor(color);canvas.drawCircle(x,y,radius,p);
-        }
-        private void oval(float x,float y,float w,float h,int color){
-            p.setColor(color);canvas.drawOval(x,y,x+w,y+h,p);
-        }
-        private void poly(int color,float... xy){
-            shape.rewind();shape.moveTo(xy[0],xy[1]);
-            for(int i=2;i<xy.length;i+=2)shape.lineTo(xy[i],xy[i+1]);
-            shape.close();p.setColor(color);canvas.drawPath(shape,p);
-        }
-        private void line(float ax,float ay,float bx,float by,float width,int color){
-            p.setColor(color);p.setStrokeWidth(width);canvas.drawLine(ax,ay,bx,by,p);
-        }
         private void text(String value,float x,float y,float size,int color,boolean bold){
             t.setTypeface(bold?heavy:sans);t.setTextSize(size);t.setColor(color);
             canvas.drawText(value,x,y,t);
@@ -217,12 +239,6 @@ public final class MainActivity extends Activity {
         private void center(String value,float x,float y,float size,int color,boolean bold){
             t.setTypeface(bold?heavy:sans);t.setTextSize(size);t.setColor(color);
             canvas.drawText(value,x-t.measureText(value)/2,y,t);
-        }
-        private void gradient(float y,float height,int top,int bottom){
-            p.setColor(Color.WHITE);
-            p.setShader(new LinearGradient(0,y,0,y+height,top,bottom,Shader.TileMode.CLAMP));
-            canvas.drawRect(0,y,W,y+height,p);
-            p.setShader(null);
         }
         private void panel(float x,float y,float w,float h,int fill){
             round(x,y,w,h,12,BORDER);
@@ -243,157 +259,12 @@ public final class MainActivity extends Activity {
             if(available)hit(x,y,w,h,command);
         }
 
-        private float factor(float z){return 29f/(29f+Math.max(0,z));}
-        private float y(float z){return HORIZON+(H-HORIZON)*factor(z);}
-        private float half(float z){return 18+447*factor(z);}
-        private float base(float z){
-            float road=s[2]+s[1]*LEG;
-            double offset=Math.sin((road+z)/176)-Math.sin(road/176);
-            return W/2-s[8]*27+(float)(offset*Math.min(1,z/62)*321*(1-factor(z)));
-        }
-        private float mx(float z,float lane){return base(z)+lane*half(z)*.61f;}
-
-        private void world(){
-            int area=area(),land=LAND[area];
-            gradient(0,265,SKY[area],SUN[area]);
-            int tone=area==0?0:area==1?0x24af7e54:area==2?0x355d808f:0x527a4141;
-            art.sky(canvas,W,258,(float)Math.sin((s[2]+s[1]*LEG)/175)*23,tone);
-            for(int layer=0;layer<2;layer++){
-                shape.rewind();shape.moveTo(0,245);
-                for(int x=0;x<=W+22;x+=22){
-                    float scroll=x+(s[2]+s[1]*LEG)*(.06f+layer*.05f);
-                    double rise=Math.sin(scroll/123+layer*3)*11+Math.sin(scroll/36+layer)*7;
-                    shape.lineTo(x,210+layer*9+(float)rise);
-                }
-                shape.lineTo(W,261);shape.lineTo(0,261);shape.close();
-                p.setColor(layer==0?0xff535f58:land);
-                canvas.drawPath(shape,p);
-            }
-            for(int k=41;k>0;k--){
-                float a=VIEW*(float)Math.pow((k-1)/41f,1.9),b=VIEW*(float)Math.pow(k/41f,1.9);
-                float y0=y(a),y1=y(b),x0=base(a),x1=base(b),h0=half(a),h1=half(b);
-                boolean alternate=(int)((s[2]+a)/17)%2==0;
-                box(0,y1,W,y0-y1+1,alternate?land:0xff666a5e);
-                poly(0xff93846c,x0-h0-12*factor(a),y0,x0+h0+12*factor(a),y0,x1+h1+12*factor(b),y1,x1-h1-12*factor(b),y1);
-                poly(alternate?0xff343e42:0xff374146,x0-h0,y0,x0+h0,y0,x1+h1,y1,x1-h1,y1);
-                if((int)((s[2]+(a+b)/2)/13)%2==0){
-                    for(int sign=-1;sign<=1;sign+=2){
-                        float lo=x0+sign*h0*.31f,hi=x1+sign*h1*.31f;
-                        poly(0xffd1ba98,lo-3*factor(a),y0,lo+3*factor(a),y0,hi+3*factor(b),y1,hi-3*factor(b),y1);
-                    }
-                }
-            }
-            // Static defects are anchored to world-distance, so they move with the road.
-            int first=(int)((s[2]+VIEW)/11)*11;
-            for(int mark=first;mark>s[2]+3;mark-=11){
-                int hash=mark*1103515245+12345;
-                float z=mark-s[2],f=factor(z),xx=mx(z,((hash>>>16)%230-115)/100f),yy=y(z);
-                float span=5+(hash>>>9&27);
-                line(xx,yy,xx+span*f,yy+4*f,Math.max(0.5f,1.5f*f),0x6521282b);
-                if((hash&31)>22)line(xx+8*f,yy+2*f,xx-3*f,yy+7*f,Math.max(.5f,f),0x5b9a886a);
-            }
-            float gate=LEG-s[2];
-            if(gate<237 && mode()!=MARKET)drawGate(gate);
-            for(int meter=(int)((s[2]+VIEW)/32)*32;meter>s[2]+10;meter-=32){
-                landmark(meter-s[2],-1,meter/32);
-                landmark(meter-s[2]+3,1,meter/32+1);
-            }
-            int n=(int)s[26];
-            for(int i=0;i<n;i++){
-                int at=HEADER+i*OBJECT,o=i;
-                while(o>0&&s[order[o-1]+1]<s[at+1]){order[o]=order[o-1];o--;}
-                order[o]=at;
-            }
-            for(int i=0;i<n;i++) object(order[i]);
-            car(9,s[8],(int)s[13],false,1.24f);
-            if(s[18]>0 && mode()==DRIVE){
-                float x=mx(9,s[27]),y=y(9)-31;
-                line(x,y,x*.32f+base(125)*.68f,y(135)-4,2.4f,0xb0ffd980);
-                circle(x,y,6,0xffffbd65);
-            }
-            float fog=Math.min(1,Math.max(0,(145-s[4])/145));
-            gradient(H-170-120*fog,170+120*fog,0x00151e24,(int)(60+184*fog)<<24|0x00121b1f);
-            if(s[17]>.32f)box(0,0,W,H,0x16782d2a);
-        }
-
-        private void landmark(float z,int side,int n){
-            if(z<0 || z>VIEW)return;
-            float f=factor(z);canvas.save();
-            canvas.translate(mx(z,side*(2.03f+(n%3)*.14f)),y(z));canvas.scale(f,f);
-            oval(-23,-2,46,8,0x62191f20);
-            if(n%7==0){
-                box(-22,-36,43,35,0xff605d57);
-                poly(0xffaba184,-28,-36,-12,-56,23,-45,27,-36);
-                box(-9,-25,19,15,0xff2e3e3a);
-            }else if(n%4==0){
-                box(-2,-68,5,69,0xff767d6a);
-                box(-17,-62,36,5,0xff8e9580);
-                circle(14,-60,3,0xffffcc83);
-            }else{
-                poly(0xff988d73,-13,0,-13,-10,-6,-19,10,-16,16,0);
-                poly(0xff625d50,-13,0,-3,-9,10,-16,16,0);
-            }
-            canvas.restore();
-        }
-
-        private void drawGate(float z){
-            float f=factor(z);canvas.save();canvas.translate(base(z),y(z));canvas.scale(f,f);
-            box(-285,-132,54,132,0xff546b62);box(230,-132,54,132,0xff546b62);
-            box(-293,-152,584,58,0xff213b3d);
-            box(-290,-151,580,4,MINT);
-            center("REFUGIO",0,-115,40,LIGHT,true);
-            circle(-254,-80,9,MINT);circle(252,-80,9,MINT);
-            canvas.restore();
-        }
-
-        private void car(float z,float lane,int tier,boolean enemy,float magnify){
-            float f=factor(z)*magnify,x=mx(z,lane),py=y(z),size=(49+tier*2)*f;
-            oval(x-size*1.1f,py-4*f,size*2.2f,15*f,0x7f12191b);
-            if(enemy && z>76){
-                art.sprite(canvas,tier,x,py,size*5.7f,.69f);
-                return;
-            }
-            float yaw=enemy?-0.13f:0.23f + s[29]*0.065f - s[8]*.11f;
-            float roll=enemy?0:-s[29]*.040f+(float)Math.sin(s[16]*27)*(1-s[30])*.055f;
-            float pitch=.39f+(s[17]>.31f?.04f:0)+(float)Math.sin(s[16]*22)*(1-s[30])*.014f;
-            art.vehicle(canvas,tier,x,py,size,yaw,roll,pitch,enemy);
-            if(!enemy && s[28]>0 && mode()==DRIVE){
-                poly(0xffa1f4d8,x-15*f,py+5*f,x-5*f,py+5*f,x-10*f,py+(34+(float)Math.sin(s[16]*53)*7)*f);
-                poly(0xffa1f4d8,x+6*f,py+5*f,x+15*f,py+5*f,x+12*f,py+(34+(float)Math.sin(s[16]*59)*7)*f);
-            }
-        }
-
-        private void object(int index){
-            int kind=(int)s[index],hp=(int)s[index+3];
-            float z=s[index+1],lane=s[index+2];
-            if(z<0 || z>VIEW)return;
-            float f=factor(z),x=mx(z,lane),y0=y(z);
-            if(kind==3||kind==8){
-                car(z,lane,kind==8?5:3,true,kind==8?1.19f:.96f);
-                box(x-19*f,y0-102*f,38*f,4*f,0xff402f34);
-                box(x-19*f,y0-102*f,38*f*Math.min(1,hp/(kind==8?12f:3f)),4*f,CORAL);
-                return;
-            }
-            canvas.save();canvas.translate(x,y0);canvas.scale(f,f);
-            if(kind==2){
-                oval(-43,-3,86,17,0x881e2628);
-                poly(0xffb19379,-37,-3,-30,-24,-18,-25,-4,-41,18,-31,26,-18,42,-10,31,2);
-                poly(0xff68584b,-38,-3,-29,-24,-12,-15,2,-20,22,-11,31,2);
-            }else if(kind==6){
-                oval(-36,-2,72,10,0x70172023);
-                art.sprite(canvas,10,0,-12+(float)Math.sin(s[16]*6+lane)*4,119,.75f);
-                box(-13,-66,26,4,0xff462930);
-                box(-13,-66,26*Math.min(1,hp/3f),4,CORAL);
-            }else if(kind==7){
-                circle(0,-22,13,0x66ff6e4a);
-                oval(-5,-28,10,18,0xffffa26e);
-            }else{
-                float bob=(float)Math.sin(s[16]*6+s[index+4]) * 3;
-                int icon=kind==1?6:kind==4?8:kind==9?9:7;
-                oval(-24,-2,48,8,0x88222b28);
-                art.sprite(canvas,icon,0,bob-5,82,.70f);
-            }
-            canvas.restore();
+        private void inventorySprite(int cell,float x,float y,float size){
+            if(spriteAtlas==null)return;
+            int left=cell%4*160,top=cell/4*160;
+            spriteRect.set(left,top,left+160,top+160);
+            spriteTarget.set(x,y,x+size,y+size);
+            canvas.drawBitmap(spriteAtlas,spriteRect,spriteTarget,spritePaint);
         }
 
         private int value(int i){return (int)s[i];}
@@ -433,7 +304,8 @@ public final class MainActivity extends Activity {
             button("Síntesis",recipe(),358,514,242,72,24,canBuild(),canBuild());
             button("Impulso","Mantén pulsado",758,514,150,72,20,false,true);
             button("Disparar","Mantén pulsado",916,514,172,72,22,true,true);
-            text(VEHICLES[value(13)],14,493,23,LIGHT,true);
+            inventorySprite(value(13),10,438,65);
+            text(VEHICLES[value(13)],71,493,23,LIGHT,true);
             text(value(37)+" km/h",392,493,21,GOLD,true);
             text("Circuitos "+value(31)+"   Sellos "+value(32)+"   Núcleos "+value(33),775,493,16,MINT,true);
             if(s[30]<.91f)text("Firme irregular",522,493,16,CORAL,true);
@@ -471,7 +343,8 @@ public final class MainActivity extends Activity {
             String deal=stop==1?"1 circuito por 11 créditos":stop==2?"2 circuitos por 10 créditos":"1 núcleo por 22 créditos y 2 circuitos";
             boolean canTrade=stop==1?s[12]>=11:stop==2?s[12]>=10:s[12]>=22&&s[31]>=2;
             button("Oferta del puesto",deal,550,395,500,64,39,false,canTrade);
-            text(VEHICLES[value(13)]+"  ·  "+AREAS[area()],50,499,23,LIGHT,true);
+            inventorySprite(value(13),49,461,68);
+            text(VEHICLES[value(13)]+"  ·  "+AREAS[area()],115,499,23,LIGHT,true);
             text(notice(),50,530,16,MINT,true);
             button("Salir a la carretera","Punto de control guardado",685,475,365,75,30,true,true);
         }
@@ -487,7 +360,7 @@ public final class MainActivity extends Activity {
                 text("Construye tu vehículo, negocia en los puestos y alcanza el refugio costero.",60,264,22,DIM,false);
                 text("Toca un carril para cambiar de dirección. Mantén Disparar para combatir.",60,312,18,DIM,false);
                 text("Las piezas se recogen al pasar sobre ellas. Síntesis gasta materiales y evoluciona el vehículo.",60,341,17,DIM,false);
-                text("Versión jugable 0.2.0",60,528,16,DIM,false);
+                text("Versión 0.3.0 · OpenGL ES 3D",60,528,16,DIM,false);
                 button("Comenzar la ruta","4 sectores · 5 km",60,393,515,86,1,true,true);
                 button(sound?"Sonido activado":"Sonido desactivado","",600,393,360,86,40,false,true);
             }else if(mode==PAUSE){
@@ -523,6 +396,7 @@ public final class MainActivity extends Activity {
             action(21);action(23);
         }
         @Override public boolean onTouchEvent(MotionEvent event){
+            if(graphicsError!=null)return true;
             int kind=event.getActionMasked(), idx=event.getActionIndex(), id=event.getPointerId(idx);
             if(kind==MotionEvent.ACTION_CANCEL){clearTouches();return true;}
             if(kind==MotionEvent.ACTION_UP||kind==MotionEvent.ACTION_POINTER_UP){
@@ -542,13 +416,14 @@ public final class MainActivity extends Activity {
                 return true;
             }
             if(playing()&& x>=0&&x<=W&&y>95&&y<505){
-                int lane=x<base(9)-half(9)*.3f?0:x>base(9)+half(9)*.3f?2:1;
+                int lane=x<440?0:x>660?2:1;
                 press(10+lane);
             }
             return true;
         }
 
         @Override public boolean onKeyDown(int code,KeyEvent e){
+            if(graphicsError!=null)return super.onKeyDown(code,e);
             if(code==KeyEvent.KEYCODE_ESCAPE&&(mode()==DRIVE||mode()==PAUSE)){
                 if(e.getRepeatCount()==0)press(25);
                 return true;
