@@ -24,7 +24,7 @@ public final class VideoConverter {
  int fps=30;
  MediaFormat format=MediaFormat.createVideoFormat("video/avc",w,h);
  format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
- format.setInteger(MediaFormat.KEY_BIT_RATE,Math.min(50000000,w*h*8));
+ format.setInteger(MediaFormat.KEY_BIT_RATE,(int)Math.min(50000000L,(long)w*h*8L));
  format.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
  if(android.os.Build.VERSION.SDK_INT>=29)format.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
  codec=MediaCodec.createEncoderByType("video/avc");codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -48,7 +48,7 @@ public final class VideoConverter {
  try{b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);}finally{src.recycle();}
  try{Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);}}finally{b.recycle();}
  }else codec.signalEndOfInputStream();
- long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:0);if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
+ long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:(n-written>=4?10000:0));if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
  else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
  boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
