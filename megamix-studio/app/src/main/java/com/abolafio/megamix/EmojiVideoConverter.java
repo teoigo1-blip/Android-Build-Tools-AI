@@ -53,13 +53,13 @@ public final class EmojiVideoConverter {
  src=applyCrop(src,crop);Bitmap b;try{b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);}finally{src.recycle();}
  try{Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);if(logo!=null){float x=w*wx,y=h*wy,lw=logo.getWidth()*ws,lh=logo.getHeight()*ws;Paint paint=new Paint(3);paint.setAlpha(Math.round(255*wa));c.save();c.rotate(-wr,x,y);c.drawBitmap(logo,null,new RectF(x-lw/2,y-lh/2,x+lw/2,y+lh/2),paint);c.restore();}}finally{surface.unlockCanvasAndPost(c);}}finally{b.recycle();}
  }else codec.signalEndOfInputStream();
- long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:(n-written>=4?10000:0));if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("Tiempo de espera del codificador agotado");
+ long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:(n+1-written>=4?10000:0));if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("Tiempo de espera del codificador agotado");
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
  else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
  boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
  try{if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}
  }finally{codec.releaseOutputBuffer(index,false);}if(eos){if(n<frames)throw new IllegalStateException("Fin prematuro del codificador");break;}
- }else if(n<frames){if(n-written<4)break;if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("Codificador bloqueado con fotogramas pendientes");}
+ }else if(n<frames){if(n+1-written<4)break;}
  }
  int percent=(int)(n*95/Math.max(1,frames));if(percent!=lastProgress){lastProgress=percent;progress.update(percent);}
  }
