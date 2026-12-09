@@ -35,6 +35,8 @@ public final class VideoConverter {
  AsciiRenderer renderer=new AsciiRenderer();renderer.lighting(exposure,gamma,shadows,highlights);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
  long frames=(duration*fps+999999)/1000000, written=0;
  int lastProgress=-1;
+ // Reuse the encoder canvas destination rectangle; avoid allocating a scaled bitmap for each frame.
+ Rect destination=new Rect(0,0,w,h);
  for(long n=0;n<=frames;n++){
  if(Thread.currentThread().isInterrupted())throw new InterruptedException();
  if(n<frames){long frameTime=startUs+n*1000000/fps;
@@ -46,7 +48,7 @@ public final class VideoConverter {
  if(src==null)throw new IllegalStateException("Fotograma no disponible");
  src=CropView.apply(src,crop);Bitmap b;
  try{b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);}finally{src.recycle();}
- try{Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);}}finally{b.recycle();}
+ try{Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,null,destination,null);}finally{surface.unlockCanvasAndPost(c);}}finally{b.recycle();}
  }else codec.signalEndOfInputStream();
  long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();long pending=Math.min(n+1,frames)-written;if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no respondió en 30 segundos");int index=codec.dequeueOutputBuffer(info,n==frames?100000:(pending>=4?10000:0));
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
