@@ -420,7 +420,10 @@ pub mod adventure {
     *body=super::physics::Body{x:left+8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
     return false;
    }
-   if room.feature==Feature::Bridge && body.grounded && body.y==240.0 && body.x>=right-16.0 {self.bridge_crossed=true;}
+   if room.feature==Feature::Bridge && body.grounded && body.y==240.0 {
+    if body.x>=right-16.0 {self.bridge_crossed=true;}
+    else if body.x<=left+16.0 {self.bridge_crossed=false;}
+   }
    self.trap_cooldown=self.trap_cooldown.saturating_sub(1);
    if let Some((start,end,true))=self.active_trap(){
     if body.grounded && body.y>=239.0 && body.x>=start && body.x<=end {
@@ -631,6 +634,19 @@ pub mod adventure {
   a.step_movement(&mut body,0.0,false,&layout);
   assert!(a.bridge_crossed);
   body.y=500.0;body.grounded=false;
+  a.step_movement(&mut body,0.0,false,&layout);
+  assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
+ }
+ #[test] fn returning_to_bridge_entrance_revokes_clearance(){
+  use crate::{characters::{Class,Appearance},physics::Body};
+  let mut a=(0..128).map(|seed|Adventure::new(Character::new(Class::Warrior,Appearance::Male),seed)).find(|a|a.session.floor.rooms.iter().any(|r|r.feature==Feature::Bridge)).unwrap();
+  a.session.room=a.session.floor.rooms.iter().position(|r|r.feature==Feature::Bridge).unwrap();
+  let room=a.session.floor.rooms[a.session.room].clone();
+  let layout=super::level_design::layout(&a.session.floor,a.session.seed);
+  let mut body=Body{x:(room.x+room.width) as f32-8.0,y:240.0,vx:0.0,vy:0.0,grounded:true};
+  a.step_movement(&mut body,0.0,false,&layout);
+  assert!(a.bridge_crossed);
+  body.x=room.x as f32+8.0;
   a.step_movement(&mut body,0.0,false,&layout);
   assert_eq!(a.advance(),Err(ActionError::Blocked(MoveError::Obstacle)));
  }
