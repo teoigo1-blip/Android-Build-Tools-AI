@@ -48,13 +48,13 @@ public final class VideoConverter {
  try{b=renderer.render(src,w,h,cell,contrast,brightness,mode,saturation);}finally{src.recycle();}
  try{Canvas c=surface.lockCanvas(null);try{c.drawBitmap(b,0,0,null);}finally{surface.unlockCanvasAndPost(c);}}finally{b.recycle();}
  }else codec.signalEndOfInputStream();
- long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();int index=codec.dequeueOutputBuffer(info,n==frames?100000:(n-written>=4?10000:0));if(n==frames&&android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no finalizó en 30 segundos");
+ long deadline=android.os.SystemClock.elapsedRealtime()+30000;while(true){if(Thread.currentThread().isInterrupted())throw new InterruptedException();long pending=Math.min(n+1,frames)-written;if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IllegalStateException("El codificador no respondió en 30 segundos");int index=codec.dequeueOutputBuffer(info,n==frames?100000:(pending>=4?10000:0));
  if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){vt=mux.addTrack(codec.getOutputFormat());mux.start();started=true;}
  else if(index>=0){ByteBuffer buf=codec.getOutputBuffer(index);
  boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
  try{if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){buf.position(info.offset);buf.limit(info.offset+info.size);info.presentationTimeUs=written++*1000000/fps;mux.writeSampleData(vt,buf,info);}}finally{codec.releaseOutputBuffer(index,false);}
  if(eos){if(n<frames)throw new IllegalStateException("Fin prematuro del codificador");break;}
- }else if(n<frames)break;
+ }else if(n<frames&&Math.min(n+1,frames)-written<4)break;
  }
  int percent=(int)(n*95/Math.max(1,frames));if(percent!=lastProgress){lastProgress=percent;progress.update(percent);}
  }
