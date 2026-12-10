@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Dungeons Alliance — By Abolafio</title>
+<style>body{margin:0;background:#101018;color:#eee;font:16px system-ui}main{max-width:1000px;margin:auto;padding:12px}canvas{width:100%;background:#151526;display:block;image-rendering:pixelated}button,select,input{font:inherit;padding:12px;background:#302c43;color:white;border:1px solid #82739a;border-radius:8px}nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;touch-action:none}#status{min-height:24px}</style>
+<main><h2>Dungeons Alliance — By Abolafio</h2><label>Personaje <select id="hero"></select></label> <label>Semilla <input id="seed" type="number" min="0" max="4294967295" value="42"></label> <button id="start" disabled>Empezar</button><p id="status" role="status">Cargando motor Rust…</p><canvas id="screen" width="640" height="280"></canvas><nav><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="jump">Saltar</button><button data-action="1">Atacar</button><button data-action="2">Palanca</button><button data-action="4">Anterior</button><button data-action="3">Avanzar</button><button data-action="5">Descender</button></nav></main>
+<script type="module">
+const $=id=>document.getElementById(id), status=$('status'), ctx=$('screen').getContext('2d'), held=new Set();
+for(let i=0;i<16;i++)$('hero').add(new Option('Variante '+(i+1),i));
+let api, running=false, last=0, accumulator=0;
+const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Space:'jump'};
+addEventListener('keydown',e=>{if(keys[e.code]&&!['INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();held.add(keys[e.code])}});
+addEventListener('keyup',e=>held.delete(keys[e.code]));
+addEventListener('blur',()=>held.clear());
+document.addEventListener('visibilitychange',()=>{held.clear();accumulator=0;last=0});
+for(const b of document.querySelectorAll('[data-key]')){
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.add(b.dataset.key)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(b.dataset.key);
+}
+for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>{if(running)status.textContent=api.da_action(+b.dataset.action)?'Acción realizada':'Acción no disponible'};
+$('start').onclick=()=>{const seed=Number($('seed').value);if(!Number.isInteger(seed)||seed<0||seed>4294967295){status.textContent='Semilla no válida';return}running=!!api.da_init(+$('hero').value,seed);held.clear();accumulator=0;status.textContent=running?'Explorando':'No se pudo iniciar'};
+function frame(t){requestAnimationFrame(frame);const dt=last?Math.min(t-last,100):0;last=t;if(!running)return;accumulator+=dt;while(accumulator>=1000/60){api.da_tick(Number(held.has('right'))-Number(held.has('left')),Number(held.has('jump')));accumulator-=1000/60}
+const v=api.da_value, left=v(2), width=v(3), x=v(0), y=v(1), camera=Math.max(left,Math.min(x-320,left+Math.max(0,width-640)));
+ctx.fillStyle='#171526';ctx.fillRect(0,0,640,280);
+ctx.fillStyle='#252337';for(let i=0;i<12;i++)ctx.fillRect(i*64-(camera*.2%64),40,28,200);
+for(let i=0;i<2048;i++){const px=api.da_surface(i,0);if(px<0)break;const py=api.da_surface(i,1),w=api.da_surface(i,2);ctx.fillStyle='#65566e';ctx.fillRect(px-camera,py,w,12);ctx.fillStyle='#a89b9c';ctx.fillRect(px-camera,py,w,3)}
+ctx.fillStyle='#e3b46e';ctx.fillRect(x-camera-5,y-23,10,9);ctx.fillStyle='#567ca5';ctx.fillRect(x-camera-7,y-14,14,14);ctx.fillStyle='#ddd';ctx.fillRect(x-camera+8,y-18,3,18);
+ctx.fillStyle='white';ctx.font='14px system-ui';ctx.fillText('Sala '+(v(5)+1)+' · Enemigos: '+v(4),12,20);
+if(!v(6)){running=false;status.textContent='Has caído. Pulsa Empezar para reiniciar.'}
+}
+try{const response=await fetch('./web_game.wasm');if(!response.ok)throw Error('HTTP '+response.status);api=(await WebAssembly.instantiate(await response.arrayBuffer(),{})).instance.exports;for(const name of ['da_init','da_tick','da_action','da_value','da_surface'])if(typeof api[name]!=='function')throw Error('Exportación ausente: '+name);$('start').disabled=false;status.textContent='Motor listo';requestAnimationFrame(frame)}catch(e){status.textContent='No se pudo cargar el motor: '+e.message}
+</script></html>
