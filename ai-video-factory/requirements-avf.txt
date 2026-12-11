@@ -1,0 +1,6 @@
+piper-tts==1.9.1
+onnxruntime==1.26.0
+pathvalidate==3.3.1
+panda3d==1.10.16
+mitsuba==3.9.1
+drjit==1.5.0
