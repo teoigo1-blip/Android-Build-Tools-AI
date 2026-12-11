@@ -2,7 +2,7 @@
 No network, paid services or third-party media. Input JSON: list of 5 scenes,
 each with title and narration (Spanish). Output is a pilot, not publish-ready.
 """
-import argparse, json, pathlib, subprocess, tempfile, wave, math
+import argparse, json, pathlib, subprocess, tempfile, wave, math, textwrap
 
 def run(*args):
     subprocess.run([str(x) for x in args], check=True)
@@ -18,6 +18,7 @@ def render(scenes, out, width, height, seconds):
         d=pathlib.Path(tmp)
         segments=[]
         subtitles=[]
+        cue=0
         for i, scene in enumerate(scenes):
             audio=d/f"{i}.wav"
             run("espeak-ng","-v","es","-s","150","-w",audio,scene["narration"])
@@ -29,11 +30,19 @@ def render(scenes, out, width, height, seconds):
             title.write_text(scene["title"],encoding="utf-8")
             # Original abstract animated background, no external assets.
             color=["0x132840","0x243b30","0x34264a","0x483021","0x193747"][i%5]
-            vf=f"drawbox=x='mod(t*70,{width})':y=0:w={width//5}:h=ih:color=white@0.12:t=fill,drawtext=textfile={title}:fontcolor=white:fontsize={width//25}:x=(w-tw)/2:y=(h-th)/2"
+            vf=f"drawbox=x='mod(t*70,{width})':y=0:w={width//5}:h=ih:color=white@0.12:t=fill,drawtext=textfile={title}:expansion=none:fontcolor=white:fontsize={width//25}:x=(w-tw)/2:y=(h-th)/2"
             segment=d/f"{i}.mp4"
-            run("ffmpeg","-v","error","-y","-f","lavfi","-i",f"color=c={color}:s={width}x{height}:r=24","-i",audio,"-vf",vf,"-af","apad","-t",seconds,"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",segment)
+            run("ffmpeg","-v","error","-y","-f","lavfi","-i",f"color=c={color}:s={width}x{height}:r=24","-i",audio,"-vf",vf,"-af","apad","-t",seconds,"-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",segment)
             segments.append(segment)
-            subtitles.append(f"{i+1}\n{stamp(i*seconds)} --> {stamp(i*seconds+duration)}\n{scene['narration']}\n")
+            # Approximate word-weighted cues; no forced alignment yet.
+            chunks=textwrap.wrap(scene["narration"], width=64, break_long_words=False, break_on_hyphens=False)
+            total=sum(len(c.split()) for c in chunks)
+            elapsed=0.0
+            for chunk in chunks:
+                end=elapsed+duration*len(chunk.split())/total
+                cue+=1
+                subtitles.append(f"{cue}\n{stamp(i*seconds+elapsed)} --> {stamp(i*seconds+end)}\n{chunk}\n")
+                elapsed=end
         listing=d/"concat.txt"
         listing.write_text("".join(f"file '{p.name}'\n" for p in segments))
         srt=out.with_suffix(".srt")
