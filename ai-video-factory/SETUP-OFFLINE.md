@@ -1,0 +1,2 @@
+# Instalación local
+Python 3.13 Linux x86_64 (compatibilidad pendiente de prueba). Instalar FFmpeg localmente. Crear entorno virtual, ejecutar pip install -r requirements-avf.txt y python bootstrap_voices.py. Para conservar dependencias: pip download -r requirements-avf.txt -d wheelhouse. Reinstalar con pip install --no-index --find-links wheelhouse -r requirements-avf.txt. Revisar licencias de voces antes de uso comercial. Forma y BoneDry pendientes de incorporar. No usar servicios facturables. Los binarios no están respaldados en GitHub todavía.
