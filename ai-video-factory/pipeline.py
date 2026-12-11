@@ -21,9 +21,25 @@ def render(scenes, out, width, height, seconds):
         cue=0
         for i, scene in enumerate(scenes):
             audio=d/f"{i}.wav"
-            run("espeak-ng","-v","es","-s","150","-w",audio,scene["narration"])
-            with wave.open(str(audio)) as w:
-                duration=w.getnframes()/w.getframerate()
+            # Measure each caption directly from its synthesized audio.
+            chunks=textwrap.wrap(scene["narration"], width=64, break_long_words=False, break_on_hyphens=False)
+            if not chunks:
+                raise ValueError("Empty narration")
+            timings=[]
+            duration=0.0
+            with wave.open(str(audio),"wb") as merged:
+                for j, chunk in enumerate(chunks):
+                    part=d/f"{i}-{j}.wav"
+                    run("espeak-ng","-v","es","-s","150","-w",part,chunk)
+                    with wave.open(str(part),"rb") as w:
+                        if j==0:
+                            merged.setparams(w.getparams())
+                        elif (w.getnchannels(),w.getsampwidth(),w.getframerate()) != (merged.getnchannels(),merged.getsampwidth(),merged.getframerate()):
+                            raise ValueError("Inconsistent narration audio format")
+                        length=w.getnframes()/w.getframerate()
+                        merged.writeframes(w.readframes(w.getnframes()))
+                    timings.append((duration,duration+length,chunk))
+                    duration+=length
             if duration>seconds:
                 raise ValueError(f"Scene {i+1} narration exceeds allotted time")
             title=d/f"{i}.txt"
@@ -34,15 +50,9 @@ def render(scenes, out, width, height, seconds):
             segment=d/f"{i}.mp4"
             run("ffmpeg","-v","error","-y","-f","lavfi","-i",f"color=c={color}:s={width}x{height}:r=24","-i",audio,"-vf",vf,"-af","apad","-t",seconds,"-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",segment)
             segments.append(segment)
-            # Approximate word-weighted cues; no forced alignment yet.
-            chunks=textwrap.wrap(scene["narration"], width=64, break_long_words=False, break_on_hyphens=False)
-            total=sum(len(c.split()) for c in chunks)
-            elapsed=0.0
-            for chunk in chunks:
-                end=elapsed+duration*len(chunk.split())/total
+            for start,end,chunk in timings:
                 cue+=1
-                subtitles.append(f"{cue}\n{stamp(i*seconds+elapsed)} --> {stamp(i*seconds+end)}\n{chunk}\n")
-                elapsed=end
+                subtitles.append(f"{cue}\n{stamp(i*seconds+start)} --> {stamp(i*seconds+end)}\n{chunk}\n")
         listing=d/"concat.txt"
         listing.write_text("".join(f"file '{p.name}'\n" for p in segments))
         srt=out.with_suffix(".srt")
