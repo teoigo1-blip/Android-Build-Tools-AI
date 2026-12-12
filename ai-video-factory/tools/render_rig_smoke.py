@@ -36,8 +36,6 @@ def main():
         hand.location.z = offset
         hand.keyframe_insert(data_path="location", frame=frame)
     scene.frame_set(1)
-    bpy.ops.wm.save_as_mainfile(filepath=str(out / "rig_smoke.blend"))
-    print("RIGIFY_SMOKE_OK", len(rig.data.bones), "bones", controls)
     # Armatures are not renderable by default; attach visible diagnostic markers
     # to the generated deform bones to inspect actual evaluated motion.
     for bone in rig.data.bones:
@@ -60,7 +58,12 @@ def main():
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(out / "frame_")
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / "rig_smoke.blend"))
     bpy.ops.render.render(animation=True)
+    missing_frames = [i for i in range(1, 49) if not (out / f"frame_{i:04d}.png").is_file()]
+    if missing_frames:
+        raise RuntimeError(f"Missing rendered frames: {missing_frames}")
+    print("RIGIFY_SMOKE_OK", len(rig.data.bones), "bones", controls)
 
 if __name__ == "__main__":
     main()
