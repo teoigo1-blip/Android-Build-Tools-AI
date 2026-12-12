@@ -1,0 +1,3 @@
+# Frontal rig v2 — 2026-12-12
+
+Local prototype extends the original 54 RGBA sprites with a parent hierarchy (hip > torso > head; torso > shoulder > arm > forearm > hand; hip > thigh > leg > foot). Python/Pillow affine transforms propagate joint rotations. Rendered 48 frames; assertions passed for one mouth per frame, eye/pupil suppression during blink, transparent top-left pixel and inherited hand motion. Six frames visually inspected: arms can disappear behind torso, mouth/moustache clearance and artistic quality still need improvement. Not accepted as final. Local archive chef_manolo_rig_v2.zip contains animate.py, rig.json, sprites and frames; binary assets not uploaded by this commit. Seven other orientations and pilot pending.
