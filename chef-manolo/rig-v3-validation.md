@@ -1,0 +1,2 @@
+# Rig V3
+2026-12-12. Local Pillow build: 54 RGBA sprites, 30 static frames and 48 motion frames. Modified hand geometry, raised moustache, and dynamic forearm/hand layer order when absolute arm angle exceeds 20 degrees. Assertions passed for single mouth, blink visibility, corner alpha and inherited motion. Six frames visually inspected: hands still stylized, shoulders segmented, hat geometry simplistic. Front not approved for production. Binary assets and source remain in local ZIP; this commit is only the report. No paid services or publication.
