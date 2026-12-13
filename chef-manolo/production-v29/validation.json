@@ -1,0 +1,12 @@
+{
+  "orientation": "front only",
+  "tested_frames": 80,
+  "scenes": 8,
+  "independent_hand_layers": 20,
+  "independent_forearm_layers": 6,
+  "all_bounds_inside": true,
+  "wristbands_used": false,
+  "visual_review": "8 sampled poses; hand cut edges and depth approximation need refinement",
+  "notes": "No actual utensil interactions tested. Forward forearms derived from normal assets by resizing; reach hands separated at wrist seam. PNGs and updated editor delivered in local ZIP; not uploaded by this commit.",
+  "archive": "manolo_v29_capas_independientes.zip"
+}
