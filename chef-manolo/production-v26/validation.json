@@ -1,0 +1,40 @@
+{
+  "status": "prototype rendered; not production-approved",
+  "source_editor": "local V23 manolo.py motion() and synth(); GitHub V22 preview.py and ai-video-factory/pipeline.py inspected, latter does not yet support sprite layers",
+  "orientation": "front only",
+  "duration_seconds": 30.021333,
+  "scenes": 12,
+  "fps": 8,
+  "width": 360,
+  "height": 520,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "audio": "espeak Spanish",
+  "sprites_used": 94,
+  "sprites_available": 98,
+  "unused": [
+    "wardrobe/sleeves/white/shoulder_L",
+    "wardrobe/sleeves/white/shoulder_R",
+    "wardrobe/sleeves/white/sleeve_L",
+    "wardrobe/sleeves/white/sleeve_R"
+  ],
+  "outfits": [
+    "Clásico",
+    "Parrilla",
+    "Gourmet",
+    "Pescados",
+    "Vegetariano",
+    "Rústico",
+    "Pastelería",
+    "Barbacoa",
+    "Panadero",
+    "Camiseta azul",
+    "Camiseta verde",
+    "Camiseta fuego"
+  ],
+  "visual_review": "12 midpoint frames inspected; some extended hands approach or exceed crop, sleeve and shoulder joins need refinement; last scene deliberately cycles mouth variants; no prop interactions",
+  "local_archive": "manolo_v26_prueba_capas.zip",
+  "archive_sha256": "a7dc75c0aa17e8e83d0a00f110ca37238699813e4c860da1caf5236b0c9a7324",
+  "archive_uploaded_to_github": false,
+  "additional_cost_eur": 0
+}
