@@ -1,0 +1,13 @@
+{
+  "sprites": 58,
+  "static_frames": 30,
+  "motion_frames": 60,
+  "canonical_order": true,
+  "artistic_approval": false,
+  "changes": [
+    "curved torso",
+    "curved legs",
+    "curved head",
+    "shoulder contours"
+  ]
+}
