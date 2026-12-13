@@ -1,0 +1,34 @@
+{
+  "status": "prototype, visual approval pending",
+  "orientation": "front only per latest user correction",
+  "frames": 756,
+  "fps": 25,
+  "canvas": [
+    540,
+    780
+  ],
+  "bounds_union": [
+    49,
+    58,
+    492,
+    669
+  ],
+  "duration_seconds": 30.261333,
+  "scenes": 12,
+  "video": "manolo_v27_prueba.mp4",
+  "local_archive": "manolo_v27_rig.zip",
+  "archive_uploaded": false,
+  "changes": [
+    "shared shoulder elbow wrist anchors",
+    "neck pivot follows torso",
+    "shorter side hair",
+    "waist overlap",
+    "larger framing"
+  ],
+  "limitations": [
+    "midpoint frames visually reviewed; not all joint seams validated",
+    "existing artwork reused with adjusted anchors",
+    "synthetic speech",
+    "no utensils or complete movement library"
+  ]
+}
