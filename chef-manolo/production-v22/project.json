@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "project": "Chef Manolo",
+  "status": "specification_not_implemented",
+  "visual_style": "Original glossy 3D toy appearance, animated as layered 2D cut-out puppet",
+  "budget_additional_eur": 0,
+  "orientations_deg": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "assets": {
+    "format": "PNG RGBA",
+    "individual": true,
+    "rig": "hierarchical pivots and z-order JSON",
+    "required": [
+      "head_base",
+      "hair",
+      "ears",
+      "nose",
+      "beard",
+      "mustache",
+      "eyes",
+      "pupils",
+      "eyelids",
+      "brows",
+      "mouths",
+      "neck",
+      "scarf",
+      "torso",
+      "shoulders",
+      "upper_arms",
+      "forearms",
+      "hands",
+      "hips",
+      "thighs",
+      "shins",
+      "feet"
+    ],
+    "mouth_variant_target": 20
+  },
+  "languages": [
+    {
+      "id": "es-ES",
+      "label": "Español de España"
+    },
+    {
+      "id": "en",
+      "label": "English"
+    },
+    {
+      "id": "pt-PT",
+      "label": "Português europeu"
+    },
+    {
+      "id": "pt-BR",
+      "label": "Português brasileiro (optional)"
+    }
+  ],
+  "lip_sync": {
+    "mode": "per-language audio alignment and phoneme-to-viseme mapping",
+    "exclusive_mouth": true,
+    "secondary_motion": [
+      "jaw",
+      "beard",
+      "mustache"
+    ],
+    "status": "pending"
+  },
+  "motion_library": {
+    "target": 100,
+    "status": "planned",
+    "categories": {
+      "locomotion": [
+        "idle",
+        "walk",
+        "walk_left",
+        "walk_right",
+        "run",
+        "turn",
+        "step_back",
+        "crouch",
+        "stand_up",
+        "sit",
+        "reach_high",
+        "reach_low"
+      ],
+      "presentation": [
+        "wave",
+        "greet",
+        "farewell",
+        "point_left",
+        "point_right",
+        "point_up",
+        "point_down",
+        "explain",
+        "nod",
+        "shake_head",
+        "shrug",
+        "thumbs_up",
+        "clap",
+        "bow",
+        "show_object",
+        "count_one",
+        "count_two",
+        "count_three"
+      ],
+      "preparation": [
+        "wash",
+        "rinse",
+        "peel",
+        "slice",
+        "dice",
+        "chop",
+        "mince",
+        "grate",
+        "crush",
+        "seed",
+        "trim",
+        "measure",
+        "weigh",
+        "sift",
+        "strain",
+        "drain",
+        "crack_egg",
+        "separate_egg",
+        "squeeze",
+        "roll",
+        "knead"
+      ],
+      "cooking": [
+        "stir",
+        "whisk",
+        "blend",
+        "pour",
+        "sprinkle",
+        "season",
+        "flip",
+        "fry",
+        "saute",
+        "simmer",
+        "boil",
+        "steam",
+        "bake",
+        "grill",
+        "brush",
+        "spread",
+        "fold",
+        "toss",
+        "ladle",
+        "scoop",
+        "serve",
+        "plate",
+        "garnish",
+        "cover_pot",
+        "uncover_pot"
+      ],
+      "handling": [
+        "grasp",
+        "release",
+        "pinch",
+        "carry",
+        "lift",
+        "lower",
+        "open_jar",
+        "close_jar",
+        "open_fridge",
+        "close_fridge",
+        "open_oven",
+        "close_oven",
+        "hold_knife",
+        "hold_spoon",
+        "hold_pan",
+        "hold_bowl",
+        "hold_cup",
+        "hold_board"
+      ],
+      "tasting": [
+        "taste",
+        "chew",
+        "swallow",
+        "sip",
+        "blow",
+        "smell",
+        "approve",
+        "disapprove"
+      ],
+      "facial": [
+        "blink",
+        "wink",
+        "look_left",
+        "look_right",
+        "look_up",
+        "look_down",
+        "smile",
+        "laugh",
+        "surprise",
+        "sad",
+        "angry",
+        "think",
+        "breathe"
+      ]
+    }
+  },
+  "pipeline": {
+    "front_validation_first": true,
+    "free_local_tools": [
+      "Blender",
+      "Python",
+      "Piper",
+      "FFmpeg"
+    ],
+    "exports": [
+      "9:16",
+      "16:9"
+    ],
+    "pilot": "Gazpacho, 60 seconds, Spanish English Portuguese",
+    "publish": false
+  },
+  "validation": [
+    "alpha_edges",
+    "one_mouth_per_frame",
+    "no_duplicate_eyes",
+    "joint_continuity",
+    "prop_attachment",
+    "perspective_consistency",
+    "audio_alignment_per_language"
+  ],
+  "versioning": {
+    "no_overwrite_other_projects": true,
+    "commit_each_verified_milestone": true,
+    "store_sources_and_manifests": true,
+    "exclude_secrets": true
+  }
+}
