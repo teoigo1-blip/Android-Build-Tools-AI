@@ -1,0 +1,96 @@
+{
+  "waist": [
+    326,
+    570
+  ],
+  "neck": [
+    326,
+    361
+  ],
+  "shoulder_L": [
+    238,
+    399
+  ],
+  "shoulder_R": [
+    414,
+    399
+  ],
+  "hip_L": [
+    267,
+    650
+  ],
+  "hip_R": [
+    385,
+    650
+  ],
+  "sleeve_size": [
+    105,
+    122
+  ],
+  "forearm_size": [
+    65,
+    100
+  ],
+  "head_rect": [
+    151,
+    40,
+    350,
+    337
+  ],
+  "hair_left": [
+    150,
+    102,
+    83,
+    133
+  ],
+  "hair_right": [
+    420,
+    102,
+    83,
+    133
+  ],
+  "beard_rect": [
+    176,
+    247,
+    300,
+    150
+  ],
+  "torso_rect": [
+    198,
+    355,
+    258,
+    237
+  ],
+  "apron_classic": [
+    190,
+    568,
+    274,
+    150
+  ],
+  "apron_bib": [
+    190,
+    398,
+    274,
+    320
+  ],
+  "validation": {
+    "status": "prototype; visual approval pending",
+    "frames": 756,
+    "fps": 25,
+    "canvas": [
+      540,
+      780
+    ],
+    "bounds_union": [
+      49,
+      58,
+      492,
+      669
+    ],
+    "scenes": 12,
+    "duration_seconds": 30.261333,
+    "used_sprites": 93,
+    "decode_check": "passed",
+    "notes": "Front only; shared shoulder/elbow/wrist pivots and torso/neck hierarchy in local editor. Shortened lateral hair by rig scaling, adjusted head and beard, wider framing, pastry uses plain torso to avoid duplicate logo. Local ZIP includes source and PNGs; not uploaded by this commit."
+  }
+}
