@@ -12,7 +12,7 @@ def bone_end(joint, centre):
     return tuple(j+2*d for j,d in zip(joint, delta)) if any(delta) else (joint[0],joint[1],joint[2]+.2)
 
 
-def build():
+def build(intervals=None):
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arm = bpy.data.armatures.new('ToySkeleton')
@@ -65,11 +65,20 @@ def build():
         eye.scale = (.085,.035,.095)
         eye.data.materials.append(dark)
         attach(eye,'head')
+    from mouth_geometry import attach_mouth
+    from facial_keys import apply_blender
+    mouth = attach_mouth(rig)
+    if intervals is not None:
+        apply_blender(mouth, intervals)
+        bpy.context.scene.frame_set(1)
     return rig
 
 
 if __name__ == '__main__':
     import bpy
-    build()
+    import json
+    args = sys.argv[sys.argv.index('--')+1:]
+    intervals = json.loads(Path(args[1]).read_text(encoding='utf-8')) if len(args) > 1 else None
+    build(intervals)
     output = Path(sys.argv[sys.argv.index('--')+1]).resolve()
     bpy.ops.wm.save_as_mainfile(filepath=str(output))
