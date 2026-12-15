@@ -15,6 +15,8 @@ def bone_end(joint, centre):
 def build(intervals=None):
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps = 30
+    bpy.context.scene.render.fps_base = 1.0
     arm = bpy.data.armatures.new('ToySkeleton')
     rig = bpy.data.objects.new('ToyRig', arm)
     bpy.context.collection.objects.link(rig)
@@ -39,6 +41,8 @@ def build(intervals=None):
     shirt = plastic('Teal plastic', (.035,.35,.32))
     dark = plastic('Charcoal plastic', (.035,.045,.06))
     def attach(obj, bone):
+        # Evaluate recent object scale changes before preserving its world transform.
+        bpy.context.view_layer.update()
         world = obj.matrix_world.copy()
         obj.parent = rig
         obj.parent_type = 'BONE'
