@@ -76,7 +76,7 @@ def main():
         raise ValueError("Exactly five scenes with title and narration required")
     render(scenes,a.output/"pilot.mp4",1920,1080,60,a.voice)
     render(scenes[:2],a.output/"vertical-1.mp4",1080,1920,35,a.voice)
-    render(scenes[2:],a.output/"vertical-2.mp4",1080,1920,35)
+    render(scenes[2:],a.output/"vertical-2.mp4",1080,1920,35,a.voice)
 
 if __name__=="__main__":
     main()
