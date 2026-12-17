@@ -11,7 +11,7 @@ def stamp(s):
     ms=round(s*1000)
     return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
 
-def render(scenes, out, width, height, seconds):
+def render(scenes, out, width, height, seconds, voice=None):
     out=pathlib.Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -30,7 +30,11 @@ def render(scenes, out, width, height, seconds):
             with wave.open(str(audio),"wb") as merged:
                 for j, chunk in enumerate(chunks):
                     part=d/f"{i}-{j}.wav"
-                    run("espeak-ng","-v","es","-s","150","-w",part,chunk)
+                    if voice is None:
+                        run("espeak-ng","-v","es","-s","150","-w",part,chunk)
+                    else:
+                        from piper_tools import speak
+                        speak(voice, part, chunk)
                     with wave.open(str(part),"rb") as w:
                         if j==0:
                             merged.setparams(w.getparams())
@@ -65,13 +69,14 @@ def main():
     p.add_argument("script",type=pathlib.Path)
     p.add_argument("output",type=pathlib.Path)
     p.add_argument("--execute-local",action="store_true",required=True)
+    p.add_argument("--voice", choices=("javier", "alisia"), help="Use verified local Piper model; omit for eSpeak test audio")
     a=p.parse_args()
     scenes=json.loads(a.script.read_text(encoding="utf-8"))
     if len(scenes)!=5 or any(not isinstance(s.get(k),str) or not s[k].strip() for s in scenes for k in ("title","narration")):
         raise ValueError("Exactly five scenes with title and narration required")
-    render(scenes,a.output/"pilot.mp4",1920,1080,60)
-    render(scenes[:2],a.output/"vertical-1.mp4",1080,1920,35)
-    render(scenes[2:4],a.output/"vertical-2.mp4",1080,1920,35)
+    render(scenes,a.output/"pilot.mp4",1920,1080,60,a.voice)
+    render(scenes[:2],a.output/"vertical-1.mp4",1080,1920,35,a.voice)
+    render(scenes[2:],a.output/"vertical-2.mp4",1080,1920,35)
 
 if __name__=="__main__":
     main()
