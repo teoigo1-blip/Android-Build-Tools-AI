@@ -12,8 +12,9 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--vertical", action="store_true")
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--animation", action="store_true", help="Render all frames to a new directory")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
-    if args.output.suffix.lower() != ".png":
+    if not args.animation and args.output.suffix.lower() != ".png":
         parser.error("output must be PNG")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from character_rig import build
@@ -55,6 +56,19 @@ def main():
     scene.render.resolution_x, scene.render.resolution_y = (1080,1920) if args.vertical else (1920,1080)
     scene.render.resolution_percentage = 25 if args.preview else 100
     scene.render.image_settings.file_format = "PNG"
+    if args.animation:
+        output = args.output.resolve()
+        output.mkdir(parents=True, exist_ok=False)
+        scene.render.filepath = str(output / "frame_####")
+        scene.render.use_file_extension = True
+        result = bpy.ops.render.render(animation=True)
+        if "FINISHED" not in result:
+            raise RuntimeError("Animation render failed")
+        for frame in range(scene.frame_start, scene.frame_end + 1, scene.frame_step):
+            image = Path(scene.render.frame_path(frame=frame))
+            if not image.is_file() or image.stat().st_size == 0:
+                raise RuntimeError(f"Missing frame: {image}")
+        return
     scene.frame_set(12)
     output = args.output.resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
