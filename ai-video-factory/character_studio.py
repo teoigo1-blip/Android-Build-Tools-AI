@@ -13,6 +13,7 @@ def main():
     parser.add_argument("--vertical", action="store_true")
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--animation", action="store_true", help="Render all frames to a new directory")
+    parser.add_argument("--alignment", type=Path, help="Phoneme alignment JSON")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     if not args.animation and args.output.suffix.lower() != ".png":
         parser.error("output must be PNG")
@@ -56,6 +57,15 @@ def main():
     scene.render.resolution_x, scene.render.resolution_y = (1080,1920) if args.vertical else (1920,1080)
     scene.render.resolution_percentage = 25 if args.preview else 100
     scene.render.image_settings.file_format = "PNG"
+    if args.alignment:
+        import json
+        from fractions import Fraction
+        from viseme_timeline import timeline
+        from apply_visemes import apply
+        data = json.loads(args.alignment.read_text(encoding="utf-8"))
+        fps = Fraction(scene.render.fps) / Fraction(str(scene.render.fps_base))
+        frames = timeline(data["alignments"], data["sample_rate"], fps, data["audio_samples"])
+        apply(bpy.data.objects["Mouth"], scene, frames)
     if args.animation:
         output = args.output.resolve()
         output.mkdir(parents=True, exist_ok=False)
@@ -69,7 +79,7 @@ def main():
             if not image.is_file() or image.stat().st_size == 0:
                 raise RuntimeError(f"Missing frame: {image}")
         return
-    scene.frame_set(12)
+    scene.frame_set(min(12, scene.frame_end))
     output = args.output.resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
     scene.render.filepath = str(output)
