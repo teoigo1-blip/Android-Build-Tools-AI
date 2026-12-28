@@ -4,8 +4,8 @@ mkdir -p capturas
 adb install -r viaje-nativo/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
-adb shell am start -W -n es.javier.viaje/.MainActivity
-sleep 100
+adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true
+sleep 150
 adb exec-out screencap -p > capturas/1_inicio.png
 # acelerar: pulsación larga sobre el botón de avanzar (abajo a la derecha)
 adb shell input swipe 970 2160 970 2160 5000

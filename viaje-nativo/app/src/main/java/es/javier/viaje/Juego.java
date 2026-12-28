@@ -52,6 +52,18 @@ final class Juego {
         return mejor;
     }
 
+    private Mundo.Calle avenida() {
+        Mundo.Calle mejor = null;
+        float md = 220;
+        for (Mundo.Zona zn : mundo.zonas.values())
+            for (Mundo.Calle c : zn.calles) {
+                if (!c.coche || c.ancho < 6.5f || Math.hypot(c.bx - c.ax, c.bz - c.az) < 12) continue;
+                float d = Constructor.distancia(0, 0, c);
+                if (d < md) { md = d; mejor = c; }
+            }
+        return mejor;
+    }
+
     void actualizar(float dt, double t) {
         if (generacion != mundo.generacion) {
             generacion = mundo.generacion;
@@ -62,7 +74,8 @@ final class Juego {
         if (!listo) {
             // espera a la zona central y coloca el coche en la calle más próxima
             if (!mundo.zonas.containsKey(Mundo.clave(0, 0))) return;
-            Mundo.Calle c = cercana(0, 0);
+            Mundo.Calle c = avenida();
+            if (c == null) c = cercana(0, 0);
             if (c == null) return;
             x = (c.ax + c.bx) / 2;
             z = (c.az + c.bz) / 2;

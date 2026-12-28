@@ -4,7 +4,7 @@ package es.javier.viaje;
 final class Malla {
     static final int PASO = 12;
     static final int LISO = 0, FACHADA = 1, PIEDRA = 2, ASFALTO = 3, PAVIMENTO = 4, HIERBA = 5,
-            PINTURA = 6, CRISTAL = 7, LUZ = 8, SEMAFORO = 9, LOCAL = 10;
+            PINTURA = 6, CRISTAL = 7, LUZ = 8, SEMAFORO = 9, LOCAL = 10, FOLLAJE = 11, AGUA = 12;
     float[] d = new float[4096];
     int n = 0;
 

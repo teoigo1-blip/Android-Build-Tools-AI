@@ -54,6 +54,12 @@ public class MainActivity extends Activity {
         dibujo = new Dibujo(juego);
         dibujo.coche = ajustes.getInt("coche", 0);
         dibujo.sombras = ajustes.getBoolean("sombras", true);
+        dibujo.tarde = ajustes.getBoolean("tarde", true);
+        dibujo.mojado = ajustes.getBoolean("mojado", true);
+        dibujo.calidad = ajustes.getInt("calidad", 2);
+        dibujo.automatica = ajustes.getBoolean("automatica", true) && !getIntent().getBooleanExtra("prueba", false);
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(3);
         gl.setEGLConfigChooser(8, 8, 8, 0, 24, 0);
@@ -69,7 +75,7 @@ public class MainActivity extends Activity {
 
     private void menu() {
         String[] o = {"Viajar a una ciudad", "Buscar pueblo o monumento", "Guiarme a un destino (GPS)", "Quitar ruta",
-                "Elegir coche", "Descargar esta zona (jugar sin conexión)", "Ajustes"};
+                "Elegir coche", "Descargar esta zona (jugar sin conexión)", "Calidad gráfica", "Ajustes"};
         new AlertDialog.Builder(this).setTitle("Viaje por la Península").setItems(o, (d, i) -> {
             if (i == 0) lista("Viajar a", CIUDADES, n -> viajar(COORD[n][0], COORD[n][1]));
             else if (i == 1) buscar(false);
@@ -77,6 +83,8 @@ public class MainActivity extends Activity {
             else if (i == 3) juego.quitarRuta();
             else if (i == 4) lista("Coche", Coches.NOMBRES, n -> { dibujo.coche = n; ajustes.edit().putInt("coche", n).apply(); });
             else if (i == 5) juego.mundo.descargar(juego.x, juego.z);
+            else if (i == 6) lista("Calidad gráfica", new String[]{"Baja (más fluido)", "Media", "Alta"},
+                    n -> { dibujo.calidad = n; ajustes.edit().putInt("calidad", n).apply(); });
             else opciones();
         }).show();
     }
@@ -116,15 +124,18 @@ public class MainActivity extends Activity {
     }
 
     private void opciones() {
-        String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps"};
-        boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps};
-        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps"};
+        String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps", "Atardecer", "Asfalto mojado", "Resolución automática"};
+        boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps, dibujo.tarde, dibujo.mojado, dibujo.automatica};
+        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "tarde", "mojado", "automatica"};
         new AlertDialog.Builder(this).setTitle("Ajustes").setMultiChoiceItems(n, v, (d, i, on) -> {
             if (i == 0) juego.limitar = on;
             else if (i == 1) juego.semaforos = on;
             else if (i == 2) voz = on;
             else if (i == 3) dibujo.sombras = on;
-            else panel.mostrarFps = on;
+            else if (i == 4) panel.mostrarFps = on;
+            else if (i == 5) dibujo.tarde = on;
+            else if (i == 6) dibujo.mojado = on;
+            else dibujo.automatica = on;
             ajustes.edit().putBoolean(k[i], on).apply();
         }).setPositiveButton("Hecho", null).show();
     }
@@ -138,5 +149,5 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = false; }
     @Override protected void onResume() { super.onResume(); gl.onResume(); }
-    @Override protected void onDestroy() { tts.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { juego.mundo.cerrar(); tts.shutdown(); super.onDestroy(); }
 }

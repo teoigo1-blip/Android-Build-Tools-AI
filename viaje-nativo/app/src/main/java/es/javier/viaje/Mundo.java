@@ -63,6 +63,8 @@ final class Mundo {
     double lat(float z) { return lat0 - z / M; }
     double lon(float x) { return lon0 + x / k; }
 
+    void cerrar() { generacion++; hilo.shutdownNow(); }
+
     /** Pide las zonas que faltan alrededor y suelta las lejanas. */
     void actualizar(float px, float pz) {
         int ci = Math.round(px / TAM), cj = Math.round(pz / TAM);
@@ -86,7 +88,7 @@ final class Mundo {
                     if (z != null) { zonas.put(c, z); estado = ""; }
                     else {
                         estado = "Sin conexión y sin mapa guardado aquí. Reintentando…";
-                        Thread.sleep(5000);
+                        Thread.sleep(8000);
                     }
                 } catch (Throwable e) {
                     android.util.Log.e("Viaje", "Zona", e);
@@ -156,7 +158,7 @@ final class Mundo {
     }
 
     // ---------- descarga ----------
-    private String nombre(int i, int j) { return String.format(Locale.US, "z_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
+    private String nombre(int i, int j) { return String.format(Locale.US, "z2_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
 
     private JSONArray osm(int i, int j) throws Exception {
         byte[] b = Red.guardado(nombre(i, j));
@@ -165,7 +167,7 @@ final class Mundo {
             String caja = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
             String q = "[out:json][timeout:25];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
                     + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
-                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";);out tags geom;";
+                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
             for (int s = 0; s < SERVIDORES.length && b == null; s++)
                 b = Red.pedir(SERVIDORES[s], "data=" + URLEncoder.encode(q, "UTF-8"));
             if (b == null) return null;

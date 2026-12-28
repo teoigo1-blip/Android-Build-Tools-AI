@@ -11,6 +11,7 @@ final class Constructor {
     private final Mundo.Zona zona = new Mundo.Zona();
     private final Malla m = new Malla();
     private final Random azar;
+    private int farolas;
     private static final int[] PAREDES = {0xd9a46c, 0xb9604a, 0xe8dcc0, 0xc9c3b8, 0xe0b95e, 0xd4a090, 0xf1ebe0};
     private static final int[] TOLDOS = {0xa4262c, 0x1f5a45, 0x243a66};
 
@@ -81,7 +82,8 @@ final class Constructor {
             }
             if (!o.has("geometry")) continue;
             List<float[]> pts = puntos(o.getJSONArray("geometry"));
-            if (t.has("highway")) calle(t, pts, n);
+            if ("water".equals(t.optString("natural"))) agua(pts);
+            else if (t.has("highway")) calle(t, pts, n);
             else if ((t.has("building") || t.has("building:part")) && pts.size() > 3 && mio(pts.get(0)[0], pts.get(0)[1])) {
                 boolean parte = t.has("building:part");
                 float[] c = centro(pts);
@@ -123,6 +125,25 @@ final class Constructor {
         }
     }
 
+    private void agua(List<float[]> pts) {
+        if (pts.size() < 4 || !pts.get(0).equals(pts.get(pts.size() - 1))
+                && Math.hypot(pts.get(0)[0] - pts.get(pts.size() - 1)[0], pts.get(0)[1] - pts.get(pts.size() - 1)[1]) > 1) return;
+        float[] c = centro(pts);
+        if (!mio(c[0], c[1])) return;
+        List<float[]> r = pts.subList(0, pts.size() - 1);
+        for (int[] f : triangular(r)) {
+            float[] a = r.get(f[0]), b = r.get(f[1]), d = r.get(f[2]), u = {0, 0};
+            m.tri(p(a[0], -.1f, a[1]), p(b[0], -.1f, b[1]), p(d[0], -.1f, d[1]), 0x1d4f63, Malla.AGUA, true, u, u, u);
+        }
+    }
+
+    private void farola(float x, float z, float hx, float hz) {
+        float y = mundo.alt(x, z);
+        m.caja(x, y + 3, z, .16f, 6, .16f, 0x2a2e36, Malla.LISO);
+        m.caja(x + hx * .5f, y + 6, z + hz * .5f, Math.abs(hx) + .12f, .1f, Math.abs(hz) + .12f, 0x2a2e36, Malla.LISO);
+        m.caja(x + hx, y + 5.9f, z + hz, .45f, .16f, .45f, 0xffd9a0, Malla.LUZ);
+    }
+
     private void calle(JSONObject t, List<float[]> pts, int n) {
         if (t.has("tunnel") || t.optInt("layer") < 0 || "yes".equals(t.optString("area"))) return;
         String tipo = t.optString("highway");
@@ -155,6 +176,11 @@ final class Constructor {
             franja(a[0], a[1], ux, uz, -ancho / 4, l + ancho / 4, ancho / 2, 0, .14f + alto, 0x4a4c50, Malla.ASFALTO);
             franja(a[0], a[1], ux, uz, -1, l + 1, ancho / 2 + 2, 0, .08f + alto, 0xbdb3a4, Malla.PAVIMENTO);
             if (tipo.equals("service")) continue;
+            for (float d = 9; d < l; d += 28) {
+                int s = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
+                float o = s * (ancho / 2 + 1.3f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
+                if (farolas < 160 && !enCasa(px, pz)) { farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f); farolas++; }
+            }
             for (int s = -1; s <= 1; s += 2) {
                 franja(a[0], a[1], ux, uz, 0, l, .07f, s * (ancho / 2 - .25f), .19f, 0xeeeeea, Malla.LISO);
                 franja(a[0], a[1], ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO);
@@ -272,6 +298,11 @@ final class Constructor {
         return g > r * 1.04f && g > b * 1.02f && g > 35 && g < 175;
     }
 
+    private static boolean azul(Bitmap f, float u, float v) {
+        int c = f.getPixel((int) (u * f.getWidth()), (int) (v * f.getHeight()));
+        return (c & 255) > ((c >> 16) & 255) * 1.08f;
+    }
+
     private void suelo(Bitmap foto) {
         float d = Mundo.TAM / Mundo.REJ, x0 = zona.i * Mundo.TAM - Mundo.TAM / 2, z0 = zona.j * Mundo.TAM - Mundo.TAM / 2;
         for (int a = 0; a < Mundo.REJ; a++)
@@ -279,8 +310,11 @@ final class Constructor {
                 float x = x0 + a * d, z = z0 + b * d;
                 boolean urbano = zona.casas.containsKey(Mundo.clave((int) Math.floor((x + d / 2) / Mundo.CELDA), (int) Math.floor((z + d / 2) / Mundo.CELDA)))
                         && !(foto != null && verde(foto, (a + .5f) / Mundo.REJ, (b + .5f) / Mundo.REJ));
+                Float base = mundo.cota0;
+                boolean mar = !urbano && base != null && foto != null && mundo.alt(x + d / 2, z + d / 2) + base < .6f
+                        && azul(foto, (a + .5f) / Mundo.REJ, (b + .5f) / Mundo.REJ);
                 m.quad(p(x, -.45f, z), p(x, -.45f, z + d), p(x + d, -.45f, z + d), p(x + d, -.45f, z),
-                        urbano ? 0xa89e8f : 0x8f9a5c, urbano ? Malla.PAVIMENTO : Malla.HIERBA, true, 1, 1);
+                        mar ? 0x1d4f63 : urbano ? 0xa89e8f : 0x8f9a5c, mar ? Malla.AGUA : urbano ? Malla.PAVIMENTO : Malla.HIERBA, true, 1, 1);
             }
     }
 
@@ -311,16 +345,25 @@ final class Constructor {
     private void arbol(float x, float z) {
         float y = mundo.alt(x, z), e = .8f + azar.nextFloat() * .5f;
         m.caja(x, y + 1.2f * e, z, .3f, 2.4f * e, .3f, 0x6b4a32, Malla.LISO);
-        // copa: dos pirámides de seis caras
-        float cy = y + 3.4f * e, r = 1.8f * e;
-        for (int i = 0; i < 6; i++) {
-            float a = (float) (i * Math.PI / 3), b = (float) ((i + 1) * Math.PI / 3);
-            float[] p = Malla.p(x + r * (float) Math.cos(a), cy, z + r * (float) Math.sin(a));
-            float[] q = Malla.p(x + r * (float) Math.cos(b), cy, z + r * (float) Math.sin(b));
-            float[] u = {0, 0};
-            m.tri(q, p, Malla.p(x, cy + 1.7f * e, z), 0x6fa044, Malla.HIERBA, false, u, u, u);
-            m.tri(p, q, Malla.p(x, cy - 1.3f * e, z), 0x4f7d35, Malla.HIERBA, false, u, u, u);
+        copa(x, y + 3.3f * e, z, 1.75f * e, 0x5c8f3a);
+        copa(x + .7f * e, y + 4.1f * e, z - .4f * e, 1.15f * e, 0x78a845);
+    }
+
+    private static final float T = 1.618f;
+    private static final float[][] ICO = {{-1, T, 0}, {1, T, 0}, {-1, -T, 0}, {1, -T, 0}, {0, -1, T}, {0, 1, T},
+            {0, -1, -T}, {0, 1, -T}, {T, 0, -1}, {T, 0, 1}, {-T, 0, -1}, {-T, 0, 1}};
+    private static final int[] CARAS = {0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1};
+
+    /** Icosaedro irregular con normales suaves. */
+    private void copa(float x, float y, float z, float r, int color) {
+        float[][] p = new float[12][], n = new float[12][];
+        for (int i = 0; i < 12; i++) {
+            float l = (float) Math.sqrt(1 + T * T), k = r * (.8f + azar.nextFloat() * .4f);
+            n[i] = new float[]{ICO[i][0] / l, ICO[i][1] / l, ICO[i][2] / l};
+            p[i] = new float[]{x + n[i][0] * k, y + n[i][1] * k, z + n[i][2] * k};
         }
+        for (int i : CARAS) m.v(p[i][0], p[i][1], p[i][2], n[i][0], n[i][1], n[i][2], color, 0, 0, Malla.FOLLAJE);
     }
 
     private void semaforo(float x, float z) {
