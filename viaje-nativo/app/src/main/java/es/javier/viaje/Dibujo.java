@@ -284,9 +284,24 @@ final class Dibujo implements GLSurfaceView.Renderer {
         float a = juego.ang + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
         float wx = x - fx * 7.8f, wy = y + 3f, wz = z - fz * 7.8f;
         if (juego.enTunel) {
-            Mundo.Tunel tn = juego.tunelEn(wx, wz);
-            if (tn == null) { wx = x - fx * 5.5f; wz = z - fz * 5.5f; tn = juego.tunelEn(wx, wz); }
-            wy = (tn == null ? y : Juego.firme(tn, wx, wz)) + 2.7f;
+            // la cámara se mantiene dentro del mismo tubo que el coche
+            wx = x - fx * 6.5f;
+            wz = z - fz * 6.5f;
+            Mundo.Tunel tn = null;
+            float md = 1e9f, kk = 0;
+            for (Mundo.Zona zn : juego.mundo.zonas.values())
+                for (Mundo.Tunel tr : zn.tuneles) {
+                    float dx = tr.bx - tr.ax, dz = tr.bz - tr.az;
+                    float k = Math.max(0, Math.min(1, ((wx - tr.ax) * dx + (wz - tr.az) * dz) / (dx * dx + dz * dz)));
+                    float d = (float) Math.hypot(wx - tr.ax - dx * k, wz - tr.az - dz * k);
+                    if (d < md && Math.abs(tr.ya + (tr.yb - tr.ya) * k - y) < 2.5f) { md = d; tn = tr; kk = k; }
+                }
+            wy = y + 2.6f;
+            if (tn != null) {
+                float px = tn.ax + (tn.bx - tn.ax) * kk, pz = tn.az + (tn.bz - tn.az) * kk, max = tn.ancho / 2 - 1.2f;
+                if (md > max && md < 12) { wx = px + (wx - px) * max / md; wz = pz + (wz - pz) * max / md; }
+                wy = Juego.firme(tn, wx, wz) + 2.6f;
+            }
         } else {
             for (float k = 1; k > .2f; k -= .1f) {
                 wx = x - fx * 7.8f * k;

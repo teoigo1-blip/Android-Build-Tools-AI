@@ -566,7 +566,7 @@ final class Constructor {
         mundo.asegurar(p1[0], p1[1]);
         float h0 = mundo.alt(p0[0], p0[1]) + .15f, h1 = mundo.alt(p1[0], p1[1]) + .15f;
         int carriles = Math.min(4, t.optInt("lanes", 2));
-        float ancho = Math.max(7, carriles * 3.4f + 1.4f);
+        float ancho = Math.max(7, carriles * 3.1f + .8f);
         int limite = 50;
         try { limite = Integer.parseInt(t.optString("maxspeed").trim()); } catch (NumberFormatException ignored) { }
         float hecho = 0;
