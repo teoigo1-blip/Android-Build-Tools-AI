@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'es.javier.km0'
+    compileSdk 34
+    defaultConfig { applicationId 'es.javier.km0'; minSdk 26; targetSdk 34; versionCode 14; versionName '14' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+    // evita clases duplicadas de Kotlin entre dependencias de androidx
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}
