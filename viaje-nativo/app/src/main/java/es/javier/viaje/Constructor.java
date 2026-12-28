@@ -555,6 +555,30 @@ final class Constructor {
             }
             tunel(v.t, linea);
         }
+        // la geometría se crea al final para no levantar muros dentro de otro tubo
+        for (Tramo t : tramos)
+            if (mio((t.s.ax + t.s.bx) / 2, (t.s.az + t.s.bz) / 2)) trozo(t);
+    }
+
+    private static final class Tramo {
+        Mundo.Tunel s;
+        float ux, uz, terreno;
+        boolean luz;
+        int tubo;
+    }
+
+    private final List<Tramo> tramos = new ArrayList<>();
+    private int tubos;
+
+    private boolean dentroDeOtro(Tramo t, float x, float z, float y) {
+        for (Tramo o : tramos) {
+            if (o.tubo == t.tubo) continue;
+            float dx = o.s.bx - o.s.ax, dz = o.s.bz - o.s.az;
+            float k = ((x - o.s.ax) * dx + (z - o.s.az) * dz) / (dx * dx + dz * dz);
+            if (k < -.05f || k > 1.05f || Math.abs(o.s.ya + (o.s.yb - o.s.ya) * k - y) > 2.5f) continue;
+            if (Math.hypot(x - o.s.ax - dx * k, z - o.s.az - dz * k) < o.s.ancho / 2 - .4f) return true;
+        }
+        return false;
     }
 
     private void tunel(JSONObject t, List<float[]> linea) {
@@ -569,6 +593,7 @@ final class Constructor {
         float ancho = Math.max(7, carriles * 3.1f + .8f);
         int limite = 50;
         try { limite = Integer.parseInt(t.optString("maxspeed").trim()); } catch (NumberFormatException ignored) { }
+        tubos++;
         float hecho = 0;
         for (int i = 1; i < linea.size(); i++) {
             float[] a = linea.get(i - 1), b = linea.get(i);
@@ -582,23 +607,29 @@ final class Constructor {
                 s.ax = a[0] + ux * l * k / n; s.az = a[1] + uz * l * k / n;
                 s.bx = a[0] + ux * l * (k + 1) / n; s.bz = a[1] + uz * l * (k + 1) / n;
                 float mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
-                if (!mio(mx, mz)) continue;
                 s.ancho = ancho;
                 s.ya = h0 + (h1 - h0) * d0 / total - Math.min(6.5f, .12f * Math.min(d0, total - d0));
                 s.yb = h0 + (h1 - h0) * d1 / total - Math.min(6.5f, .12f * Math.min(d1, total - d1));
+                Tramo tr = new Tramo();
+                tr.s = s; tr.ux = ux; tr.uz = uz; tr.luz = k % 2 == 0; tr.tubo = tubos;
+                tramos.add(tr);
+                if (!mio(mx, mz)) continue;
+                tr.terreno = mundo.alt(mx, mz);
                 zona.tuneles.add(s);
                 Mundo.Calle c = new Mundo.Calle();
                 c.ax = s.ax; c.az = s.az; c.bx = s.bx; c.bz = s.bz;
                 c.ancho = ancho; c.limite = limite; c.coche = true; c.tunel = true;
                 c.nombre = t.optString("name", t.optString("ref", "Túnel"));
                 zona.calles.add(c);
-                trozo(s, ux, uz, mundo.alt(mx, mz), k % 2 == 0);
             }
             hecho += l;
         }
     }
 
-    private void trozo(Mundo.Tunel s, float ux, float uz, float terreno, boolean luz) {
+    private void trozo(Tramo t) {
+        Mundo.Tunel s = t.s;
+        float ux = t.ux, uz = t.uz, terreno = t.terreno;
+        boolean luz = t.luz;
         float w = s.ancho / 2, nx = -uz * w, nz = ux * w, medio = (s.ya + s.yb) / 2;
         boolean cubierto = terreno - medio >= 5;
         float alto = cubierto ? 5.2f : Math.max(1, terreno - medio + .8f);
@@ -607,6 +638,7 @@ final class Constructor {
                 Malla.p(s.ax + nx, s.ya, s.az + nz), 0x3d3f43, Malla.CALZADA_TUNEL, true, 1, 1);
         for (int l = -1; l <= 1; l += 2) {
             float x = nx * l, z = nz * l;
+            if (dentroDeOtro(t, (s.ax + s.bx) / 2 + x, (s.az + s.bz) / 2 + z, medio)) continue;
             m.quad(Malla.p(s.ax + x, s.ya, s.az + z), Malla.p(s.bx + x, s.yb, s.bz + z), Malla.p(s.bx + x, s.yb + alto, s.bz + z),
                     Malla.p(s.ax + x, s.ya + alto, s.az + z), 0xcfc8ba, Malla.TUNEL, false, largo, alto);
             m.quad(Malla.p(s.ax + x * .9f, s.ya + .03f, s.az + z * .9f), Malla.p(s.bx + x * .9f, s.yb + .03f, s.bz + z * .9f),

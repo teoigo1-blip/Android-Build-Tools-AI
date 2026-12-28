@@ -299,7 +299,14 @@ final class Dibujo implements GLSurfaceView.Renderer {
             wy = y + 2.6f;
             if (tn != null) {
                 float px = tn.ax + (tn.bx - tn.ax) * kk, pz = tn.az + (tn.bz - tn.az) * kk, max = tn.ancho / 2 - 1.2f;
-                if (md > max && md < 12) { wx = px + (wx - px) * max / md; wz = pz + (wz - pz) * max / md; }
+                // solo se corrige el desvío lateral, sin acercar la cámara al coche
+                float l = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), nx = -(tn.bz - tn.az) / l, nz = (tn.bx - tn.ax) / l;
+                float lat = (wx - px) * nx + (wz - pz) * nz;
+                if (Math.abs(lat) > max && Math.abs(lat) < 12) {
+                    float sobra = lat - Math.signum(lat) * max;
+                    wx -= nx * sobra;
+                    wz -= nz * sobra;
+                }
                 wy = Juego.firme(tn, wx, wz) + 2.6f;
             }
         } else {
