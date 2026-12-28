@@ -23,6 +23,9 @@ final class Juego {
     private String dicho = "";
     interface Voz { void decir(String t); }
     Voz voz;
+    volatile boolean enTunel, conTrafico = true;
+    final Trafico trafico = new Trafico();
+    volatile boolean pruebaTunel;
 
     static final class Paso { double lat, lon; String tipo, giro, calle; }
 
@@ -45,7 +48,7 @@ final class Juego {
         float md = 1e9f;
         for (Mundo.Zona zn : mundo.zonas.values())
             for (Mundo.Calle c : zn.calles) {
-                if (!c.coche) continue;
+                if (!c.coche || c.tunel != enTunel) continue;
                 float d = Constructor.distancia(px, pz, c);
                 if (d < md) { md = d; mejor = c; }
             }
@@ -57,7 +60,7 @@ final class Juego {
         float md = 220;
         for (Mundo.Zona zn : mundo.zonas.values())
             for (Mundo.Calle c : zn.calles) {
-                if (!c.coche || c.ancho < 6.5f || Math.hypot(c.bx - c.ax, c.bz - c.az) < 12) continue;
+                if (!c.coche || c.tunel || c.ancho < 6.5f || Math.hypot(c.bx - c.ax, c.bz - c.az) < 12) continue;
                 float d = Constructor.distancia(0, 0, c);
                 if (d < md) { md = d; mejor = c; }
             }
@@ -68,6 +71,8 @@ final class Juego {
         if (generacion != mundo.generacion) {
             generacion = mundo.generacion;
             x = z = vel = 0;
+            suelo = 0;
+            enTunel = false;
             listo = false;
         }
         if (cuadro++ % 30 == 0) mundo.actualizar(x, z);
@@ -81,7 +86,9 @@ final class Juego {
             z = (c.az + c.bz) / 2;
             ang = (float) Math.atan2(c.bx - c.ax, c.bz - c.az);
             listo = true;
+            suelo = mundo.alt(x, z);
         }
+        if (pruebaTunel) colocarEnTunel();
         if (gas) vel += (vel < 0 ? 25 : 11) * dt;
         else if (freno) vel -= (vel > 0 ? 25 : 6) * dt;
         else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
@@ -92,10 +99,36 @@ final class Juego {
         ang += giro * dt * Math.max(-1, Math.min(1, vel / 7)) * 1.7f / (1 + Math.abs(vel) / 30);
         float fx = (float) Math.sin(ang), fz = (float) Math.cos(ang);
         float nx = x + fx * vel * dt, nz = z + fz * vel * dt, s = vel >= 0 ? 2.2f : -2.2f;
-        if (choca(nx + fx * s, nz + fz * s) || choca(nx, nz)) vel *= -.25f;
+        if (!enTunel && (choca(nx + fx * s, nz + fz * s) || choca(nx, nz))) vel *= -.25f;
         else { x = nx; z = nz; }
-        suelo = mundo.alt(x, z);
-        pendiente = (mundo.alt(x + fx * 2, z + fz * 2) - mundo.alt(x - fx * 2, z - fz * 2)) / 4;
+        Mundo.Tunel tn = tunelEn(x, z);
+        float yt = tn == null ? 0 : firme(tn, x, z);
+        // se entra por las bocas; pasar por encima no mete el coche dentro
+        if (tn != null && (enTunel || Math.abs(yt - suelo) < 1.3f)) {
+            enTunel = true;
+            float l = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), dx = (tn.bx - tn.ax) / l, dz = (tn.bz - tn.az) / l;
+            float lat = (x - tn.ax) * -dz + (z - tn.az) * dx, max = tn.ancho / 2 - 1.1f;
+            if (Math.abs(lat) > max) {
+                float sobra = lat - Math.signum(lat) * max;
+                x += dz * sobra;
+                z -= dx * sobra;
+                vel *= 1 - Math.min(.5f, dt * 4);
+            }
+            suelo = yt;
+            Mundo.Tunel a = tunelEn(x + fx * 2, z + fz * 2), b = tunelEn(x - fx * 2, z - fz * 2);
+            pendiente = a != null && b != null ? (firme(a, x + fx * 2, z + fz * 2) - firme(b, x - fx * 2, z - fz * 2)) / 4 : 0;
+        } else {
+            enTunel = false;
+            suelo = mundo.alt(x, z);
+            pendiente = (mundo.alt(x + fx * 2, z + fz * 2) - mundo.alt(x - fx * 2, z - fz * 2)) / 4;
+        }
+        if (conTrafico) {
+            trafico.actualizar(this, dt, t);
+            if (!enTunel) for (Trafico.Otro o : trafico.coches) {
+                float al = (o.x - x) * fx + (o.z - z) * fz, lat = Math.abs((o.x - x) * fz - (o.z - z) * fx);
+                if (Math.abs(al) < 4.3f && lat < 1.9f && al * vel > 0) vel = Math.signum(vel) * Math.min(Math.abs(vel), Math.abs(o.v) * .6f);
+            }
+        } else trafico.coches.clear();
         if (!mirando && Math.abs(vel) > 1) mira *= (float) Math.exp(-2 * dt);
         if (cuadro % 8 == 0) {
             Mundo.Calle c = cercana(x, z);
@@ -105,6 +138,43 @@ final class Juego {
             } else calle = "";
         }
         if (cuadro % 20 == 0) guiar();
+    }
+
+    static float firme(Mundo.Tunel s, float x, float z) {
+        float dx = s.bx - s.ax, dz = s.bz - s.az, k = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz)));
+        return s.ya + (s.yb - s.ya) * k;
+    }
+
+    /** Tramo de túnel bajo ese punto, si lo hay. */
+    Mundo.Tunel tunelEn(float px, float pz) {
+        Mundo.Tunel mejor = null;
+        float md = 1e9f;
+        for (Mundo.Zona zn : mundo.zonas.values())
+            for (Mundo.Tunel s : zn.tuneles) {
+                float dx = s.bx - s.ax, dz = s.bz - s.az, l = dx * dx + dz * dz;
+                float k = ((px - s.ax) * dx + (pz - s.az) * dz) / l;
+                if (k < -.15f || k > 1.15f) continue;
+                k = Math.max(0, Math.min(1, k));
+                float d = (float) Math.hypot(px - s.ax - dx * k, pz - s.az - dz * k);
+                if (d < s.ancho / 2 + .5f && d < md) { md = d; mejor = s; }
+            }
+        return mejor;
+    }
+
+    /** Solo para la prueba automática: coloca el coche en el túnel cubierto más cercano. */
+    private void colocarEnTunel() {
+        Mundo.Tunel mejor = null;
+        double md = 1e18;
+        for (Mundo.Zona zn : mundo.zonas.values())
+            for (Mundo.Tunel s : zn.tuneles) {
+                if (mundo.alt(s.ax, s.az) - s.ya < 5.2f) continue;
+                double d = Math.hypot(s.ax, s.az);
+                if (d < md) { md = d; mejor = s; }
+            }
+        if (mejor == null) return;
+        pruebaTunel = false;
+        x = mejor.ax; z = mejor.az; suelo = mejor.ya; vel = 0; enTunel = true;
+        ang = (float) Math.atan2(mejor.bx - mejor.ax, mejor.bz - mejor.az);
     }
 
     private void frenarEnRojo(double t) {

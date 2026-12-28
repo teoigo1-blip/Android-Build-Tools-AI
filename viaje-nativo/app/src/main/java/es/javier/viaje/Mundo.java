@@ -19,13 +19,19 @@ final class Mundo {
     static final class Calle {
         float ax, az, bx, bz, ancho;
         int limite;
-        boolean coche;
+        boolean coche, tunel;
+        int sentido;
         String nombre;
     }
 
     static final class Semaforo { float x, z, dx, dz, ancho; int grupo; }
 
+    /** Tramo de túnel con la cota del firme en cada extremo. */
+    static final class Tunel { float ax, az, bx, bz, ya, yb, ancho; }
+
     static final class Zona {
+        final List<Tunel> tuneles = new ArrayList<>();
+        final List<float[]> faroles = new ArrayList<>();
         int i, j, vbo, vertices;
         float[] datos;
         final List<Calle> calles = new ArrayList<>();
@@ -41,6 +47,7 @@ final class Mundo {
     private final ConcurrentHashMap<Long, float[]> alturas = new ConcurrentHashMap<>();
     private final ExecutorService hilo = Executors.newSingleThreadExecutor();
     volatile int generacion = 0;
+    private int turno;
     volatile String estado = "Cargando mapa…";
 
     static long clave(int a, int b) { return ((long) a << 32) ^ (b & 0xffffffffL); }
@@ -107,6 +114,8 @@ final class Mundo {
         return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << DEM);
     }
 
+    void asegurar(float x, float z) { cargarAltura((int) tx(lon(x)), (int) ty(lat(z))); }
+
     private void cargarAltura(int X, int Y) {
         long c = clave(X, Y);
         if (alturas.containsKey(c)) return;
@@ -158,18 +167,21 @@ final class Mundo {
     }
 
     // ---------- descarga ----------
-    private String nombre(int i, int j) { return String.format(Locale.US, "z2_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
+    private String nombre(int i, int j) { return String.format(Locale.US, "z3_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
 
     private JSONArray osm(int i, int j) throws Exception {
         byte[] b = Red.guardado(nombre(i, j));
         if (b == null) {
             float cx = i * TAM, cz = j * TAM, h = TAM / 2;
             String caja = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
+            float g = 1500;
+            String lejos = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h + g), lon(cx - h - g), lat(cz - h - g), lon(cx + h + g));
             String q = "[out:json][timeout:25];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
                     + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
-                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
+                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";way[\"highway\"][\"tunnel\"]" + lejos + ";);out tags geom;";
             for (int s = 0; s < SERVIDORES.length && b == null; s++)
-                b = Red.pedir(SERVIDORES[s], "data=" + URLEncoder.encode(q, "UTF-8"));
+                b = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
+            turno++;
             if (b == null) return null;
             JSONArray e = new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
             if (e.length() > 0) Red.guardar(nombre(i, j), b);

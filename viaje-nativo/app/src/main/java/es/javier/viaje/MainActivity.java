@@ -11,7 +11,12 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
-import java.io.File;
+import android.app.Dialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import java.io.*;
 import java.net.URLEncoder;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -35,7 +40,8 @@ public class MainActivity extends Activity {
     private GLSurfaceView gl;
     private TextToSpeech tts;
     private SharedPreferences ajustes;
-    private boolean voz = true;
+    private boolean voz = true, sonido = true;
+    private final Motor motor = new Motor(juego);
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,8 +60,12 @@ public class MainActivity extends Activity {
         dibujo = new Dibujo(juego);
         dibujo.coche = ajustes.getInt("coche", 0);
         dibujo.sombras = ajustes.getBoolean("sombras", true);
-        dibujo.tarde = ajustes.getBoolean("tarde", true);
         dibujo.mojado = ajustes.getBoolean("mojado", true);
+        dibujo.lluvia = ajustes.getBoolean("lluvia", false);
+        dibujo.hora = ajustes.getInt("hora", 1);
+        dibujo.giroModelo = ajustes.getInt("giro", 0);
+        juego.conTrafico = ajustes.getBoolean("trafico", true);
+        sonido = ajustes.getBoolean("sonido", true);
         dibujo.calidad = ajustes.getInt("calidad", 2);
         dibujo.automatica = ajustes.getBoolean("automatica", true) && !getIntent().getBooleanExtra("prueba", false);
         if (android.os.Build.VERSION.SDK_INT >= 28)
@@ -71,21 +81,146 @@ public class MainActivity extends Activity {
         f.addView(gl);
         f.addView(panel);
         setContentView(f);
+        panel.mapa = this::mapa;
+        cargarModelo(false);
+        if (getIntent().getBooleanExtra("prueba", false)) probar(getIntent());
+    }
+
+    /** Opciones que usa la prueba automática en el emulador. */
+    private void probar(Intent i) {
+        if (i.hasExtra("hora")) dibujo.hora = i.getIntExtra("hora", 1);
+        dibujo.lluvia = i.getBooleanExtra("lluvia", false);
+        juego.pruebaTunel = i.getBooleanExtra("tunel", false);
+        if (i.getBooleanExtra("mapa", false)) panel.postDelayed(this::mapa, 3000);
+        if (i.getBooleanExtra("realista", false)) panel.postDelayed(this::realista, 8000);
+        if (i.getBooleanExtra("modelo", false)) {
+            try (InputStream in = new FileInputStream(new File(getExternalFilesDir(null), "coche.glb"))) {
+                dibujo.importado = Modelo.leer(leer(in), null);
+                dibujo.coche = -1;
+            } catch (Exception e) {
+                android.util.Log.e("Viaje", "Modelo de prueba", e);
+            }
+        } else if (dibujo.coche < 0) dibujo.coche = 0;
+    }
+
+    private static byte[] leer(InputStream in) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] t = new byte[16384];
+        for (int n; (n = in.read(t)) > 0; ) {
+            o.write(t, 0, n);
+            if (o.size() > 40_000_000) throw new IOException("Archivo demasiado grande");
+        }
+        return o.toByteArray();
+    }
+
+    // ---------- coches importados ----------
+    private void cargarModelo(boolean avisar) {
+        final File glb = new File(getFilesDir(), "coche.glb"), png = new File(getFilesDir(), "coche.png");
+        if (!glb.exists()) { if (dibujo.coche < 0) dibujo.coche = 0; return; }
+        new Thread(() -> {
+            try (InputStream a = new FileInputStream(glb)) {
+                byte[] t = null;
+                if (png.exists()) try (InputStream b = new FileInputStream(png)) { t = leer(b); }
+                dibujo.importado = Modelo.leer(leer(a), t);
+                if (avisar) {
+                    dibujo.coche = -1;
+                    ajustes.edit().putInt("coche", -1).apply();
+                    runOnUiThread(() -> Toast.makeText(this, "Coche importado. Si mira hacia otro lado, usa «Girar coche».", Toast.LENGTH_LONG).show());
+                }
+            } catch (Exception e) {
+                if (dibujo.coche < 0) dibujo.coche = 0;
+                runOnUiThread(() -> Toast.makeText(this, "No se pudo leer el modelo: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void importar() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        Toast.makeText(this, "Elige el .glb (y su colormap.png si lo tiene)", Toast.LENGTH_LONG).show();
+        startActivityForResult(i, 1);
+    }
+
+    @Override
+    protected void onActivityResult(int peticion, int resultado, Intent datos) {
+        if (peticion != 1 || resultado != RESULT_OK || datos == null) return;
+        java.util.List<Uri> us = new java.util.ArrayList<>();
+        if (datos.getClipData() != null)
+            for (int i = 0; i < datos.getClipData().getItemCount(); i++) us.add(datos.getClipData().getItemAt(i).getUri());
+        else if (datos.getData() != null) us.add(datos.getData());
+        boolean hayGlb = false, hayPng = false;
+        for (Uri u : us) {
+            String n = "";
+            try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) n = c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)).toLowerCase();
+            }
+            String destino = n.endsWith(".glb") ? "coche.glb" : n.endsWith(".png") ? "coche.png" : null;
+            if (destino == null) continue;
+            try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(new File(getFilesDir(), destino))) {
+                o.write(leer(in));
+                if (destino.endsWith("glb")) hayGlb = true; else hayPng = true;
+            } catch (IOException e) {
+                Toast.makeText(this, "No se pudo copiar " + n, Toast.LENGTH_LONG).show();
+            }
+        }
+        if (hayGlb && !hayPng) new File(getFilesDir(), "coche.png").delete();
+        if (hayGlb || hayPng) cargarModelo(true);
+        else Toast.makeText(this, "No has elegido ningún .glb", Toast.LENGTH_LONG).show();
+    }
+
+    // ---------- mapa y modo realista ----------
+    private void mapa() {
+        Dialog dl = new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+        dl.setContentView(new Mapa(this, juego.mundo.lat(juego.z), juego.mundo.lon(juego.x), (la, lo, guiar) -> {
+            dl.dismiss();
+            if (guiar) juego.ir(la, lo); else viajar(la, lo);
+        }, dl::dismiss));
+        dl.show();
+    }
+
+    private void realista() {
+        float[] c = dibujo.coche < 0 && dibujo.importado != null ? dibujo.importado : Coches.crear(Math.max(0, dibujo.coche));
+        try {
+            RealistaActivity.cocheGlb = c.length < 3_000_000 ? Modelo.escribir(c) : Modelo.escribir(Coches.crear(0));
+        } catch (Exception e) {
+            RealistaActivity.cocheGlb = null;
+        }
+        startActivity(new Intent(this, RealistaActivity.class).putExtra("lat", juego.mundo.lat(juego.z))
+                .putExtra("lon", juego.mundo.lon(juego.x)).putExtra("rumbo", Math.PI - juego.ang));
     }
 
     private void menu() {
-        String[] o = {"Viajar a una ciudad", "Buscar pueblo o monumento", "Guiarme a un destino (GPS)", "Quitar ruta",
-                "Elegir coche", "Descargar esta zona (jugar sin conexión)", "Calidad gráfica", "Ajustes"};
+        String[] o = {"Viajar a una ciudad", "Buscar pueblo o monumento", "Guiarme a un destino (GPS)", "Marcar destino en el mapa",
+                "Quitar ruta", "Elegir coche", "Importar coche 3D (.glb)", "Girar coche importado", "Modo realista (Google 3D)",
+                "Hora del día", "Descargar esta zona (jugar sin conexión)", "Calidad gráfica", "Ajustes"};
         new AlertDialog.Builder(this).setTitle("Viaje por la Península").setItems(o, (d, i) -> {
-            if (i == 0) lista("Viajar a", CIUDADES, n -> viajar(COORD[n][0], COORD[n][1]));
-            else if (i == 1) buscar(false);
-            else if (i == 2) buscar(true);
-            else if (i == 3) juego.quitarRuta();
-            else if (i == 4) lista("Coche", Coches.NOMBRES, n -> { dibujo.coche = n; ajustes.edit().putInt("coche", n).apply(); });
-            else if (i == 5) juego.mundo.descargar(juego.x, juego.z);
-            else if (i == 6) lista("Calidad gráfica", new String[]{"Baja (más fluido)", "Media", "Alta"},
-                    n -> { dibujo.calidad = n; ajustes.edit().putInt("calidad", n).apply(); });
-            else opciones();
+            switch (i) {
+                case 0: lista("Viajar a", CIUDADES, n -> viajar(COORD[n][0], COORD[n][1])); break;
+                case 1: buscar(false); break;
+                case 2: buscar(true); break;
+                case 3: mapa(); break;
+                case 4: juego.quitarRuta(); break;
+                case 5:
+                    String[] n2 = java.util.Arrays.copyOf(Coches.NOMBRES, Coches.NOMBRES.length + (dibujo.importado != null ? 1 : 0));
+                    if (dibujo.importado != null) n2[n2.length - 1] = "Mi coche importado";
+                    lista("Coche", n2, n -> {
+                        dibujo.coche = n < Coches.NOMBRES.length ? n : -1;
+                        ajustes.edit().putInt("coche", dibujo.coche).apply();
+                    });
+                    break;
+                case 6: importar(); break;
+                case 7:
+                    dibujo.giroModelo = (dibujo.giroModelo + 1) % 4;
+                    ajustes.edit().putInt("giro", dibujo.giroModelo).apply();
+                    break;
+                case 8: realista(); break;
+                case 9: lista("Hora del día", new String[]{"Día", "Atardecer", "Noche"},
+                        n -> { dibujo.hora = n; ajustes.edit().putInt("hora", n).apply(); }); break;
+                case 10: juego.mundo.descargar(juego.x, juego.z); break;
+                case 11: lista("Calidad gráfica", new String[]{"Baja (más fluido)", "Media", "Alta"},
+                        n -> { dibujo.calidad = n; ajustes.edit().putInt("calidad", n).apply(); }); break;
+                default: opciones();
+            }
         }).show();
     }
 
@@ -124,18 +259,24 @@ public class MainActivity extends Activity {
     }
 
     private void opciones() {
-        String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps", "Atardecer", "Asfalto mojado", "Resolución automática"};
-        boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps, dibujo.tarde, dibujo.mojado, dibujo.automatica};
-        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "tarde", "mojado", "automatica"};
+        String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps",
+                "Asfalto mojado", "Lluvia", "Tráfico", "Sonido del motor", "Resolución automática"};
+        boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps, dibujo.mojado, dibujo.lluvia,
+                juego.conTrafico, sonido, dibujo.automatica};
+        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "mojado", "lluvia", "trafico", "sonido", "automatica"};
         new AlertDialog.Builder(this).setTitle("Ajustes").setMultiChoiceItems(n, v, (d, i, on) -> {
-            if (i == 0) juego.limitar = on;
-            else if (i == 1) juego.semaforos = on;
-            else if (i == 2) voz = on;
-            else if (i == 3) dibujo.sombras = on;
-            else if (i == 4) panel.mostrarFps = on;
-            else if (i == 5) dibujo.tarde = on;
-            else if (i == 6) dibujo.mojado = on;
-            else dibujo.automatica = on;
+            switch (i) {
+                case 0: juego.limitar = on; break;
+                case 1: juego.semaforos = on; break;
+                case 2: voz = on; break;
+                case 3: dibujo.sombras = on; break;
+                case 4: panel.mostrarFps = on; break;
+                case 5: dibujo.mojado = on; break;
+                case 6: dibujo.lluvia = on; break;
+                case 7: juego.conTrafico = on; break;
+                case 8: sonido = on; if (on) motor.arrancar(); else motor.parar(); break;
+                default: dibujo.automatica = on;
+            }
             ajustes.edit().putBoolean(k[i], on).apply();
         }).setPositiveButton("Hecho", null).show();
     }
@@ -147,7 +288,7 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
     }
 
-    @Override protected void onPause() { super.onPause(); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = false; }
-    @Override protected void onResume() { super.onResume(); gl.onResume(); }
+    @Override protected void onPause() { super.onPause(); motor.parar(); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = false; }
+    @Override protected void onResume() { super.onResume(); gl.onResume(); if (sonido) motor.arrancar(); }
     @Override protected void onDestroy() { juego.mundo.cerrar(); tts.shutdown(); super.onDestroy(); }
 }

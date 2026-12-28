@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111821;color:#fff;font-family:sans-serif;touch-action:none;user-select:none}
+#real{position:fixed;inset:0}
+#panel{position:fixed;inset:0;overflow-y:auto;padding:20px;touch-action:pan-y;background:#111821;z-index:5}
+#panel a{color:#8cf}li{margin:12px 0}input{width:100%;box-sizing:border-box;padding:12px;font-size:15px}
+button{padding:12px 14px;border:0;border-radius:8px;background:#2c3848;color:#fff;font-size:15px}
+.t{position:fixed;bottom:30px;width:72px;height:72px;border-radius:36px;background:#0007;font-size:26px;z-index:3;display:none}
+#hud{position:fixed;left:14px;top:14px;font-size:38px;font-weight:bold;text-shadow:0 1px 4px #000;z-index:3}
+#salir{position:fixed;right:12px;top:12px;z-index:6}#cred{position:fixed;left:0;right:0;bottom:4px;font-size:9px;z-index:4;text-align:center}
+#msg{position:fixed;left:10px;right:10px;top:80px;text-align:center;z-index:3;text-shadow:0 1px 4px #000}
+</style></head><body>
+<div id="real"></div><div id="hud"></div><div id="msg"></div><div id="cred"></div>
+<button class="t" id="L" style="left:8px">◀</button><button class="t" id="R" style="left:88px">▶</button>
+<button class="t" id="B" style="right:88px">▼</button><button class="t" id="F" style="right:8px">▲</button>
+<div id="panel"><h3>Modo realista (Google 3D)</h3>
+<p>Usa el 3D fotorrealista de Google a través de Cesium ion. Cada jugador usa su propia clave: gratis para uso personal y no comercial, con límite mensual. Necesita internet.</p>
+<ol><li><a href="https://ion.cesium.com/signup">Crea tu cuenta gratis</a></li><li>En <b>Asset Depot</b> busca <b>Google Photorealistic 3D Tiles</b> y pulsa <b>Add to my assets</b></li>
+<li>En <a href="https://ion.cesium.com/tokens">Access Tokens</a> copia tu clave</li><li>Pégala aquí:</li></ol>
+<input id="clave" type="password" placeholder="Pega tu clave" autocomplete="off"><p><button id="jugar">Jugar en realista</button></p></div>
+<button id="salir">✕</button>
+<script>
+const $=id=>document.getElementById(id),BASE='https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/';
+const P=window.Android;
+let lat=P.lat(),lon=P.lon(),rumbo=P.rumbo(),vel=0,cota=50,fijada=false,rechazos=0,n=0,antes=0,visor=null,coche=null;
+const k={};
+for(const id of 'LRBF'){const b=$(id),on=v=>e=>{e.preventDefault();k[id]=v};b.addEventListener('pointerdown',on(true));for(const t of['pointerup','pointercancel','pointerleave'])b.addEventListener(t,on(false))}
+$('salir').onclick=()=>P.salir();
+try{$('clave').value=localStorage.getItem('ion')||''}catch(e){}
+function cargar(){if(window.Cesium)return Promise.resolve();window.CESIUM_BASE_URL=BASE;return new Promise((ok,mal)=>{const s=document.createElement('script');s.src=BASE+'Cesium.js';s.onload=ok;s.onerror=()=>mal(new Error('sin red'));document.head.appendChild(s)})}
+$('jugar').onclick=async()=>{const c=$('clave').value.trim();if(!c){$('jugar').textContent='Pega primero tu clave';return}
+  try{localStorage.setItem('ion',c)}catch(e){}$('panel').style.display='none';$('msg').textContent='Cargando…';
+  try{await cargar();Cesium.Ion.defaultAccessToken=c;
+    visor=new Cesium.Viewer('real',{globe:false,baseLayer:false,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,infoBox:false,selectionIndicator:false,fullscreenButton:false,creditContainer:$('cred')});
+    visor.scene.screenSpaceCameraController.enableInputs=false;visor.camera.frustum.fov=65*Math.PI/180;
+    visor.scene.primitives.add(await Cesium.Cesium3DTileset.fromIonAssetId(2275207,{showCreditsOnScreen:true}));
+    const glb=P.coche();
+    if(glb)coche=visor.entities.add({position:new Cesium.CallbackProperty(()=>Cesium.Cartesian3.fromDegrees(lon,lat,cota+.1),false),
+      orientation:new Cesium.CallbackProperty(()=>Cesium.Transforms.headingPitchRollQuaternion(Cesium.Cartesian3.fromDegrees(lon,lat,cota),new Cesium.HeadingPitchRoll(rumbo-Math.PI/2,0,0)),false),
+      model:{uri:'data:model/gltf-binary;base64,'+glb}});
+    for(const b of document.querySelectorAll('.t'))b.style.display='block';
+    $('msg').textContent='Espera a que se vea la ciudad.';setTimeout(()=>$('msg').textContent='',6000);requestAnimationFrame(paso)}
+  catch(e){if(visor){visor.destroy();visor=null}$('panel').style.display='block';$('msg').textContent='';$('jugar').textContent='No se pudo entrar. Revisa la clave y la conexión'}};
+function paso(t){const dt=antes?Math.min(.05,(t-antes)/1000):0;antes=t;
+  if(k.F)vel+=(vel<0?25:11)*dt;else if(k.B)vel-=(vel>0?25:6)*dt;else vel-=Math.sign(vel)*Math.min(Math.abs(vel),4*dt);
+  vel=Math.max(-8,Math.min(33,vel));
+  rumbo+=((k.R?1:0)-(k.L?1:0))*dt*Math.max(-1,Math.min(1,vel/7))*1.7/(1+Math.abs(vel)/30);
+  const M=111320,K=M*Math.cos(lat*Math.PI/180);
+  lat+=Math.cos(rumbo)*vel*dt/M;lon+=Math.sin(rumbo)*vel*dt/K;
+  if(n++%6===0&&visor.scene.sampleHeightSupported){const h=visor.scene.sampleHeight(Cesium.Cartographic.fromDegrees(lon,lat),coche?[coche]:[]);
+    if(h!==undefined&&(!fijada||Math.abs(h-cota)<2.5||++rechazos>25)){cota=h;fijada=true;rechazos=0}}
+  visor.camera.setView({destination:Cesium.Cartesian3.fromDegrees(lon-Math.sin(rumbo)*9/K,lat-Math.cos(rumbo)*9/M,cota+4.2),orientation:{heading:rumbo,pitch:-.17,roll:0}});
+  $('hud').textContent=Math.round(Math.abs(vel)*3.6)+' km/h';requestAnimationFrame(paso)}
+</script></body></html>

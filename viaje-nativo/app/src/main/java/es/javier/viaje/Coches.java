@@ -24,8 +24,8 @@ final class Coches {
 
     static float[] crear(int k) {
         Malla m = new Malla();
-        loft(m, CUERPO[k], COLOR[k], Malla.PINTURA, .55f);
-        loft(m, CABINA[k], 0x0d141f, Malla.CRISTAL, .6f);
+        loft(m, CUERPO[k], COLOR[k], Malla.PINTURA, .55f, LADOS);
+        loft(m, CABINA[k], 0x0d141f, Malla.CRISTAL, .6f, LADOS);
         float[] c = CABINA[k];
         // techo de chapa sobre la parte alta del habitáculo
         float z0 = c[4], z1 = c[8], alto = Math.max(c[7], c[11]);
@@ -39,6 +39,8 @@ final class Coches {
             for (float x = -.72f; x <= .73f; x += .24f) m.caja(x, .42f, atras - .02f, .04f, .18f, .3f, 0x17181d, Malla.LISO);
             for (float x : new float[]{-.55f, -.38f, .38f, .55f}) tubo(m, x, .58f, atras - .04f, .075f);
         }
+        for (float x : new float[]{-w * 1.02f, w * 1.02f}) m.caja(x, .38f, 0, .1f, .14f, EJE[k] * 1.3f, 0x15161b, Malla.LISO);
+        m.caja(0, .34f, delante - .12f, w * 1.5f, .08f, .3f, 0x15161b, Malla.LISO);
         if (k == 5) m.caja(0, alto + .14f, (z0 + z1) / 2, .5f, .18f, .3f, 0x33ff66, Malla.LUZ);
         // franja trasera, pilotos, faros, matrícula y retrovisores
         m.caja(0, yt - .14f, atras - .01f, w * 1.75f, .2f, .05f, 0x0b0c10, Malla.CRISTAL);
@@ -49,19 +51,36 @@ final class Coches {
         }
         m.caja(0, .66f, atras - .04f, .52f, .15f, .03f, 0xf4f4f4, Malla.LISO);
         float zr = c[c.length - 4] - .25f, yr = c[c.length - 2] + .18f;
-        for (float x : new float[]{-1.08f, 1.08f}) m.caja(x, yr, zr, .24f, .14f, .14f, COLOR[k], Malla.PINTURA);
+        for (float x : new float[]{-.98f, .98f}) m.caja(x, yr, zr, .24f, .14f, .14f, COLOR[k], Malla.PINTURA);
         for (float x : new float[]{-.94f, .94f})
             for (float z : new float[]{-EJE[k], EJE[k]}) rueda(m, x, RADIO[k], z, RADIO[k], .34f);
         return m.datos();
     }
 
     private static final int LADOS = 24;
+    private static final int[] PINTURAS = {0xd8d8dc, 0x2b2e35, 0xa8232a, 0x1f4f8f, 0xf2f2ee, 0x6b6f76};
 
-    private static float[][] seccion(float[] s, int i, float forma) {
+    /** Coche aparcado, de poco detalle, colocado en el mapa. */
+    static void aparcado(Malla m, float x, float y, float z, float ux, float uz, int azar) {
+        int k = azar % 3 == 0 ? 1 : azar % 3 == 1 ? 2 : 3;
+        Malla t = new Malla();
+        loft(t, CUERPO[k], PINTURAS[azar % PINTURAS.length], Malla.PINTURA, .55f, 10);
+        loft(t, CABINA[k], 0x0d141f, Malla.CRISTAL, .6f, 8);
+        for (float a : new float[]{-.9f, .9f})
+            for (float b : new float[]{-EJE[k], EJE[k]}) t.caja(a, RADIO[k], b, .3f, RADIO[k] * 1.7f, RADIO[k] * 1.7f, 0x0e0f12, Malla.LISO);
+        for (int i = 0; i < t.n; i += Malla.PASO) {
+            float lx = t.d[i], lz = t.d[i + 2], nx = t.d[i + 3], nz = t.d[i + 5];
+            int c = ((int) (t.d[i + 6] * 255 + .5f) << 16) | ((int) (t.d[i + 7] * 255 + .5f) << 8) | (int) (t.d[i + 8] * 255 + .5f);
+            m.v(x + lx * uz + lz * ux, y + t.d[i + 1], z - lx * ux + lz * uz, nx * uz + nz * ux, t.d[i + 4], -nx * ux + nz * uz,
+                    c, 0, 0, (int) t.d[i + 11]);
+        }
+    }
+
+    private static float[][] seccion(float[] s, int i, float forma, int lados) {
         float z = s[i * 4], w = s[i * 4 + 1], b = s[i * 4 + 2], t = s[i * 4 + 3];
-        float[][] r = new float[LADOS][];
-        for (int k = 0; k < LADOS; k++) {
-            double a = k * 2 * Math.PI / LADOS;
+        float[][] r = new float[lados][];
+        for (int k = 0; k < lados; k++) {
+            double a = k * 2 * Math.PI / lados;
             float c = (float) Math.cos(a), n = (float) Math.sin(a);
             float x = w * Math.signum(c) * (float) Math.pow(Math.abs(c), forma);
             float y = (t + b) / 2 + (t - b) / 2 * Math.signum(n) * (float) Math.pow(Math.abs(n), forma);
@@ -71,21 +90,21 @@ final class Coches {
         return r;
     }
 
-    private static void loft(Malla m, float[] s, int color, int mat, float forma) {
+    private static void loft(Malla m, float[] s, int color, int mat, float forma, int lados) {
         int n = s.length / 4;
-        float[][][] p = new float[n][][], nor = new float[n][LADOS][];
-        for (int i = 0; i < n; i++) p[i] = seccion(s, i, forma);
+        float[][][] p = new float[n][][], nor = new float[n][lados][];
+        for (int i = 0; i < n; i++) p[i] = seccion(s, i, forma, lados);
         for (int i = 0; i < n; i++)
-            for (int k = 0; k < LADOS; k++) {
-                float[] a = p[i][(k + LADOS - 1) % LADOS], b = p[i][(k + 1) % LADOS], c = p[Math.max(0, i - 1)][k], d = p[Math.min(n - 1, i + 1)][k];
+            for (int k = 0; k < lados; k++) {
+                float[] a = p[i][(k + lados - 1) % lados], b = p[i][(k + 1) % lados], c = p[Math.max(0, i - 1)][k], d = p[Math.min(n - 1, i + 1)][k];
                 float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
                 float x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
                 float l = (float) Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
                 nor[i][k] = new float[]{x / l, y / l, z / l};
             }
         for (int i = 0; i + 1 < n; i++)
-            for (int k = 0; k < LADOS; k++) {
-                int j = (k + 1) % LADOS;
+            for (int k = 0; k < lados; k++) {
+                int j = (k + 1) % lados;
                 int[][] v = {{i, k}, {i, j}, {i + 1, j}, {i, k}, {i + 1, j}, {i + 1, k}};
                 for (int[] q : v) {
                     float[] a = p[q[0]][q[1]], e = nor[q[0]][q[1]];
@@ -94,8 +113,8 @@ final class Coches {
             }
         for (int i : new int[]{0, n - 1}) {
             float nz = i == 0 ? -1 : 1, y = (s[i * 4 + 2] + s[i * 4 + 3]) / 2, z = s[i * 4];
-            for (int k = 0; k < LADOS; k++) {
-                float[] a = p[i][k], b = p[i][(k + 1) % LADOS];
+            for (int k = 0; k < lados; k++) {
+                float[] a = p[i][k], b = p[i][(k + 1) % lados];
                 m.v(0, y, z, 0, 0, nz, color, 0, 0, mat);
                 m.v(a[0], a[1], a[2], 0, 0, nz, color, 0, 0, mat);
                 m.v(b[0], b[1], b[2], 0, 0, nz, color, 0, 0, mat);

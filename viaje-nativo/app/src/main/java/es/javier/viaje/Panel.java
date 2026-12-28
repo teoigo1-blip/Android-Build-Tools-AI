@@ -10,6 +10,7 @@ final class Panel extends View {
     private final Juego juego;
     private final Dibujo dibujo;
     private final Runnable menu;
+    Runnable mapa;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float d;
     private int dedoMira = -1;
@@ -40,6 +41,7 @@ final class Panel extends View {
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(idx), y = e.getY(idx);
             if (en(x, y, botonMenu())) { menu.run(); return true; }
+            if (mapa != null && Math.hypot(x - (getWidth() - 76 * d), y - 76 * d) < 62 * d) { mapa.run(); return true; }
             boolean boton = false;
             for (float[] q : b) boton |= en(x, y, q);
             if (!boton && dedoMira < 0) {
