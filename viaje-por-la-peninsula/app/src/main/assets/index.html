@@ -482,7 +482,7 @@ function guiar(){if(!ruta||!ready)return;pintarCinta();
 const L_=window.L;
 $('map').onclick=()=>$('bmapa').onclick();
 $('bmapa').onclick=()=>{$('menu').style.display='none';$('mapa').style.display='block';if(!L_){msg('No se ha podido cargar el mapa',3000);return}
-  if(!mapaL){mapaL=L_.map('leaf',{zoomControl:false});L_.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO'}).addTo(mapaL);
+  if(!mapaL){mapaL=L_.map('leaf',{zoomControl:false});L_.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© colaboradores de OpenStreetMap'}).addTo(mapaL);
     mapaL.on('click',e=>{const d=e.latlng;$('mapa').style.display='none';ir(d.lat,d.lng)})}
   mapaL.setView(aqui(),14);setTimeout(()=>mapaL.invalidateSize(),50)};
 $('volver').onclick=()=>$('mapa').style.display='none';

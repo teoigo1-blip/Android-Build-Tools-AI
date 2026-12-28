@@ -93,14 +93,7 @@ public class MainActivity extends Activity {
         juego.pruebaTunel = i.getBooleanExtra("tunel", false);
         if (i.getBooleanExtra("mapa", false)) panel.postDelayed(this::mapa, 3000);
         if (i.getBooleanExtra("realista", false)) panel.postDelayed(this::realista, 8000);
-        if (i.getBooleanExtra("modelo", false)) {
-            try (InputStream in = new FileInputStream(new File(getExternalFilesDir(null), "coche.glb"))) {
-                dibujo.importado = Modelo.leer(leer(in), null);
-                dibujo.coche = -1;
-            } catch (Exception e) {
-                android.util.Log.e("Viaje", "Modelo de prueba", e);
-            }
-        } else if (dibujo.coche < 0) dibujo.coche = 0;
+        dibujo.coche = i.getBooleanExtra("modelo", false) ? -1 : 0;
     }
 
     private static byte[] leer(InputStream in) throws IOException {

@@ -109,7 +109,7 @@ final class Mapa extends View {
         hilos.execute(() -> {
             byte[] datos = Red.guardado("mapa_" + k);
             if (datos == null) {
-                datos = Red.pedir("https://a.basemaps.cartocdn.com/rastertiles/voyager/" + z + "/" + x + "/" + y + "@2x.png", null);
+                datos = Red.pedir("https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png", null);
                 if (datos != null) Red.guardar("mapa_" + k, datos);
             }
             Bitmap nueva = datos == null ? null : BitmapFactory.decodeByteArray(datos, 0, datos.length);
@@ -165,7 +165,7 @@ final class Mapa extends View {
         }
         p.setColor(0xff333333);
         p.setTextSize(9 * d);
-        c.drawText("© OpenStreetMap · © CARTO", getWidth() / 2f, getHeight() - 12 * d, p);
+        c.drawText("© colaboradores de OpenStreetMap", getWidth() / 2f, getHeight() - 12 * d, p);
     }
 
     @Override

@@ -8,7 +8,7 @@ adb logcat -c
 foto() { adb exec-out screencap -p > capturas/$1.png; }
 abrir() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity --ez prueba true "$@"; }
 abrir --ei hora 1
-sleep 150; foto 1_atardecer
+sleep 200; foto 1_atardecer
 adb shell input swipe 970 2160 970 2160 6000; foto 2_conduciendo
 abrir --ei hora 2
 sleep 60; foto 3_noche
@@ -18,8 +18,9 @@ abrir --ei hora 0 --ez tunel true
 sleep 75; foto 5_tunel
 abrir --ei hora 1 --ez mapa true
 sleep 45; foto 6_mapa
-adb shell mkdir -p /sdcard/Android/data/$P/files
-adb push viaje-nativo/pruebas/coche.glb /sdcard/Android/data/$P/files/coche.glb
+adb push viaje-nativo/pruebas/coche.glb /data/local/tmp/coche.glb
+adb shell run-as $P mkdir -p files
+adb shell run-as $P cp /data/local/tmp/coche.glb files/coche.glb
 abrir --ei hora 0 --ez modelo true
 sleep 60; foto 7_coche_importado
 abrir --ez realista true

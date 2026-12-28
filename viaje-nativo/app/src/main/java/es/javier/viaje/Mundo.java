@@ -94,7 +94,7 @@ final class Mundo {
                     if (g != generacion) return;
                     if (z != null) { zonas.put(c, z); estado = ""; }
                     else {
-                        estado = "Sin conexión y sin mapa guardado aquí. Reintentando…";
+                        estado = "Los mapas no responden. Reintentando…";
                         Thread.sleep(8000);
                     }
                 } catch (Throwable e) {
@@ -167,18 +167,16 @@ final class Mundo {
     }
 
     // ---------- descarga ----------
-    private String nombre(int i, int j) { return String.format(Locale.US, "z3_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
+    private String nombre(int i, int j) { return String.format(Locale.US, "z2_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
 
     private JSONArray osm(int i, int j) throws Exception {
         byte[] b = Red.guardado(nombre(i, j));
         if (b == null) {
             float cx = i * TAM, cz = j * TAM, h = TAM / 2;
             String caja = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
-            float g = 1500;
-            String lejos = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h + g), lon(cx - h - g), lat(cz - h - g), lon(cx + h + g));
             String q = "[out:json][timeout:25];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
                     + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
-                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";way[\"highway\"][\"tunnel\"]" + lejos + ";);out tags geom;";
+                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
             for (int s = 0; s < SERVIDORES.length && b == null; s++)
                 b = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
             turno++;
@@ -188,6 +186,36 @@ final class Mundo {
             return e;
         }
         return new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
+    }
+
+    private final Map<Long, JSONArray> tuneles = new HashMap<>();
+    private String origenTuneles = "";
+
+    /** Túneles de un cuadro de 4 km (más margen): se piden una sola vez y completos. Si fallan, el mapa carga igual. */
+    private JSONArray tuneles(int i, int j) {
+        String origen = String.format(Locale.US, "%.3f_%.3f", lat0, lon0);
+        if (!origen.equals(origenTuneles)) { tuneles.clear(); origenTuneles = origen; }
+        int a = Math.floorDiv(i + 5, 10), b = Math.floorDiv(j + 5, 10);
+        JSONArray r = tuneles.get(clave(a, b));
+        if (r != null) return r;
+        String nombre = "t_" + origen + "_" + a + "_" + b;
+        byte[] d = Red.guardado(nombre);
+        try {
+            if (d == null) {
+                float cx = a * 10 * TAM, cz = b * 10 * TAM, h = 5 * TAM + 1500;
+                String q = String.format(Locale.US, "[out:json][timeout:25];way[\"highway\"][\"tunnel\"](%f,%f,%f,%f);out tags geom;",
+                        lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
+                for (int s = 0; s < SERVIDORES.length && d == null; s++)
+                    d = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
+                if (d == null) return new JSONArray();
+                r = new JSONObject(new String(d, "UTF-8")).getJSONArray("elements");
+                Red.guardar(nombre, d);
+            } else r = new JSONObject(new String(d, "UTF-8")).getJSONArray("elements");
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+        tuneles.put(clave(a, b), r);
+        return r;
     }
 
     private Bitmap foto(int i, int j) {
@@ -211,7 +239,15 @@ final class Mundo {
         for (int X = (int) tx(lon(cx - m)); X <= (int) tx(lon(cx + m)); X++)
             for (int Y = (int) ty(lat(cz - m)); Y <= (int) ty(lat(cz + m)); Y++) cargarAltura(X, Y);
         if (cota0 == null) cota0 = bruto(0, 0);
-        return new Constructor(this, i, j).construir(e, foto(i, j));
+        JSONArray ts = tuneles(i, j);
+        Set<Long> vistos = new HashSet<>();
+        JSONArray todo = new JSONArray();
+        for (JSONArray lista : new JSONArray[]{ts, e})
+            for (int n = 0; n < lista.length(); n++) {
+                JSONObject o = lista.getJSONObject(n);
+                if (!"way".equals(o.optString("type")) || vistos.add(o.optLong("id"))) todo.put(o);
+            }
+        return new Constructor(this, i, j).construir(todo, foto(i, j));
     }
 
     /** Guarda en el móvil las zonas de alrededor para jugar sin conexión. */
