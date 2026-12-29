@@ -13,13 +13,11 @@ button{padding:12px 14px;border:0;border-radius:8px;background:#2c3848;color:#ff
 <div id="real"></div><div id="hud"></div><div id="msg"></div><div id="cred"></div>
 <button class="t" id="L" style="left:8px">◀</button><button class="t" id="R" style="left:88px">▶</button>
 <button class="t" id="B" style="right:88px">▼</button><button class="t" id="F" style="right:8px">▲</button>
-<div id="panel"><h3>Modo realista (Google 3D)</h3>
-<p>Usa el 3D fotorrealista de Google a través de Cesium ion. Cada jugador usa su propia clave: gratis para uso personal y no comercial, con límite mensual. Necesita internet.</p>
+<div id="panel"><h3>Modo realista 3D</h3>
+<p>Ciudades en 3D fotorrealista a través de Cesium ion, que funciona en España. Cada jugador usa su propia clave de Cesium: gratis para uso personal y no comercial, con límite de uso. No hace falta clave de Google ni tarjeta. Necesita internet.</p>
 <ol><li><a href="https://ion.cesium.com/signup">Crea tu cuenta gratis</a></li><li>En <b>Asset Depot</b> busca <b>Google Photorealistic 3D Tiles</b> y pulsa <b>Add to my assets</b></li>
 <li>En <a href="https://ion.cesium.com/tokens">Access Tokens</a> copia tu clave</li><li>Pégala aquí:</li></ol>
-<p><a href="https://console.cloud.google.com/google/maps-apis/credentials"><button>🔑 Conseguir clave de Google Maps</button></a></p>
-<p><small><b>Ojo:</b> si tu cuenta de facturación de Google es de España o de otro país del EEE, Google rechaza sus mapas 3D (error 403). La clave de Google pide tarjeta y puede generar cargos. En España usa la clave de Cesium de los pasos de arriba. Puedes pegar aquí cualquiera de las dos.</small></p>
-<input id="clave" type="password" placeholder="Pega tu clave" autocomplete="off"><p><button id="jugar">Jugar en realista</button></p></div>
+<input id="clave" type="password" placeholder="Pega tu clave de Cesium" autocomplete="off"><p><button id="jugar">Jugar en realista</button></p></div>
 <button id="salir">✕</button>
 <script>
 const $=id=>document.getElementById(id),BASE='https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/';
@@ -32,19 +30,17 @@ try{$('clave').value=localStorage.getItem('ion')||''}catch(e){}
 function cargar(){if(window.Cesium)return Promise.resolve();window.CESIUM_BASE_URL=BASE;return new Promise((ok,mal)=>{const s=document.createElement('script');s.src=BASE+'Cesium.js';s.onload=ok;s.onerror=()=>mal(new Error('sin red'));document.head.appendChild(s)})}
 $('jugar').onclick=async()=>{const c=$('clave').value.trim();if(!c){$('jugar').textContent='Pega primero tu clave';return}
   try{localStorage.setItem('ion',c)}catch(e){}$('panel').style.display='none';$('msg').textContent='Cargando…';
-  const deGoogle=c.startsWith('AIza');
-  try{await cargar();if(!deGoogle)Cesium.Ion.defaultAccessToken=c;
+  try{await cargar();Cesium.Ion.defaultAccessToken=c;
     visor=new Cesium.Viewer('real',{globe:false,baseLayer:false,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,infoBox:false,selectionIndicator:false,fullscreenButton:false,creditContainer:$('cred')});
     visor.scene.screenSpaceCameraController.enableInputs=false;visor.camera.frustum.fov=65*Math.PI/180;
-    visor.scene.primitives.add(deGoogle?await Cesium.Cesium3DTileset.fromUrl('https://tile.googleapis.com/v1/3dtiles/root.json?key='+encodeURIComponent(c),{showCreditsOnScreen:true})
-      :await Cesium.Cesium3DTileset.fromIonAssetId(2275207,{showCreditsOnScreen:true}));
+    visor.scene.primitives.add(await Cesium.Cesium3DTileset.fromIonAssetId(2275207,{showCreditsOnScreen:true}));
     const glb=P.coche();
     if(glb)coche=visor.entities.add({position:new Cesium.CallbackProperty(()=>Cesium.Cartesian3.fromDegrees(lon,lat,cota+.1),false),
       orientation:new Cesium.CallbackProperty(()=>Cesium.Transforms.headingPitchRollQuaternion(Cesium.Cartesian3.fromDegrees(lon,lat,cota),new Cesium.HeadingPitchRoll(rumbo-Math.PI/2,0,0)),false),
       model:{uri:'data:model/gltf-binary;base64,'+glb}});
     for(const b of document.querySelectorAll('.t'))b.style.display='block';
     $('msg').textContent='Espera a que se vea la ciudad.';setTimeout(()=>$('msg').textContent='',6000);requestAnimationFrame(paso)}
-  catch(e){if(visor){visor.destroy();visor=null}$('panel').style.display='block';$('msg').textContent='';$('jugar').textContent=deGoogle?'Google ha rechazado la clave. En España usa la de Cesium':'No se pudo entrar. Revisa la clave y la conexión'}};
+  catch(e){if(visor){visor.destroy();visor=null}$('panel').style.display='block';$('msg').textContent='';$('jugar').textContent='No se pudo entrar. Revisa la clave y la conexión'}};
 function paso(t){const dt=antes?Math.min(.05,(t-antes)/1000):0;antes=t;
   if(k.F)vel+=(vel<0?25:11)*dt;else if(k.B)vel-=(vel>0?25:6)*dt;else vel-=Math.sign(vel)*Math.min(Math.abs(vel),4*dt);
   vel=Math.max(-8,Math.min(33,vel));

@@ -3,6 +3,10 @@ package es.javier.viaje;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
         ajustes = getSharedPreferences("viaje", MODE_PRIVATE);
         juego.limitar = ajustes.getBoolean("limitar", true);
         juego.semaforos = ajustes.getBoolean("semaforos", true);
+        juego.inclinar = ajustes.getBoolean("inclinar", false);
         voz = ajustes.getBoolean("voz", true);
         juego.mundo.viajar(ajustes.getFloat("lat", 36.7196f), ajustes.getFloat("lon", -4.42f));
         tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("es", "ES")); });
@@ -186,7 +191,7 @@ public class MainActivity extends Activity {
 
     private void menu() {
         String[] o = {"Viajar a una ciudad", "Buscar pueblo o monumento", "Guiarme a un destino (GPS)", "Marcar destino en el mapa",
-                "Quitar ruta", "Elegir coche", "Importar coche 3D (.glb)", "Girar coche importado", "Modo realista (Google 3D) y clave",
+                "Quitar ruta", "Elegir coche", "Importar coche 3D (.glb)", "Girar coche importado", "Modo realista 3D (clave Cesium)",
                 "Hora del día", "Descargar esta zona (jugar sin conexión)", "Calidad gráfica", "Ajustes"};
         new AlertDialog.Builder(this).setTitle("Viaje por la Península").setItems(o, (d, i) -> {
             switch (i) {
@@ -255,10 +260,10 @@ public class MainActivity extends Activity {
 
     private void opciones() {
         String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps",
-                "Asfalto mojado", "Lluvia", "Tráfico", "Sonido del motor", "Resolución automática"};
+                "Asfalto mojado", "Lluvia", "Tráfico", "Sonido del motor", "Resolución automática", "Girar inclinando el móvil"};
         boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps, dibujo.mojado, dibujo.lluvia,
-                juego.conTrafico, sonido, dibujo.automatica};
-        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "mojado", "lluvia", "trafico", "sonido", "automatica"};
+                juego.conTrafico, sonido, dibujo.automatica, juego.inclinar};
+        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "mojado", "lluvia", "trafico", "sonido", "automatica", "inclinar"};
         new AlertDialog.Builder(this).setTitle("Ajustes").setMultiChoiceItems(n, v, (d, i, on) -> {
             switch (i) {
                 case 0: juego.limitar = on; break;
@@ -270,7 +275,8 @@ public class MainActivity extends Activity {
                 case 6: dibujo.lluvia = on; break;
                 case 7: juego.conTrafico = on; break;
                 case 8: sonido = on; if (on) motor.arrancar(); else motor.parar(); break;
-                default: dibujo.automatica = on;
+                case 9: dibujo.automatica = on; break;
+                default: juego.inclinar = on; sensor(on);
             }
             ajustes.edit().putBoolean(k[i], on).apply();
         }).setPositiveButton("Hecho", null).show();
@@ -283,7 +289,23 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
     }
 
-    @Override protected void onPause() { super.onPause(); motor.parar(); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = false; }
-    @Override protected void onResume() { super.onResume(); gl.onResume(); if (sonido) motor.arrancar(); }
+    @Override protected void onPause() { super.onPause(); motor.parar(); sensor(false); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = false; }
+    @Override protected void onResume() { super.onResume(); gl.onResume(); if (sonido) motor.arrancar(); if (juego.inclinar) sensor(true); }
+
+    /** Volante con el acelerómetro (la app va en vertical). */
+    private final SensorEventListener volanteSensor = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            float g = e.values[0] / 3.5f;
+            juego.inclinacion = Math.abs(g) < .12f ? 0 : Math.max(-1, Math.min(1, g));
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
+
+    private void sensor(boolean on) {
+        SensorManager sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+        sm.unregisterListener(volanteSensor);
+        juego.inclinacion = 0;
+        if (on) sm.registerListener(volanteSensor, sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_GAME);
+    }
     @Override protected void onDestroy() { juego.mundo.cerrar(); tts.shutdown(); super.onDestroy(); }
 }

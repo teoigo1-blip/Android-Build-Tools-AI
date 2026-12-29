@@ -19,8 +19,10 @@ final class Mundo {
     static final class Calle {
         float ax, az, bx, bz, ancho;
         int limite;
-        boolean coche, tunel;
-        int sentido;
+        boolean coche, tunel, acera;
+        float arcen;
+        int sentido, via;
+        boolean limitada;
         String nombre;
     }
 
@@ -170,20 +172,25 @@ final class Mundo {
     private String nombre(int i, int j) { return String.format(Locale.US, "z2_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
 
     private JSONArray osm(int i, int j) throws Exception {
-        byte[] b = Red.guardado(nombre(i, j));
+        // caché nueva (con pasos de cebra y señales); la anterior sirve si no hay conexión
+        String nuevo = "s" + nombre(i, j);
+        byte[] b = Red.guardado(nuevo);
         if (b == null) {
             float cx = i * TAM, cz = j * TAM, h = TAM / 2;
             String caja = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
             String q = "[out:json][timeout:25];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
                     + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
-                    + ";node[\"highway\"=\"traffic_signals\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
+                    + ";node[\"highway\"~\"^(traffic_signals|crossing|stop|give_way)$\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
             for (int s = 0; s < SERVIDORES.length && b == null; s++)
                 b = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
             turno++;
+            if (b == null) b = Red.guardado(nombre(i, j));
+            else {
+                JSONArray e = new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
+                if (e.length() > 0) Red.guardar(nuevo, b);
+                return e;
+            }
             if (b == null) return null;
-            JSONArray e = new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
-            if (e.length() > 0) Red.guardar(nombre(i, j), b);
-            return e;
         }
         return new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
     }

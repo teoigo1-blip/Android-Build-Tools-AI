@@ -11,7 +11,12 @@ final class Juego {
     volatile float mira;
     volatile boolean mirando, izq, der, gas, freno;
     volatile boolean listo;
-    volatile boolean limitar = true, semaforos = true;
+    volatile boolean limitar = true, semaforos = true, inclinar;
+    /** Giro que llega del acelerómetro, de -1 (derecha) a 1 (izquierda). */
+    volatile float inclinacion;
+    /** Dirección de la cámara y balanceo de la carrocería (radianes). */
+    float camAng, alabeo, cabeceo, acera;
+    private float volante, rumbo, parado, aceraMeta;
     volatile int limite = 50;
     volatile String calle = "", aviso = "";
     private int generacion = -1, cuadro;
@@ -23,7 +28,7 @@ final class Juego {
     private String dicho = "";
     interface Voz { void decir(String t); }
     Voz voz;
-    volatile boolean enTunel, conTrafico = true;
+    volatile boolean enTunel, conTrafico = true, mojado;
     final Trafico trafico = new Trafico();
     volatile boolean pruebaTunel;
 
@@ -86,21 +91,45 @@ final class Juego {
             z = (c.az + c.bz) / 2;
             ang = (float) Math.atan2(c.bx - c.ax, c.bz - c.az);
             listo = true;
+            rumbo = camAng = ang;
+            volante = alabeo = cabeceo = acera = aceraMeta = 0;
             suelo = mundo.alt(x, z);
         }
-        if (pruebaTunel) colocarEnTunel();
-        if (gas) vel += (vel < 0 ? 25 : 11) * dt;
-        else if (freno) vel -= (vel > 0 ? 25 : 6) * dt;
-        else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
-        vel = Math.max(-8, Math.min(50, vel - vel * Math.abs(vel) * .0016f * dt));
+        if (pruebaTunel) { colocarEnTunel(); rumbo = camAng = ang; }
+        float antes = vel, v = Math.abs(vel);
+        // acelerador que pierde empuje con la velocidad, freno y marcha atrás solo tras parar
+        if (gas) vel += (vel < -.3f ? 20 : 1 + 8.5f * Math.max(0, 1 - v / 52)) * dt;
+        else if (freno) {
+            if (vel > .3f) vel = Math.max(0, vel - 19 * dt);
+            else if ((parado += dt) > .35f) vel -= 5 * dt;
+            else vel = 0;
+        } else vel -= Math.signum(vel) * Math.min(v, (1.2f + v * .04f) * dt);
+        if (!freno || vel > .3f) parado = 0;
+        vel = Math.max(-8, Math.min(50, vel - vel * Math.abs(vel) * .0012f * dt));
         if (limitar && vel > limite / 3.6f) vel = Math.max(limite / 3.6f, vel - 14 * dt);
         if (vel > 0 && semaforos) frenarEnRojo(t);
-        float giro = (izq ? 1 : 0) - (der ? 1 : 0);
-        ang += giro * dt * Math.max(-1, Math.min(1, vel / 7)) * 1.7f / (1 + Math.abs(vel) / 30);
-        float fx = (float) Math.sin(ang), fz = (float) Math.cos(ang);
+        // volante progresivo: entra poco a poco y vuelve solo más deprisa
+        float pedido = (izq ? 1 : 0) - (der ? 1 : 0);
+        if (pedido == 0 && inclinar) pedido = inclinacion;
+        float ritmo = (Math.abs(pedido) > Math.abs(volante) && pedido * volante >= 0 ? 3.2f : 7) * dt;
+        volante += Math.max(-ritmo, Math.min(ritmo, pedido - volante));
+        float yaw = volante * Math.max(-1, Math.min(1, vel / 5)) * Math.min(1.15f, 9 / Math.max(1, Math.abs(vel)));
+        ang += yaw * dt;
+        // la trayectoria sigue al morro con algo de retraso (más en mojado)
+        rumbo += diferencia(ang, rumbo) * Math.min(1, dt * (mojado ? 4.5f : 9));
+        camAng += diferencia(ang, camAng) * Math.min(1, dt * 5);
+        float fx = (float) Math.sin(rumbo), fz = (float) Math.cos(rumbo);
         float nx = x + fx * vel * dt, nz = z + fz * vel * dt, s = vel >= 0 ? 2.2f : -2.2f;
-        if (!enTunel && (choca(nx + fx * s, nz + fz * s) || choca(nx, nz))) vel *= -.25f;
-        else { x = nx; z = nz; }
+        float hx = (float) Math.sin(ang) * s, hz = (float) Math.cos(ang) * s;
+        if (enTunel || libre(nx, nz, hx, hz)) { x = nx; z = nz; }
+        else if (libre(nx, z, hx, hz) && Math.abs(nx - x) > .01f) { x = nx; vel *= 1 - Math.min(.5f, 2.5f * dt); }
+        else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); }
+        else { vel *= -.2f; rumbo = ang; }
+        float k = Math.min(1, dt * 7);
+        alabeo += (Math.max(-.055f, Math.min(.055f, yaw * vel * .0065f)) - alabeo) * k;
+        float empuje = dt > 0 ? (vel - antes) / dt : 0;
+        cabeceo += (Math.max(-.045f, Math.min(.045f, -empuje * .0028f)) - cabeceo) * k;
+        acera += (aceraMeta - acera) * Math.min(1, dt * 12);
         Mundo.Tunel tn = tunelEn(x, z);
         float yt = tn == null ? 0 : firme(tn, x, z);
         // se entra por las bocas; pasar por encima no mete el coche dentro
@@ -137,7 +166,29 @@ final class Juego {
                 calle = c.nombre;
             } else calle = "";
         }
+        if (cuadro % 6 == 0) aceraMeta = sobreAcera() ? .13f : 0;
         if (cuadro % 20 == 0) guiar();
+    }
+
+    private boolean libre(float px, float pz, float hx, float hz) {
+        return !choca(px + hx, pz + hz) && !choca(px, pz);
+    }
+
+    static float diferencia(float a, float b) {
+        return (float) Math.atan2(Math.sin(a - b), Math.cos(a - b));
+    }
+
+    private boolean sobreAcera() {
+        if (enTunel) return false;
+        boolean junto = false;
+        for (Mundo.Zona zn : mundo.zonas.values())
+            for (Mundo.Calle c : zn.calles) {
+                if (!c.coche || c.tunel || Math.abs(c.ax - x) > 300 || Math.abs(c.az - z) > 300) continue;
+                float d = Constructor.distancia(x, z, c), borde = c.ancho / 2 + c.arcen;
+                if (d < borde) return false;
+                if (c.acera && d < borde + 2.3f) junto = true;
+            }
+        return junto;
     }
 
     static float firme(Mundo.Tunel s, float x, float z) {

@@ -7,5 +7,5 @@ La versión web sigue en `../viaje-por-la-peninsula/`.
 - El mismo workflow la arranca en un emulador y deja capturas en la rama `viaje-capturas`.
 - Lo descargado (mapa, relieve, foto aérea) se guarda en el móvil y funciona sin conexión.
 
-Pendiente respecto a la versión web: modo realista de Google, importar coches .glb, mapa para tocar el destino,
+Pendiente respecto a la versión web: modo realista 3D (Cesium), importar coches .glb, mapa para tocar el destino,
 túneles (tampoco están en la web).

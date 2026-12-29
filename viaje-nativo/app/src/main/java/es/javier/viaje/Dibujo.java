@@ -182,7 +182,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
     private void escena(int prog, boolean sombra) {
         int um = GLES30.glGetUniformLocation(prog, "uM");
         GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
-        float fx = (float) Math.sin(juego.ang + juego.mira), fz = (float) Math.cos(juego.ang + juego.mira);
+        float fx = (float) Math.sin(juego.camAng + juego.mira), fz = (float) Math.cos(juego.camAng + juego.mira);
         int recorta = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (recorta >= 0) GLES30.glUniform1f(recorta, 1);
         for (Mundo.Zona z : juego.mundo.zonas.values()) {
@@ -197,9 +197,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
         int rec = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (rec >= 0) GLES30.glUniform1f(rec, 0);
         Matrix.setIdentityM(modelo, 0);
-        Matrix.translateM(modelo, 0, juego.x, juego.suelo + .1f, juego.z);
+        Matrix.translateM(modelo, 0, juego.x, juego.suelo + .1f + juego.acera, juego.z);
         Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.ang), 0, 1, 0);
         Matrix.rotateM(modelo, 0, (float) -Math.toDegrees(Math.atan(juego.pendiente)), 1, 0, 0);
+        Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.alabeo), 0, 0, 1);
+        Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.cabeceo), 1, 0, 0);
         if (cocheCargado < 0) Matrix.rotateM(modelo, 0, 90 * giroModelo, 0, 1, 0);
         GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
         atributos(vboCoche);
@@ -231,6 +233,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
             else if (fps < 45) escala = Math.max(.5f, escala - .1f);
             else if (fps > 57) escala = Math.min(1, escala + .05f);
         }
+        juego.mojado = mojado || lluvia;
         juego.actualizar(dt, t);
 
         for (Integer b; (b = juego.mundo.borrar.poll()) != null; ) GLES30.glDeleteBuffers(1, new int[]{b}, 0);
@@ -281,7 +284,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
 
         // cámara de persecución, baja, que no se mete en los edificios
-        float a = juego.ang + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
+        float a = juego.camAng + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
         float wx = x - fx * 7.8f, wy = y + 3f, wz = z - fz * 7.8f;
         if (juego.enTunel) {
             // la cámara sigue el eje del tramo en el que está el coche, sin salirse del tubo

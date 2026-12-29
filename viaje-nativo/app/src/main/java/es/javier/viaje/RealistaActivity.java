@@ -14,7 +14,7 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
-/** Modo realista: Google 3D con Cesium dentro de un WebView (es la única pantalla web de la app). */
+/** Modo realista: 3D fotorrealista con Cesium dentro de un WebView (es la única pantalla web de la app). */
 public class RealistaActivity extends Activity {
     static byte[] cocheGlb;
     private WebView web;

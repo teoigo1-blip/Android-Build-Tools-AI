@@ -78,7 +78,8 @@ final class Constructor {
                 float x = mundo.x(o.getDouble("lon")), z = mundo.z(o.getDouble("lat"));
                 if (!mio(x, z)) continue;
                 if ("tree".equals(t.optString("natural"))) arboles.add(new float[]{x, z, esPalmera(t) ? 1 : 0});
-                else luces.add(new float[]{x, z});
+                else if ("traffic_signals".equals(t.optString("highway"))) luces.add(new float[]{x, z});
+                else nodos.add(new Nodo(x, z, t));
                 continue;
             }
             if (!o.has("geometry")) continue;
@@ -100,7 +101,9 @@ final class Constructor {
                 casa(t, pts, parte, mon, n);
             }
         }
+        cruces(luces);
         for (Object[] f : pendientes) ((Runnable) f[0]).run();
+        senales();
         hacerTuneles();
         suelo(foto);
         if (foto != null) vegetacion(foto, arboles);
@@ -178,6 +181,10 @@ final class Constructor {
             c.ax = a[0]; c.az = a[1]; c.bx = b[0]; c.bz = b[1];
             c.ancho = ancho; c.limite = limite; c.coche = coche;
             c.sentido = unico ? 1 : 0;
+            c.via = n;
+            c.acera = coche && tipo.matches("(primary|secondary|tertiary|unclassified|residential|living_street).*") && t.optInt("layer") == 0;
+            c.arcen = c.acera && tipo.matches("(residential|tertiary|unclassified).*") ? 2 : 0;
+            c.limitada = t.has("maxspeed") || grande;
             c.nombre = t.optString("name", t.optString("ref"));
             zona.calles.add(c);
             if (!coche) {
@@ -191,9 +198,10 @@ final class Constructor {
             final float largo = l, vx = ux, vz = uz, al = alto;
             final float[] ini = a;
             final int via = n;
-            pendientes.add(new Object[]{(Runnable) () -> bordes(ini, vx, vz, largo, ancho, al, carriles, unico, grande, via)});
-            if (tipo.matches("(residential|tertiary|unclassified).*"))
-                pendientes.add(new Object[]{(Runnable) () -> aparcados(ini, vx, vz, largo, ancho, via)});
+            final float arcen = c.arcen;
+            if (c.acera) pendientes.add(new Object[]{(Runnable) () -> aceras(ini, vx, vz, largo, ancho, arcen, via)});
+            pendientes.add(new Object[]{(Runnable) () -> bordes(ini, vx, vz, largo, ancho, al, carriles, unico, grande, via, arcen, c.acera)});
+            if (arcen > 0) pendientes.add(new Object[]{(Runnable) () -> aparcados(ini, vx, vz, largo, ancho, via)});
         }
     }
 
@@ -256,10 +264,10 @@ final class Constructor {
         }
     }
 
-    private void bordes(float[] a, float ux, float uz, float l, float ancho, float alto, int carriles, boolean unico, boolean grande, int via) {
+    private void bordes(float[] a, float ux, float uz, float l, float ancho, float alto, int carriles, boolean unico, boolean grande, int via, float arcen, boolean acera) {
         for (int s = -1; s <= 1; s += 2) {
             linea(a, ux, uz, 0, l, .07f, s * (ancho / 2 - .25f), .19f, 0xeeeeea, Malla.LISO, via);
-            linea(a, ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO, via);
+            if (!acera) linea(a, ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO, via);
         }
         float w = (ancho - .6f) / Math.max(1, carriles);
         for (int k = 1; k < carriles; k++) {
@@ -273,7 +281,7 @@ final class Constructor {
         for (float d = 9; d < l && farolas < 160; d += 28) {
             int primero = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
             for (int s : new int[]{primero, -primero}) {
-                float o = s * (ancho / 2 + 1.1f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
+                float o = s * (ancho / 2 + arcen + 1.1f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
                 if (!mio(px, pz) || enCasa(px, pz) || enCalzada(px, pz, .7f, -1) || hayPoste(px, pz)) continue;
                 farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f);
                 postes.add(new float[]{px, pz});
@@ -283,6 +291,250 @@ final class Constructor {
             }
         }
     }
+
+    // ---------- aceras ----------
+    /** Acera elevada a los dos lados, con bordillo, recortada en cruces y donde hay edificio. */
+    private void aceras(float[] a, float ux, float uz, float l, float ancho, float arcen, int via) {
+        for (int s = -1; s <= 1; s += 2) {
+            float dentro = ancho / 2 + arcen + .05f, medio = dentro + 1.1f;
+            final int sg = s;
+            if (arcen > 0) tramosLibres(a, ux, uz, l, s * (ancho / 2 + arcen / 2), arcen / 2, via, (d0, d1) ->
+                    franja(a[0], a[1], ux, uz, d0, d1, arcen / 2, sg * (ancho / 2 + arcen / 2), .135f, 0x46484c, Malla.ASFALTO));
+            tramosLibres(a, ux, uz, l, s * medio, 1.1f, via, (d0, d1) -> {
+                franja(a[0], a[1], ux, uz, d0, d1, 1.1f, sg * medio, .28f, 0xc7bfb1, Malla.PAVIMENTO);
+                franja(a[0], a[1], ux, uz, d0, d1, .14f, sg * (dentro + .14f), .287f, 0xe4e0d6, Malla.LISO);
+                canto(a, ux, uz, d0, d1, sg * dentro, sg, .1f, .287f, 0x9d978c);
+                canto(a, ux, uz, d0, d1, sg * (dentro + 2.2f), -sg, -.45f, .28f, 0xa89f92);
+            });
+        }
+    }
+
+    private interface Trozo { void poner(float d0, float d1); }
+
+    /** Recorre la calle y entrega los trozos que no pisan otra calzada ni un edificio. */
+    private void tramosLibres(float[] a, float ux, float uz, float l, float lado, float medio, int via, Trozo t) {
+        int n = Math.max(1, (int) Math.ceil(l / 1.25f));
+        float paso = l / n, desde = -1;
+        for (int q = 0; q <= n; q++) {
+            boolean libre = false;
+            if (q < n) {
+                float d = (q + .5f) * paso, x = a[0] + ux * d - uz * lado, z = a[1] + uz * d + ux * lado;
+                libre = !enCalzada(x, z, medio - .1f, via) && !enCasa(x, z);
+            }
+            if (libre && desde < 0) desde = q * paso;
+            else if (!libre && desde >= 0) { t.poner(desde, q * paso); desde = -1; }
+        }
+    }
+
+    /** Cara vertical de la acera, mirando hacia -sg. */
+    private void canto(float[] a, float ux, float uz, float d0, float d1, float lado, int sg, float y0, float y1, int color) {
+        int n = Math.max(1, (int) Math.ceil((d1 - d0) / 5));
+        for (int q = 0; q < n; q++) {
+            float f = d0 + (d1 - d0) * q / n, g = d0 + (d1 - d0) * (q + 1) / n;
+            if (sg > 0) { float t = f; f = g; g = t; }
+            float x0 = a[0] + ux * f - uz * lado, z0 = a[1] + uz * f + ux * lado, x1 = a[0] + ux * g - uz * lado, z1 = a[1] + uz * g + ux * lado;
+            m.quad(p(x0, y0, z0), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z0), color, Malla.LISO, false, 1, 1);
+        }
+    }
+
+    // ---------- pasos de cebra y señales ----------
+    private static final class Nodo {
+        final float x, z;
+        final JSONObject t;
+        Nodo(float x, float z, JSONObject t) { this.x = x; this.z = z; this.t = t; }
+    }
+
+    private final List<Nodo> nodos = new ArrayList<>();
+    private final List<float[]> marcas = new ArrayList<>();
+    private int senales;
+
+    private boolean cercaDeNodo(float x, float z, float r) {
+        for (float[] q : marcas) if (Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r) return true;
+        return false;
+    }
+
+    private Mundo.Calle calleEn(float x, float z, float max) {
+        Mundo.Calle mejor = null;
+        float md = max;
+        for (Mundo.Calle c : zona.calles) {
+            if (!c.coche || c.tunel) continue;
+            float d = distancia(x, z, c);
+            if (d < md) { md = d; mejor = c; }
+        }
+        return mejor;
+    }
+
+    /** Proyección del punto sobre el eje: {x, z, ux, uz}. */
+    private static float[] eje(Mundo.Calle c, float x, float z) {
+        float dx = c.bx - c.ax, dz = c.bz - c.az, l = (float) Math.hypot(dx, dz), ux = dx / l, uz = dz / l;
+        float d = Math.max(0, Math.min(l, (x - c.ax) * ux + (z - c.az) * uz));
+        return new float[]{c.ax + ux * d, c.az + uz * d, ux, uz};
+    }
+
+    private void cebra(float[] e, float ancho) {
+        float[] o = {e[0], e[1]};
+        for (float lado = -ancho / 2 + .5f; lado < ancho / 2 - .3f; lado += 1)
+            franja(o[0], o[1], e[2], e[3], -1.6f, 1.6f, .25f, lado, .215f, 0xf4f4ee, Malla.LISO);
+    }
+
+    /** Línea de detención antes del punto, para cada sentido de circulación. */
+    private void detencion(Mundo.Calle c, float[] e, float distancia) {
+        for (int s = 1; s >= -1; s -= 2) {
+            if (s < 0 && c.sentido == 1) break;
+            float medio = c.sentido == 1 ? c.ancho / 2 - .3f : c.ancho / 4 - .15f, lado = c.sentido == 1 ? 0 : s * c.ancho / 4;
+            float d = -s * distancia;
+            franja(e[0], e[1], e[2], e[3], d - .2f, d + .2f, medio, lado, .216f, 0xf4f4ee, Malla.LISO);
+        }
+    }
+
+    private void cruces(List<float[]> luces) {
+        List<float[]> cebras = new ArrayList<>();
+        for (Nodo n : nodos) {
+            if (!"crossing".equals(n.t.optString("highway")) || "no".equals(n.t.optString("crossing:markings"))
+                    || "unmarked".equals(n.t.optString("crossing"))) continue;
+            Mundo.Calle c = calleEn(n.x, n.z, 3);
+            if (c == null) continue;
+            float[] e = eje(c, n.x, n.z);
+            if (cercaDeNodo(e[0], e[1], 4)) continue;
+            cebra(e, c.ancho);
+            marcas.add(new float[]{e[0], e[1]});
+            cebras.add(new float[]{e[0], e[1]});
+            for (int s = -1; s <= 1; s += 2)
+                if (c.sentido == 0 || s > 0) senalEn(c, e, s, -1.9f, 2);
+        }
+        for (float[] l : luces) {
+            Mundo.Calle c = calleEn(l[0], l[1], 8);
+            if (c == null) continue;
+            float[] e = eje(c, l[0], l[1]);
+            boolean hay = false;
+            for (float[] q : cebras) if (Math.hypot(q[0] - e[0], q[1] - e[1]) < 10) { hay = true; break; }
+            if (!hay) {
+                cebra(e, c.ancho);
+                marcas.add(new float[]{e[0], e[1]});
+                cebras.add(new float[]{e[0], e[1]});
+            }
+            detencion(c, e, 3.4f);
+        }
+    }
+
+    /** Señales de STOP, ceda el paso, velocidad máxima y flechas de sentido único. */
+    private void senales() {
+        for (Nodo n : nodos) {
+            String h = n.t.optString("highway");
+            if (!h.equals("stop") && !h.equals("give_way")) continue;
+            Mundo.Calle c = calleEn(n.x, n.z, 3);
+            if (c == null) continue;
+            float[] e = eje(c, n.x, n.z);
+            // sentido al que afecta: el indicado o, si no, hacia el cruce más próximo
+            int s = "backward".equals(n.t.optString("direction")) ? -1 : 1;
+            if (c.sentido == 0 && !n.t.has("direction"))
+                for (float d = 4; d <= 16; d += 4) {
+                    if (enCalzada(e[0] + e[2] * d, e[1] + e[3] * d, 0, c.via)) { s = 1; break; }
+                    if (enCalzada(e[0] - e[2] * d, e[1] - e[3] * d, 0, c.via)) { s = -1; break; }
+                }
+            float medio = c.sentido == 1 ? c.ancho / 2 - .3f : c.ancho / 4 - .15f, lado = c.sentido == 1 ? 0 : s * c.ancho / 4;
+            if (h.equals("stop")) franja(e[0], e[1], e[2], e[3], -.2f, .2f, medio, lado, .216f, 0xf4f4ee, Malla.LISO);
+            else for (float q = lado - medio + .2f; q < lado + medio; q += .8f)
+                franja(e[0], e[1], e[2], e[3], -.25f, .25f, .25f, q, .216f, 0xf4f4ee, Malla.LISO);
+            senalEn(c, e, s, 0, h.equals("stop") ? 0 : 1);
+        }
+        List<float[]> limites = new ArrayList<>();
+        Set<Integer> vias = new HashSet<>();
+        for (Mundo.Calle c : zona.calles) {
+            if (!c.coche || c.tunel) continue;
+            float l = (float) Math.hypot(c.bx - c.ax, c.bz - c.az);
+            if (l < 14) continue;
+            float[] e = eje(c, (c.ax + c.bx) / 2, (c.az + c.bz) / 2);
+            if (c.sentido == 1 && l > 24 && c.ancho >= 4.9f && vias.add(c.via) && !cercaDeNodo(e[0], e[1], 8)) flechas(c, e);
+            if (!c.limitada || l < 25) continue;
+            boolean cerca = false;
+            for (float[] q : limites) if (Math.hypot(q[0] - e[0], q[1] - e[1]) < 150) { cerca = true; break; }
+            if (cerca) continue;
+            limites.add(new float[]{e[0], e[1]});
+            for (int s = 1; s >= -1; s -= 2) if (c.sentido == 0 || s > 0) senalEn(c, e, s, s * 3, 100 + c.limite);
+        }
+    }
+
+    private void flechas(Mundo.Calle c, float[] e) {
+        int carriles = Math.max(1, Math.round((c.ancho - .6f) / 3.2f));
+        float w = (c.ancho - .6f) / carriles, ux = e[2], uz = e[3];
+        for (int k = 0; k < carriles; k++) {
+            float lado = -(c.ancho - .6f) / 2 + (k + .5f) * w, x = e[0] - uz * lado, z = e[1] + ux * lado;
+            if (enCalzada(x, z, 0, c.via)) continue;
+            franja(e[0], e[1], ux, uz, -1.8f, .4f, .09f, lado, .217f, 0xeeeeea, Malla.LISO);
+            float[] a = p(x + ux * .3f - uz * .45f, .217f, z + uz * .3f + ux * .45f), b = p(x + ux * .3f + uz * .45f, .217f, z + uz * .3f - ux * .45f);
+            float[] punta = p(x + ux * 1.6f, .217f, z + uz * 1.6f), u = {0, 0};
+            m.tri(a, punta, b, 0xeeeeea, Malla.LISO, true, u, u, u);
+        }
+    }
+
+    /** Coloca a la derecha del que circula en sentido s una señal: 0 stop, 1 ceda, 2 paso de peatones, 100+n velocidad. */
+    private void senalEn(Mundo.Calle c, float[] e, int s, float avance, int tipo) {
+        if (senales >= 140) return;
+        float tx = e[2] * s, tz = e[3] * s, o = c.ancho / 2 + c.arcen + .7f;
+        float x = e[0] + e[2] * avance - tz * o, z = e[1] + e[3] * avance + tx * o;
+        if (!mio(x, z) || enCasa(x, z) || enCalzada(x, z, .25f, -1)) return;
+        for (float[] q : postes) if (Math.hypot(q[0] - x, q[1] - z) < 1.4f) return;
+        senales++;
+        float y = mundo.alt(x, z);
+        m.caja(x, y + 1.25f, z, .09f, 2.5f, .09f, 0x8d949c, Malla.LISO);
+        Placa pl = new Placa(x, y + 2.6f, z, tx, tz);
+        if (tipo == 0) {
+            pl.poligono(8, .5f, 22.5f, 0, 0xf4f4f0);
+            pl.poligono(8, .45f, 22.5f, .012f, 0xc81e1e);
+            pl.letras("STOP", .052f, .024f, 0xffffff);
+        } else if (tipo == 1) {
+            pl.poligono(3, .62f, -90, 0, 0xc81e1e);
+            pl.poligono(3, .4f, -90, .012f, 0xf4f4f0);
+        } else if (tipo == 2) {
+            pl.poligono(4, .56f, 45, 0, 0x1857b8);
+            pl.poligono(3, .34f, 90, .012f, 0xf4f4f0);
+            pl.letras("I", .06f, .024f, 0x15171a);
+        } else {
+            pl.poligono(16, .48f, 0, 0, 0xc81e1e);
+            pl.poligono(16, .37f, 0, .012f, 0xf4f4f0);
+            String n = String.valueOf(tipo - 100);
+            pl.letras(n, n.length() > 2 ? .052f : .075f, .024f, 0x15171a);
+        }
+    }
+
+    /** Dibuja sobre el plano de una señal, de cara al conductor. */
+    private final class Placa {
+        final float x, y, z, tx, tz;
+        Placa(float x, float y, float z, float tx, float tz) { this.x = x; this.y = y; this.z = z; this.tx = tx; this.tz = tz; }
+
+        private void punto(float u, float v, float fuera, int color) {
+            m.v(x - tz * u - tx * (fuera + .06f), y + v, z + tx * u - tz * (fuera + .06f), -tx, 0, -tz, color, 0, 0, Malla.LISO);
+        }
+
+        void poligono(int lados, float radio, float giro, float fuera, int color) {
+            for (int i = 0; i < lados; i++) {
+                double a = Math.toRadians(giro + 360.0 * i / lados), b = Math.toRadians(giro + 360.0 * (i + 1) / lados);
+                punto(0, 0, fuera, color);
+                punto((float) Math.cos(a) * radio, (float) Math.sin(a) * radio, fuera, color);
+                punto((float) Math.cos(b) * radio, (float) Math.sin(b) * radio, fuera, color);
+            }
+        }
+
+        /** Texto de 3x5 puntos centrado; px es el tamaño de cada punto. */
+        void letras(String s, float px, float fuera, int color) {
+            float u0 = -(s.length() * 4 - 1) * px / 2;
+            for (int i = 0; i < s.length(); i++) {
+                int g = "0123456789STOPI".indexOf(s.charAt(i));
+                if (g < 0) continue;
+                for (int b = 0; b < 15; b++) {
+                    if (GLIFOS[g].charAt(b) != '1') continue;
+                    float u = u0 + (i * 4 + b % 3) * px, v = (2.5f - b / 3) * px;
+                    punto(u, v, fuera, color); punto(u + px, v, fuera, color); punto(u + px, v - px, fuera, color);
+                    punto(u, v, fuera, color); punto(u + px, v - px, fuera, color); punto(u, v - px, fuera, color);
+                }
+            }
+        }
+    }
+
+    private static final String[] GLIFOS = {"111101101101111", "010110010010111", "111001111100111", "111001111001111",
+            "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111",
+            "111100111001111", "111010010010010", "111101101101111", "111101111100100", "010010010010010"};
 
     private boolean hayPoste(float x, float z) {
         for (float[] p : postes) if (Math.abs(p[0] - x) < 16 && Math.hypot(p[0] - x, p[1] - z) < 16) return true;
@@ -567,8 +819,9 @@ final class Constructor {
         for (float d = 6; d < l - 6 && aparcadosN < 60; d += 7) {
             if (azar.nextFloat() > .3f) continue;
             int s = azar.nextBoolean() ? 1 : -1;
-            float o = s * (ancho / 2 + 1.15f), x = a[0] + ux * d - uz * o, z = a[1] + uz * d + ux * o;
+            float o = s * (ancho / 2 + 1.05f), x = a[0] + ux * d - uz * o, z = a[1] + uz * d + ux * o;
             if (enCasa(x + ux * 2, z + uz * 2) || enCasa(x - ux * 2, z - uz * 2) || enCasa(x, z)) continue;
+            if (cercaDeNodo(x, z, 9)) continue;
             if (enCalzada(x, z, 1, via) || enCalzada(x + ux * 2.2f, z + uz * 2.2f, .9f, via) || enCalzada(x - ux * 2.2f, z - uz * 2.2f, .9f, via) || hayPoste(x, z)) continue;
             Coches.aparcado(m, x, mundo.alt(x, z) + .08f, z, ux, uz, azar.nextInt(100));
             aparcadosN++;
