@@ -300,7 +300,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
             if (tn != null) {
                 float px = tn.ax + (tn.bx - tn.ax) * kk, pz = tn.az + (tn.bz - tn.az) * kk, max = tn.ancho / 2 - 1.2f;
                 // solo se corrige el desvío lateral, sin acercar la cámara al coche
-                float l = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), nx = -(tn.bz - tn.az) / l, nz = (tn.bx - tn.ax) / l;
+                float largo = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), nx = -(tn.bz - tn.az) / largo, nz = (tn.bx - tn.ax) / largo;
                 float lat = (wx - px) * nx + (wz - pz) * nz;
                 if (Math.abs(lat) > max && Math.abs(lat) < 12) {
                     float sobra = lat - Math.signum(lat) * max;
