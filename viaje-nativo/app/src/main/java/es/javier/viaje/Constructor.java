@@ -70,6 +70,7 @@ final class Constructor {
             if (t.has("building:part")) partes.add(centro(pts));
             if (t.has("building") && monumento(t)) recintos.add(plano(pts));
         }
+        for (int n = 0; n < e.length(); n++) registrar(e.getJSONObject(n), n);
         for (int n = 0; n < e.length(); n++) {
             JSONObject o = e.getJSONObject(n), t = o.optJSONObject("tags");
             if (t == null) continue;
@@ -99,11 +100,12 @@ final class Constructor {
                 casa(t, pts, parte, mon, n);
             }
         }
+        for (Object[] f : pendientes) ((Runnable) f[0]).run();
         hacerTuneles();
         suelo(foto);
         if (foto != null) vegetacion(foto, arboles);
         for (float[] a : arboles) {
-            if (enCasa(a[0], a[1])) continue;
+            if (enCasa(a[0], a[1]) || enCalzada(a[0], a[1], .4f, -1)) continue;
             boolean palma = a.length > 2 && a[2] > 0;
             Float base = mundo.cota0;
             if (!palma && base != null && mundo.alt(a[0], a[1]) + base < 25) palma = azar.nextFloat() < .22f;
@@ -157,9 +159,9 @@ final class Constructor {
         String tipo = t.optString("highway");
         boolean coche = tipo.matches("(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service).*");
         boolean grande = tipo.matches("(motorway|trunk|primary|secondary).*");
-        boolean unico = "yes".equals(t.optString("oneway")) || tipo.startsWith("motorway") || "roundabout".equals(t.optString("junction"));
-        int carriles = Math.min(6, t.optInt("lanes", tipo.equals("service") ? 1 : unico ? (grande ? 2 : 1) : 2));
-        float ancho = coche ? Math.max(tipo.equals("service") ? 4 : 5, carriles * 3.2f + .6f) : 4;
+        boolean unico = unico(t);
+        int carriles = carriles(t);
+        float ancho = ancho(t);
         int limite = 30;
         if (tipo.startsWith("motorway")) limite = 120;
         else if (tipo.startsWith("trunk")) limite = 100;
@@ -185,30 +187,106 @@ final class Constructor {
             franja(a[0], a[1], ux, uz, -ancho / 4, l + ancho / 4, ancho / 2, 0, .14f + alto, 0x4a4c50, Malla.ASFALTO);
             franja(a[0], a[1], ux, uz, -1, l + 1, ancho / 2 + 2, 0, .08f + alto, 0xbdb3a4, Malla.PAVIMENTO);
             if (tipo.equals("service")) continue;
-            if (tipo.matches("(residential|tertiary|unclassified).*")) aparcados(a, ux, uz, l, ancho);
-            for (float d = 9; d < l; d += 28) {
-                int s = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
-                float o = s * (ancho / 2 + 1.3f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
-                if (farolas < 160 && !enCasa(px, pz)) {
-                    farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f);
-                    zona.faroles.add(new float[]{px + uz * s * 1.1f, mundo.alt(px, pz) + 5.7f, pz - ux * s * 1.1f});
-                    farolas++;
-                }
-            }
-            for (int s = -1; s <= 1; s += 2) {
-                franja(a[0], a[1], ux, uz, 0, l, .07f, s * (ancho / 2 - .25f), .19f, 0xeeeeea, Malla.LISO);
-                franja(a[0], a[1], ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO);
-            }
-            float w = (ancho - .6f) / Math.max(1, carriles);
-            for (int k = 1; k < carriles; k++) {
-                float lado = -(ancho - .6f) / 2 + k * w;
-                if (!unico && k == carriles / 2 && grande) {
-                    franja(a[0], a[1], ux, uz, 0, l, .06f, lado - .12f, .19f, 0xf2c230, Malla.LISO);
-                    franja(a[0], a[1], ux, uz, 0, l, .06f, lado + .12f, .19f, 0xf2c230, Malla.LISO);
-                } else for (float d = 2; d < l - 1; d += 8)
-                    franja(a[0], a[1], ux, uz, d, Math.min(l, d + 3.5f), .08f, lado, .19f, 0xeeeeea, Malla.LISO);
+            // lo que va junto a la calzada se coloca cuando ya se conocen todas las calles
+            final float largo = l, vx = ux, vz = uz, al = alto;
+            final float[] ini = a;
+            final int via = n;
+            pendientes.add(new Object[]{(Runnable) () -> bordes(ini, vx, vz, largo, ancho, al, carriles, unico, grande, via)});
+            if (tipo.matches("(residential|tertiary|unclassified).*"))
+                pendientes.add(new Object[]{(Runnable) () -> aparcados(ini, vx, vz, largo, ancho, via)});
+        }
+    }
+
+    private static boolean unico(JSONObject t) {
+        return "yes".equals(t.optString("oneway")) || t.optString("highway").startsWith("motorway") || "roundabout".equals(t.optString("junction"));
+    }
+
+    private static int carriles(JSONObject t) {
+        String tipo = t.optString("highway");
+        return Math.min(6, t.optInt("lanes", tipo.equals("service") ? 1 : unico(t) ? (tipo.matches("(motorway|trunk|primary|secondary).*") ? 2 : 1) : 2));
+    }
+
+    private static float ancho(JSONObject t) {
+        String tipo = t.optString("highway");
+        if (!tipo.matches("(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service).*")) return 4;
+        return Math.max(tipo.equals("service") ? 4 : 5, carriles(t) * 3.2f + .6f);
+    }
+
+    private static final class Asfalto { float ax, az, bx, bz, medio; int via; }
+
+    private final Map<Long, List<Asfalto>> calzadas = new HashMap<>();
+    private final List<Object[]> pendientes = new ArrayList<>();
+    private final List<float[]> postes = new ArrayList<>();
+
+    private void registrar(JSONObject o, int n) throws Exception {
+        JSONObject t = o.optJSONObject("tags");
+        if (t == null || !o.has("geometry") || !t.optString("highway").matches("(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service).*")
+                || esTunel(t) || t.optInt("layer") != 0 || "yes".equals(t.optString("area"))) return;
+        List<float[]> p = puntos(o.getJSONArray("geometry"));
+        for (int i = 1; i < p.size(); i++) {
+            Asfalto s = new Asfalto();
+            s.ax = p.get(i - 1)[0]; s.az = p.get(i - 1)[1]; s.bx = p.get(i)[0]; s.bz = p.get(i)[1];
+            s.medio = ancho(t) / 2;
+            s.via = n;
+            for (int gx = (int) Math.floor((Math.min(s.ax, s.bx) - 12) / 40); gx <= Math.floor((Math.max(s.ax, s.bx) + 12) / 40); gx++)
+                for (int gz = (int) Math.floor((Math.min(s.az, s.bz) - 12) / 40); gz <= Math.floor((Math.max(s.az, s.bz) + 12) / 40); gz++)
+                    calzadas.computeIfAbsent(Mundo.clave(gx, gz), k -> new ArrayList<>()).add(s);
+        }
+    }
+
+    /** Indica si el punto pisa la calzada de alguna vía distinta de la indicada. */
+    private boolean enCalzada(float x, float z, float margen, int salvo) {
+        List<Asfalto> l = calzadas.get(Mundo.clave((int) Math.floor(x / 40), (int) Math.floor(z / 40)));
+        if (l != null) for (Asfalto s : l) {
+            if (s.via == salvo) continue;
+            float dx = s.bx - s.ax, dz = s.bz - s.az, q = dx * dx + dz * dz;
+            float k = q == 0 ? 0 : Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / q));
+            if (Math.hypot(x - s.ax - dx * k, z - s.az - dz * k) < s.medio + margen) return true;
+        }
+        return false;
+    }
+
+    private void linea(float[] a, float ux, float uz, float d0, float d1, float medio, float lado, float alto, int color, int mat, int via) {
+        int n = Math.max(1, (int) Math.ceil((d1 - d0) / 2.5f));
+        float paso = (d1 - d0) / n;
+        for (int q = 0; q < n; q++) {
+            float f = d0 + q * paso, centro = f + paso / 2;
+            float x = a[0] + ux * centro - uz * lado, z = a[1] + uz * centro + ux * lado;
+            if (!enCalzada(x, z, -.05f, via)) franja(a[0], a[1], ux, uz, f, f + paso, medio, lado, alto, color, mat);
+        }
+    }
+
+    private void bordes(float[] a, float ux, float uz, float l, float ancho, float alto, int carriles, boolean unico, boolean grande, int via) {
+        for (int s = -1; s <= 1; s += 2) {
+            linea(a, ux, uz, 0, l, .07f, s * (ancho / 2 - .25f), .19f, 0xeeeeea, Malla.LISO, via);
+            linea(a, ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO, via);
+        }
+        float w = (ancho - .6f) / Math.max(1, carriles);
+        for (int k = 1; k < carriles; k++) {
+            float lado = -(ancho - .6f) / 2 + k * w;
+            if (!unico && k == carriles / 2 && grande) {
+                linea(a, ux, uz, 0, l, .06f, lado - .12f, .19f + alto, 0xf2c230, Malla.LISO, via);
+                linea(a, ux, uz, 0, l, .06f, lado + .12f, .19f + alto, 0xf2c230, Malla.LISO, via);
+            } else for (float d = 2; d < l - 1; d += 8)
+                linea(a, ux, uz, d, Math.min(l, d + 3.5f), .08f, lado, .19f + alto, 0xeeeeea, Malla.LISO, via);
+        }
+        for (float d = 9; d < l && farolas < 160; d += 28) {
+            int primero = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
+            for (int s : new int[]{primero, -primero}) {
+                float o = s * (ancho / 2 + 1.1f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
+                if (!mio(px, pz) || enCasa(px, pz) || enCalzada(px, pz, .7f, -1) || hayPoste(px, pz)) continue;
+                farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f);
+                postes.add(new float[]{px, pz});
+                zona.faroles.add(new float[]{px + uz * s * 1.1f, mundo.alt(px, pz) + 5.7f, pz - ux * s * 1.1f});
+                farolas++;
+                break;
             }
         }
+    }
+
+    private boolean hayPoste(float x, float z) {
+        for (float[] p : postes) if (Math.abs(p[0] - x) < 16 && Math.hypot(p[0] - x, p[1] - z) < 16) return true;
+        return false;
     }
 
     private void casa(JSONObject t, List<float[]> pts, boolean parte, boolean mon, int n) {
@@ -402,6 +480,7 @@ final class Constructor {
         float y = mundo.alt(x, z), off = s.ancho / 2 + .5f;
         for (int lado = -1; lado <= 1; lado += 2) {
             float px = x - s.dz * off * lado, pz = z + s.dx * off * lado;
+            if (enCalzada(px, pz, -.2f, -1) || enCasa(px, pz)) continue;
             m.caja(px, y + 1.5f, pz, .16f, 3, .16f, 0x16181c, Malla.LISO);
             m.caja(px, y + 3.5f, pz, .42f, 1.15f, .42f, 0x16181c, Malla.LISO);
             int[] col = {0xff2a1a, 0xffb000, 0x22ff66};
@@ -484,12 +563,13 @@ final class Constructor {
         }
     }
 
-    private void aparcados(float[] a, float ux, float uz, float l, float ancho) {
+    private void aparcados(float[] a, float ux, float uz, float l, float ancho, int via) {
         for (float d = 6; d < l - 6 && aparcadosN < 60; d += 7) {
             if (azar.nextFloat() > .3f) continue;
             int s = azar.nextBoolean() ? 1 : -1;
             float o = s * (ancho / 2 + 1.15f), x = a[0] + ux * d - uz * o, z = a[1] + uz * d + ux * o;
             if (enCasa(x + ux * 2, z + uz * 2) || enCasa(x - ux * 2, z - uz * 2) || enCasa(x, z)) continue;
+            if (enCalzada(x, z, 1, via) || enCalzada(x + ux * 2.2f, z + uz * 2.2f, .9f, via) || enCalzada(x - ux * 2.2f, z - uz * 2.2f, .9f, via) || hayPoste(x, z)) continue;
             Coches.aparcado(m, x, mundo.alt(x, z) + .08f, z, ux, uz, azar.nextInt(100));
             aparcadosN++;
         }

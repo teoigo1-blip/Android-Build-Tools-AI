@@ -252,7 +252,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         for (int i = 1; i < 5; i++)
             if (vboOtros[i] == 0) {
-                float[] d = Coches.crear(i);
+                float[] d = Coches.crear(new int[]{6, 6, 7, 8, 2}[i]);
                 vboOtros[i] = subir(d);
                 nOtros[i] = d.length / Malla.PASO;
             }
@@ -284,30 +284,19 @@ final class Dibujo implements GLSurfaceView.Renderer {
         float a = juego.ang + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
         float wx = x - fx * 7.8f, wy = y + 3f, wz = z - fz * 7.8f;
         if (juego.enTunel) {
-            // la cámara se mantiene dentro del mismo tubo que el coche
+            // la cámara sigue el eje del tramo en el que está el coche, sin salirse del tubo
             wx = x - fx * 6.5f;
             wz = z - fz * 6.5f;
-            Mundo.Tunel tn = null;
-            float md = 1e9f, kk = 0;
-            for (Mundo.Zona zn : juego.mundo.zonas.values())
-                for (Mundo.Tunel tr : zn.tuneles) {
-                    float dx = tr.bx - tr.ax, dz = tr.bz - tr.az;
-                    float k = Math.max(0, Math.min(1, ((wx - tr.ax) * dx + (wz - tr.az) * dz) / (dx * dx + dz * dz)));
-                    float d = (float) Math.hypot(wx - tr.ax - dx * k, wz - tr.az - dz * k);
-                    if (d < md && Math.abs(tr.ya + (tr.yb - tr.ya) * k - y) < 2.5f) { md = d; tn = tr; kk = k; }
-                }
             wy = y + 2.6f;
+            Mundo.Tunel tn = juego.tunelEn(x, z);
             if (tn != null) {
-                float px = tn.ax + (tn.bx - tn.ax) * kk, pz = tn.az + (tn.bz - tn.az) * kk, max = tn.ancho / 2 - 1.2f;
-                // solo se corrige el desvío lateral, sin acercar la cámara al coche
                 float largo = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), nx = -(tn.bz - tn.az) / largo, nz = (tn.bx - tn.ax) / largo;
-                float lat = (wx - px) * nx + (wz - pz) * nz;
-                if (Math.abs(lat) > max && Math.abs(lat) < 12) {
+                float lat = (wx - tn.ax) * nx + (wz - tn.az) * nz, max = tn.ancho / 2 - 1.2f;
+                if (Math.abs(lat) > max) {
                     float sobra = lat - Math.signum(lat) * max;
                     wx -= nx * sobra;
                     wz -= nz * sobra;
                 }
-                wy = Juego.firme(tn, wx, wz) + 2.6f;
             }
         } else {
             for (float k = 1; k > .2f; k -= .1f) {

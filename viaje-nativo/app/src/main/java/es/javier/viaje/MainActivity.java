@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
         juego.voz = t -> { if (voz) tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "gps"); };
 
         dibujo = new Dibujo(juego);
-        dibujo.coche = ajustes.getInt("coche", 0);
+        dibujo.coche = ajustes.getInt("coche", 7);
         dibujo.sombras = ajustes.getBoolean("sombras", true);
         dibujo.mojado = ajustes.getBoolean("mojado", true);
         dibujo.lluvia = ajustes.getBoolean("lluvia", false);
@@ -93,7 +93,9 @@ public class MainActivity extends Activity {
         juego.pruebaTunel = i.getBooleanExtra("tunel", false);
         if (i.getBooleanExtra("mapa", false)) panel.postDelayed(this::mapa, 3000);
         if (i.getBooleanExtra("realista", false)) panel.postDelayed(this::realista, 8000);
-        dibujo.coche = i.getBooleanExtra("modelo", false) ? -1 : 0;
+        dibujo.coche = i.getIntExtra("coche", 7);
+        juego.mira = i.getFloatExtra("mira", 0);
+        juego.mundo.viajar(i.getFloatExtra("lat", 36.7196f), i.getFloatExtra("lon", -4.42f));
     }
 
     private static byte[] leer(InputStream in) throws IOException {
@@ -184,7 +186,7 @@ public class MainActivity extends Activity {
 
     private void menu() {
         String[] o = {"Viajar a una ciudad", "Buscar pueblo o monumento", "Guiarme a un destino (GPS)", "Marcar destino en el mapa",
-                "Quitar ruta", "Elegir coche", "Importar coche 3D (.glb)", "Girar coche importado", "Modo realista (Google 3D)",
+                "Quitar ruta", "Elegir coche", "Importar coche 3D (.glb)", "Girar coche importado", "Modo realista (Google 3D) y clave",
                 "Hora del día", "Descargar esta zona (jugar sin conexión)", "Calidad gráfica", "Ajustes"};
         new AlertDialog.Builder(this).setTitle("Viaje por la Península").setItems(o, (d, i) -> {
             switch (i) {
