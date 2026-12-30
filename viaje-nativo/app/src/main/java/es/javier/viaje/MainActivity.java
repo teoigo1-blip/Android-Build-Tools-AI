@@ -82,7 +82,11 @@ public class MainActivity extends Activity {
         dibujo.calidad = ajustes.getInt("calidad", 2);
         dibujo.automatica = ajustes.getBoolean("automatica", true) && !getIntent().getBooleanExtra("prueba", false);
         if (android.os.Build.VERSION.SDK_INT >= 28)
-            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        {
+            WindowManager.LayoutParams atributos = getWindow().getAttributes();
+            atributos.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(atributos);
+        }
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(3);
         gl.setEGLConfigChooser(8, 8, 8, 0, 24, 0);
@@ -679,10 +683,14 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); motor.parar(); sensor(false); gl.onPause(); tts.stop(); juego.gas = juego.freno = juego.izq = juego.der = juego.botonNitro = juego.botonDerrape = false; }
     @Override protected void onResume() { super.onResume(); gl.onResume(); if (sonido) motor.arrancar(); if (juego.inclinar) sensor(true); }
 
-    /** Volante con el acelerómetro (la app va en vertical). */
+    /** Volante con el acelerómetro (en vertical o en horizontal). */
     private final SensorEventListener volanteSensor = new SensorEventListener() {
         @Override public void onSensorChanged(SensorEvent e) {
-            float g = e.values[0] / 3.5f;
+            // el eje que hace de volante depende de cómo esté girada la pantalla
+            int giro = getWindowManager().getDefaultDisplay().getRotation();
+            float eje = giro == android.view.Surface.ROTATION_90 ? -e.values[1]
+                    : giro == android.view.Surface.ROTATION_270 ? e.values[1] : e.values[0];
+            float g = eje / 3.5f;
             juego.inclinacion = Math.abs(g) < .12f ? 0 : Math.max(-1, Math.min(1, g));
         }
         @Override public void onAccuracyChanged(Sensor s, int a) { }

@@ -37,3 +37,9 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Brillos según la rugosidad del material (GGX) y oclusión ambiental en calidad alta.
 - Tres capas de fondo con paralaje, sombras bajo los demás coches, polvo, hojas y pavesas, chispas que rebotan y estelas de los pilotos.
 - Micropausa en los choques, botones con textura metálica y marcador animado.
+
+## 3.5
+- Rendimiento: sin pasada de reflejos; entorno en cubemap; mapa troceado en bloques de 100 m con distancia de dibujo; sombras de 1024; sin oclusión ambiental; tope de 1280 líneas.
+- Cámara que no se pega a paredes ni deja coches delante; el tráfico no aparece cerca.
+- Roce tangencial en paredes, marcha atrás solo tras parar, marchas con histéresis y vuelta automática a la calle.
+- Sin estelas de pilotos; neón recogido; horizontal; márgenes de la cámara frontal; minimapa nuevo; cornisas, toldos y marquesinas.

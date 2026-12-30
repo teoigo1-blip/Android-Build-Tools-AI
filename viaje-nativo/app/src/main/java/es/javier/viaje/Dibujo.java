@@ -29,10 +29,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
     private final int[] vboOtros = new int[9], nOtros = new int[9];
     private final float[] tun = new float[64], tunY = new float[48], faroles = new float[48];
     private int nTun, nFarol;
-    private int progBrillo, progFinal;
+    private int progBrillo, progFinal, progOpaco, texCubo, horaCubo = -1;
+    private final java.util.List<Object[]> visibles = new java.util.ArrayList<>();
     private float escala = 1;
     private int rw, rh;
-    private Lienzo escenaL, reflejoL, brilloA, brilloB;
+    private Lienzo escenaL, brilloA, brilloB;
     private final float[] inv = new float[16];
 
     /** Textura de color con profundidad opcional. */
@@ -82,13 +83,14 @@ final class Dibujo implements GLSurfaceView.Renderer {
 
     private void lienzos() {
         float e = calidad == 0 ? Math.min(.6f, escala) : calidad == 1 ? Math.min(.8f, escala) : escala;
+        // nunca se pintan más de 1280 líneas: en una pantalla densa no se nota y cuesta la mitad
+        e *= Math.min(1f, 1280f / Math.max(ancho, alto));
         int w = Math.max(64, (int) (ancho * e)), h = Math.max(64, (int) (alto * e));
         if (escenaL != null && w == rw && h == rh) return;
-        for (Lienzo l : new Lienzo[]{escenaL, reflejoL, brilloA, brilloB}) if (l != null) l.soltar();
+        for (Lienzo l : new Lienzo[]{escenaL, brilloA, brilloB}) if (l != null) l.soltar();
         rw = w;
         rh = h;
         escenaL = new Lienzo(w, h, true);
-        reflejoL = new Lienzo(w / 2, h / 2, true);
         brilloA = new Lienzo(w / 5, h / 5, false);
         brilloB = new Lienzo(w / 5, h / 5, false);
     }
@@ -96,7 +98,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
     private final float[] otros = new float[48], otrosY = new float[12];
     private int nCerca;
     private int progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
-    private static final int SOMBRA = 2048;
+    private static final int SOMBRA = 1024, CUBO = 128;
     private int ancho = 1, alto = 1, cuadros;
     private long antes, desdeFps;
     private final long inicio = System.nanoTime();
@@ -141,11 +143,14 @@ final class Dibujo implements GLSurfaceView.Renderer {
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig c) {
         progMundo = programa(Sombreadores.VS, Sombreadores.FS);
+        progOpaco = programa(Sombreadores.VS, Sombreadores.FS_OPACO);
+        horaCubo = -1;
+        texCubo = 0;
         progSombra = programa(Sombreadores.VS_SOMBRA, Sombreadores.FS_SOMBRA);
         progCielo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_CIELO);
         progBrillo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_BRILLO);
         progFinal = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_FINAL);
-        escenaL = reflejoL = brilloA = brilloB = null;
+        escenaL = brilloA = brilloB = null;
         int[] t = new int[1];
         // texturas procedurales: se calculan una vez y se quedan en la memoria gráfica
         GLES30.glGenTextures(1, t, 0);
@@ -154,8 +159,12 @@ final class Dibujo implements GLSurfaceView.Renderer {
         ByteBuffer rb = ByteBuffer.allocateDirect(Texturas.LADO * Texturas.LADO * 4);
         rb.put(Texturas.ruido()).position(0);
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, Texturas.LADO, Texturas.LADO, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, rb);
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        String ext = GLES30.glGetString(GLES30.GL_EXTENSIONS);
+        if (ext != null && ext.contains("GL_EXT_texture_filter_anisotropic"))
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, 0x84FE, 4f);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT);
         GLES30.glGenTextures(1, t, 0);
@@ -208,26 +217,52 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
     }
 
+    /** Dibuja los bloques del mapa que se ven, de cerca a lejos. */
+    private void mapa(boolean sombra) {
+        float fx = (float) Math.sin(juego.camAng + juego.mira), fz = (float) Math.cos(juego.camAng + juego.mira);
+        float x = juego.x, z = juego.z, lejos = calidad == 2 ? 620 : 460;
+        visibles.clear();
+        for (Mundo.Zona zn : juego.mundo.zonas.values()) {
+            if (zn.vbo == 0 || zn.bloques == null) continue;
+            for (Malla.Bloque b : zn.bloques) {
+                float dx = Math.max(Math.max(b.x0 - x, x - b.x1), 0), dz = Math.max(Math.max(b.z0 - z, z - b.z1), 0);
+                float d = dx * dx + dz * dz;
+                float tope = sombra ? (b.clase == Malla.DETALLE ? 30 : 60) : b.clase == Malla.DETALLE ? 130 : b.clase == Malla.HOJARASCA ? 180 : lejos;
+                if (d > tope * tope) continue;
+                // los bloques que quedan enteros a la espalda de la cámara no se envían
+                if (!sombra && (fx > 0 ? b.x1 - x : b.x0 - x) * fx + (fz > 0 ? b.z1 - z : b.z0 - z) * fz < -18) continue;
+                visibles.add(new Object[]{d, zn, b});
+            }
+        }
+        visibles.sort((a, b) -> Float.compare((Float) a[0], (Float) b[0]));
+    }
+
+    private void bloques(boolean hojas, boolean todos) {
+        Mundo.Zona puesta = null;
+        for (Object[] v : visibles) {
+            Malla.Bloque b = (Malla.Bloque) v[2];
+            if (!todos && (b.clase == Malla.HOJARASCA) != hojas) continue;
+            Mundo.Zona zn = (Mundo.Zona) v[1];
+            if (zn != puesta) { atributos(zn.vbo); puesta = zn; }
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, b.ini, b.num);
+        }
+    }
+
     private void escena(int prog, boolean sombra) {
         int um = GLES30.glGetUniformLocation(prog, "uM");
         GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
-        float fx = (float) Math.sin(juego.camAng + juego.mira), fz = (float) Math.cos(juego.camAng + juego.mira);
         int recorta = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (recorta >= 0) GLES30.glUniform1f(recorta, 1);
-        for (Mundo.Zona z : juego.mundo.zonas.values()) {
-            if (z.vbo == 0) continue;
-            float dx = z.i * Mundo.TAM - juego.x, dz = z.j * Mundo.TAM - juego.z;
-            // no se dibuja lo que queda claramente a la espalda ni, para sombras, lo lejano
-            if (sombra && (Math.abs(dx) > 290 || Math.abs(dz) > 290)) continue;
-            if (!sombra && dx * fx + dz * fz < -300) continue;
-            if (!sombra && dx * dx + dz * dz > 250000 && dx * fx + dz * fz < 0) continue;
-            atributos(z.vbo);
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.vertices);
-            if (juego.verTunel && z.vboTunel != 0) {
-                atributos(z.vboTunel);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.verticesTunel);
-            }
-        }
+        mapa(sombra);
+        boolean tunel = juego.verTunel;
+        if (sombra || tunel) bloques(false, true);
+        else bloques(false, false);
+        if (tunel)
+            for (Mundo.Zona z : juego.mundo.zonas.values())
+                if (z.vboTunel != 0) {
+                    atributos(z.vboTunel);
+                    GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.verticesTunel);
+                }
         int rec = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (rec >= 0) GLES30.glUniform1f(rec, 0);
         Matrix.setIdentityM(modelo, 0);
@@ -266,13 +301,22 @@ final class Dibujo implements GLSurfaceView.Renderer {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nHuellasG);
         }
         for (Trafico.Otro o : juego.trafico.coches) {
-            if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 70 : 220)) continue;
+            if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 45 : 180)) continue;
+            // un coche que se cruce con el objetivo no se dibuja
+            if (!sombra && Math.hypot(o.x - cx, o.z - cz) < 3.2f) continue;
             Matrix.setIdentityM(modelo, 0);
             Matrix.translateM(modelo, 0, o.x, o.y, o.z);
             Matrix.rotateM(modelo, 0, (float) Math.toDegrees(o.ang), 0, 1, 0);
             GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
             atributos(vboOtros[o.tipo]);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nOtros[o.tipo]);
+        }
+        GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
+        if (!sombra && !tunel) {
+            GLES30.glUseProgram(progMundo);
+            GLES30.glUniformMatrix4fv(u(progMundo, "uM"), 1, false, identidad, 0);
+            GLES30.glUniform1f(u(progMundo, "uRecorta"), 1);
+            bloques(true, false);
         }
     }
 
@@ -294,6 +338,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboFx);
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, efectos.vertices * Malla.PASO * 4, bufferFx, GLES30.GL_STREAM_DRAW);
+        GLES30.glUseProgram(progMundo);
         GLES30.glUniformMatrix4fv(u(progMundo, "uM"), 1, false, identidad, 0);
         GLES30.glEnable(GLES30.GL_BLEND);
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
@@ -370,8 +415,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
             desdeFps = ahora;
             // resolución dinámica para mantener la fluidez
             if (!automatica) escala = 1;
-            else if (fps < 24) escala = Math.max(.65f, escala - .1f);
-            else if (fps > 31) escala = Math.min(1, escala + .05f);
+            else if (fps < 45) escala = Math.max(.5f, escala - .1f);
+            else if (fps > 56) escala = Math.min(1, escala + .05f);
         }
         juego.mojado = mojado || lluvia;
         juego.actualizar(dt, t);
@@ -420,12 +465,13 @@ final class Dibujo implements GLSurfaceView.Renderer {
         float[] sol = h == 1 ? new float[]{.55f, .24f, .62f} : h == 2 ? new float[]{-.4f, .6f, .5f} : new float[]{.45f, .72f, .32f};
         float l = (float) Math.sqrt(sol[0] * sol[0] + sol[1] * sol[1] + sol[2] * sol[2]);
         for (int i = 0; i < 3; i++) sol[i] /= l;
-        Matrix.orthoM(luzP, 0, -70, 70, -70, 70, 1, 340);
-        Matrix.setLookAtM(luzV, 0, x + sol[0] * 160, y + sol[1] * 160, z + sol[2] * 160, x, y, z, 0, 1, 0);
-        Matrix.multiplyMM(luzVP, 0, luzP, 0, luzV, 0);
+        if (h != horaCubo) cubo(sol, h);
 
         boolean conSombra = sombras && calidad > 0 && !juego.enTunel;
         if (conSombra) {
+            Matrix.orthoM(luzP, 0, -48, 48, -48, 48, 1, 340);
+            Matrix.setLookAtM(luzV, 0, x + sol[0] * 160, y + sol[1] * 160, z + sol[2] * 160, x, y, z, 0, 1, 0);
+            Matrix.multiplyMM(luzVP, 0, luzP, 0, luzV, 0);
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboSombra);
             GLES30.glViewport(0, 0, SOMBRA, SOMBRA);
             GLES30.glEnable(GLES30.GL_DEPTH_TEST);
@@ -437,7 +483,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
 
         // cámara de persecución, baja, que no se mete en los edificios
         float a = juego.camAng + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
-        float wx = x - fx * 7.8f, wy = y + 3f, wz = z - fz * 7.8f;
+        float lejosCam = 6.8f + Math.min(1.2f, Math.abs(juego.vel) * .02f);
+        float wx = x - fx * lejosCam, wy = y + 2.9f, wz = z - fz * lejosCam;
         if (juego.enTunel) {
             // la cámara sigue el eje del tramo en el que está el coche, sin salirse del tubo
             wx = x - fx * 6.5f;
@@ -454,13 +501,22 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 }
             }
         } else {
-            for (float k = 1; k > .2f; k -= .1f) {
-                wx = x - fx * 7.8f * k;
-                wz = z - fz * 7.8f * k;
-                wy = y + 3f + (1 - k) * 6;
-                if (!juego.choca(wx, wz)) break;
+            // se recorre una esfera desde el coche hacia la cámara; si topa, se acerca poco y sobre todo sube
+            float d = 1;
+            while (d < lejosCam) {
+                float px = x - fx * (d + .4f), pz = z - fz * (d + .4f);
+                if (juego.choca(px, pz) || juego.choca(px + fz * .5f, pz - fx * .5f) || juego.choca(px - fz * .5f, pz + fx * .5f)) break;
+                d += .5f;
             }
+            float libre = Math.max(4.6f, Math.min(lejosCam, d));
+            wx = x - fx * libre;
+            wz = z - fz * libre;
+            wy += (lejosCam - libre) * 1.3f;
             wy += Math.max(0, juego.mundo.alt(wx, wz) - y);
+            // si hay otro vehículo entre el coche y la cámara, se mira por encima
+            for (Trafico.Otro o : juego.trafico.coches) wy = sobre(o.x, o.y, o.z, fx, fz, libre, wy);
+            if (juego.carrera != null)
+                for (Carrera.Corredor o : juego.carrera.otros) wy = sobre(o.x, juego.mundo.piso(o.x, o.z, y), o.z, fx, fz, libre, wy);
         }
         float s = camaraPuesta && Math.hypot(cx - wx, cz - wz) < 60 ? (float) (1 - Math.exp(-8 * dt)) : 1;
         cx += (wx - cx) * s;
@@ -468,20 +524,18 @@ final class Dibujo implements GLSurfaceView.Renderer {
         cz += (wz - cz) * s;
         camaraPuesta = juego.listo;
         // el campo de visión se abre con la velocidad
-        Matrix.perspectiveM(proj, 0, 60 + Math.min(14, Math.abs(juego.vel) * .4f) + (juego.usandoNitro ? 9 : 0), ancho / (float) alto, .6f, 1300);
+        float fovQuiero = 60 + Math.min(10, Math.abs(juego.vel) * .22f) + (juego.usandoNitro ? 10 : 0);
+        fov += (fovQuiero - fov) * (float) (1 - Math.exp(-4 * dt));
+        // en horizontal el ángulo vertical es menor para no deformar
+        Matrix.perspectiveM(proj, 0, ancho > alto ? fov * .75f : fov, ancho / (float) alto, .6f, 1300);
         // la cámara tiembla con el nitro, a toda velocidad y en los golpes
-        float tiembla = juego.golpe * .35f + (juego.usandoNitro ? .045f : 0) + Math.max(0, Math.abs(juego.vel) - 30) * .0012f;
+        float tiembla = juego.golpe * .25f + (juego.usandoNitro ? .025f : 0) + Math.max(0, Math.abs(juego.vel) - 30) * .0007f;
         float tx = (float) Math.sin(t * 53) * tiembla, ty = (float) Math.sin(t * 71 + 1) * tiembla;
         Matrix.setLookAtM(vista, 0, cx + tx * fz, cy + ty, cz - tx * fx, x + fx * 8, y + 1.5f, z + fz * 8, 0, 1, 0);
         Matrix.multiplyMM(vp, 0, proj, 0, vista, 0);
 
-        boolean hayRef = !juego.enTunel && (calidad == 2 || (calidad == 1 && (mojado || lluvia)));
-        if (hayRef) {
-            reflejoL.usar();
-            mundo(sol, t2, conSombra, t, true, false);
-        }
         escenaL.usar();
-        mundo(sol, t2, conSombra, t, false, hayRef);
+        mundo(sol, t2, conSombra, t);
         particulas();
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
@@ -492,7 +546,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
             GLES30.glUseProgram(progBrillo);
             GLES30.glUniform1i(u(progBrillo, "uT"), 0);
             pasada(brilloA, escenaL.tex, 1, 0, 0);
-            for (int i = 1; i <= 2; i++) {
+            for (int i = 1; i <= 1; i++) {
                 pasada(brilloB, brilloA.tex, 0, i / (float) brilloA.w, 0);
                 pasada(brilloA, brilloB.tex, 0, 0, i / (float) brilloA.h);
             }
@@ -507,10 +561,6 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(u(progFinal, "uB"), 1);
         GLES30.glUniform2f(u(progFinal, "uPx"), .75f / rw, .75f / rh);
         GLES30.glUniform1f(u(progFinal, "uBloom"), bloom);
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE3);
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, escenaL.prof);
-        GLES30.glUniform1i(u(progFinal, "uZ"), 3);
-        GLES30.glUniform1f(u(progFinal, "uAo"), calidad == 2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uLluvia"), lluvia && !juego.enTunel ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTiempo"), (float) (t % 100));
@@ -520,6 +570,69 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progFinal, "uGolpe"), juego.golpe);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+    }
+
+    private float fov = 60;
+
+    private float sobre(float ox, float oy, float oz, float fx, float fz, float largo, float wy) {
+        float atras = (juego.x - ox) * fx + (juego.z - oz) * fz, lat = Math.abs((ox - juego.x) * fz - (oz - juego.z) * fx);
+        return atras > 2.5f && atras < largo + 3 && lat < 2.4f ? Math.max(wy, oy + 4.4f) : wy;
+    }
+
+    /** Entorno precalculado: cielo y siluetas en un cubemap, solo al cambiar la hora. */
+    private void cubo(float[] sol, int hora) {
+        horaCubo = hora;
+        int[] t = new int[1];
+        if (texCubo == 0 || !GLES30.glIsTexture(texCubo)) {
+            GLES30.glGenTextures(1, t, 0);
+            texCubo = t[0];
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
+        for (int c = 0; c < 6; c++)
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + c, 0, GLES30.GL_RGBA8, CUBO, CUBO, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE);
+        GLES30.glGenFramebuffers(1, t, 0);
+        int fbo = t[0];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
+        GLES30.glViewport(0, 0, CUBO, CUBO);
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        float[][] caras = {{1, 0, 0, 0, -1, 0}, {-1, 0, 0, 0, -1, 0}, {0, 1, 0, 0, 0, 1}, {0, -1, 0, 0, 0, -1}, {0, 0, 1, 0, -1, 0}, {0, 0, -1, 0, -1, 0}};
+        float[] p = new float[16], v = new float[16], m = new float[16], mi = new float[16];
+        Matrix.perspectiveM(p, 0, 90, 1, .1f, 10);
+        for (int c = 0; c < 6; c++) {
+            float[] k = caras[c];
+            Matrix.setLookAtM(v, 0, 0, 0, 0, k[0], k[1], k[2], k[3], k[4], k[5]);
+            Matrix.multiplyMM(m, 0, p, 0, v, 0);
+            Matrix.invertM(mi, 0, m, 0);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + c, texCubo, 0);
+            cielo(mi, sol, 0, 0, 0, 0, 0, 1);
+        }
+        GLES30.glDeleteFramebuffers(1, new int[]{fbo}, 0);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_CUBE_MAP);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+    }
+
+    private void cielo(float[] inversa, float[] sol, float ox, float oy, float oz, float dx, float dz, float entorno) {
+        GLES30.glUseProgram(progCielo);
+        GLES30.glUniformMatrix4fv(u(progCielo, "uInv"), 1, false, inversa, 0);
+        GLES30.glUniform3f(u(progCielo, "uOjo"), ox, oy, oz);
+        GLES30.glUniform3f(u(progCielo, "uSol"), sol[0], sol[1], sol[2]);
+        GLES30.glUniform1f(u(progCielo, "uTarde"), hora == 1 ? 1 : 0);
+        GLES30.glUniform1f(u(progCielo, "uNoche"), hora == 2 ? 1 : 0);
+        GLES30.glUniform1f(u(progCielo, "uEntorno"), entorno);
+        GLES30.glUniform2f(u(progCielo, "uDesp"), dx, dz);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texRuido);
+        GLES30.glUniform1i(u(progCielo, "uRuido"), 2);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
     }
 
     private void sombraDe(float x, float y, float z, float ang) {
@@ -560,38 +673,26 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
     }
 
-    /** Cielo y mundo; con espejo se dibuja reflejado respecto a la calzada. */
-    private void mundo(float[] sol, boolean t2, boolean conSombra, double t, boolean espejo, boolean hayRef) {
-        float plano = juego.suelo + .15f;
+    /** Primero el mapa, de cerca a lejos; el cielo después, solo en los huecos. */
+    private void mundo(float[] sol, boolean t2, boolean conSombra, double t) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
-        GLES30.glUseProgram(progCielo);
-        float[] m = vp.clone();
-        if (espejo) {
-            Matrix.translateM(m, 0, 0, 2 * plano, 0);
-            Matrix.scaleM(m, 0, 1, -1, 1);
-        }
-        Matrix.invertM(inv, 0, m, 0);
-        float ojoY = espejo ? 2 * plano - cy : cy;
-        GLES30.glUniformMatrix4fv(u(progCielo, "uInv"), 1, false, inv, 0);
-        GLES30.glUniform3f(u(progCielo, "uOjo"), cx, ojoY, cz);
-        GLES30.glUniform3f(u(progCielo, "uSol"), sol[0], sol[1], sol[2]);
-        GLES30.glUniform1f(u(progCielo, "uTarde"), t2 ? 1 : 0);
-        GLES30.glUniform1f(u(progCielo, "uNoche"), hora == 2 ? 1 : 0);
-        GLES30.glUniform2f(u(progCielo, "uDesp"), cx, cz);
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texRuido);
-        GLES30.glUniform1i(u(progCielo, "uRuido"), 2);
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
-
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);
-        int p = progMundo;
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL);
+        for (int p : new int[]{progMundo, progOpaco}) uniformes(p, sol, t2, conSombra, t);
+        int p = juego.verTunel ? progMundo : progOpaco;
         GLES30.glUseProgram(p);
+        escena(p, false);
+        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        Matrix.invertM(inv, 0, vp, 0);
+        cielo(inv, sol, cx, cy, cz, cx, cz, 0);
+    }
+
+    private void uniformes(int p, float[] sol, boolean t2, boolean conSombra, double t) {
+        GLES30.glUseProgram(p);
+        float plano = juego.suelo + .15f;
         GLES30.glUniformMatrix4fv(u(p, "uVP"), 1, false, vp, 0);
         GLES30.glUniformMatrix4fv(u(p, "uLuz"), 1, false, luzVP, 0);
-        GLES30.glUniform3f(u(p, "uOjo"), cx, ojoY, cz);
+        GLES30.glUniform3f(u(p, "uOjo"), cx, cy, cz);
         GLES30.glUniform3f(u(p, "uSol"), sol[0], sol[1], sol[2]);
         GLES30.glUniform3f(u(p, "uCoche"), juego.x, juego.suelo + .1f, juego.z);
         GLES30.glUniform2f(u(p, "uDir"), (float) Math.sin(juego.ang), (float) Math.cos(juego.ang));
@@ -607,17 +708,18 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(u(p, "uNFarol"), nFarol);
         if (nFarol > 0) GLES30.glUniform3fv(u(p, "uFarol"), nFarol, faroles, 0);
         GLES30.glUniform1f(u(p, "uMojado"), mojado || lluvia ? 1 : 0);
-        GLES30.glUniform1f(u(p, "uEspejo"), espejo ? 1 : 0);
         GLES30.glUniform1f(u(p, "uPlano"), plano);
         GLES30.glUniform1f(u(p, "uTiempo"), (float) (t % 1000));
-        GLES30.glUniform1f(u(p, "uHayRef"), hayRef ? 1 : 0);
+        GLES30.glUniform1f(u(p, "uFreno"), juego.freno ? 1 : 0);
         GLES30.glUniform1f(u(p, "uConSombra"), conSombra ? 1 : 0);
         int neon = Tuning.NEONES[Tuning.leer(tuning).v[Tuning.NEON]];
         GLES30.glUniform3f(u(p, "uNeon"), ((neon >> 16) & 255) / 255f, ((neon >> 8) & 255) / 255f, (neon & 255) / 255f);
         GLES30.glUniform2i(u(p, "uFase"), Juego.fase(0, t), Juego.fase(1, t));
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hayRef ? reflejoL.tex : 0);
-        GLES30.glUniform1i(u(p, "uRef"), 1);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
+        GLES30.glUniform1i(u(p, "uCubo"), 1);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texRuido);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
         GLES30.glUniform1i(u(p, "uSombra"), 0);
@@ -628,6 +730,5 @@ final class Dibujo implements GLSurfaceView.Renderer {
             GLES30.glUniform4fv(u(p, "uOtros"), nCerca, otros, 0);
             GLES30.glUniform1fv(u(p, "uOtrosY"), nCerca, otrosY, 0);
         }
-        escena(p, false);
     }
 }

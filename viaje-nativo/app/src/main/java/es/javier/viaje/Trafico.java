@@ -8,17 +8,23 @@ final class Trafico {
 
     final List<Otro> coches = new ArrayList<>();
     private final Random azar = new Random(7);
-    private int generacion = -1;
+    private int generacion = -1, caduca;
+    private final List<Mundo.Calle> cerca = new ArrayList<>();
 
     void actualizar(Juego j, float dt, double t) {
         if (generacion != j.mundo.generacion) {
             coches.clear();
+            cerca.clear();
             generacion = j.mundo.generacion;
         }
-        List<Mundo.Calle> cerca = new ArrayList<>();
-        for (Mundo.Zona z : j.mundo.zonas.values())
-            for (Mundo.Calle c : z.calles)
-                if (c.coche && !c.tunel && c.ancho >= 5.5f && Math.abs(c.ax - j.x) < 260 && Math.abs(c.az - j.z) < 260) cerca.add(c);
+        // la lista de calles se rehace dos veces por segundo, no en cada cuadro
+        if (--caduca <= 0 || cerca.isEmpty()) {
+            caduca = 25;
+            cerca.clear();
+            for (Mundo.Zona z : j.mundo.zonas.values())
+                for (Mundo.Calle c : z.calles)
+                    if (c.coche && !c.tunel && c.ancho >= 5.5f && Math.abs(c.ax - j.x) < 260 && Math.abs(c.az - j.z) < 260) cerca.add(c);
+        }
         if (cerca.isEmpty()) return;
         coches.removeIf(o -> Math.hypot(o.x - j.x, o.z - j.z) > 300);
         for (int k = 0; k < 3 && coches.size() < 14; k++) {
@@ -28,13 +34,19 @@ final class Trafico {
             o.atras = o.c.sentido == 0 && azar.nextBoolean();
             o.s = azar.nextFloat() * largo(o.c);
             situar(j, o);
-            if (Math.hypot(o.x - j.x, o.z - j.z) > 30) coches.add(o);
+            // nunca aparecen cerca del jugador, ni delante de sus narices
+            float dx = o.x - j.x, dz = o.z - j.z, d = (float) Math.hypot(dx, dz);
+            boolean aLaVista = dx * Math.sin(j.ang) + dz * Math.cos(j.ang) > 0;
+            if (d > (aLaVista ? 90 : 45)) coches.add(o);
         }
         for (Iterator<Otro> it = coches.iterator(); it.hasNext(); ) {
             Otro o = it.next();
             float fx = (float) Math.sin(o.ang), fz = (float) Math.cos(o.ang);
             float meta = Math.min(o.c.limite, 50) / 3.6f * .8f;
-            float hueco = delante(o, fx, fz, j.x, j.z);
+            float alJugador = delante(o, fx, fz, j.x, j.z);
+            // guardan mucha más distancia con el jugador que entre ellos
+            if (alJugador < 25) meta = Math.min(meta, Math.max(0, (alJugador - 14) * .5f));
+            float hueco = alJugador;
             for (Otro q : coches) if (q != o) hueco = Math.min(hueco, delante(o, fx, fz, q.x, q.z));
             for (Mundo.Zona z : j.mundo.zonas.values())
                 for (Mundo.Semaforo s : z.semaforos) {

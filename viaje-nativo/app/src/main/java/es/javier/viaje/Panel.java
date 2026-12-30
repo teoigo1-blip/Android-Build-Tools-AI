@@ -26,13 +26,34 @@ final class Panel extends View {
     }
 
     private float[][] botones() {
-        float w = getWidth(), h = getHeight(), r = Math.min(40 * d, w / 9.5f), y = h - r - 34 * d;
-        float arriba = y - 2 * r - 10 * d;
-        return new float[][]{{r + 10 * d, y, r}, {3 * r + 18 * d, y, r}, {w - 3 * r - 18 * d, y, r}, {w - r - 10 * d, y, r},
-                {w - r - 10 * d, arriba, r * .9f}, {w - 3 * r - 18 * d, arriba, r * .9f}};
+        // un 20 % más pequeños y más separados
+        float w = ancho(), h = alto(), r = Math.min(32 * d, Math.min(w, h) / 11.8f), y = h - r - 32 * d;
+        float arriba = y - 2 * r - 30 * d, hueco = 2 * r + 20 * d, m = r + 14 * d;
+        return new float[][]{{m, y, r}, {m + hueco, y, r}, {w - m - hueco, y, r}, {w - m, y, r},
+                {w - m, arriba, r}, {w - m - hueco - 6 * d, arriba, r}};
     }
 
-    private float[] botonMenu() { return new float[]{getWidth() - 40 * d, 180 * d, 26 * d}; }
+    /** Márgenes que ocupan la cámara frontal y las esquinas: {izquierda, arriba, derecha, abajo}. */
+    private int[] margen() {
+        int[] m = new int[4];
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.view.WindowInsets in = getRootWindowInsets();
+            android.view.DisplayCutout c = in == null ? null : in.getDisplayCutout();
+            if (c != null) {
+                m[0] = c.getSafeInsetLeft(); m[1] = c.getSafeInsetTop();
+                m[2] = c.getSafeInsetRight(); m[3] = c.getSafeInsetBottom();
+            }
+        }
+        return m;
+    }
+
+    private float ancho() { int[] m = margen(); return getWidth() - m[0] - m[2]; }
+    private float alto() { int[] m = margen(); return getHeight() - m[1] - m[3]; }
+    private boolean apaisado() { return ancho() > alto(); }
+    private float[] mapaCentro() { return new float[]{ancho() - 76 * d, 76 * d, 62 * d}; }
+    private float[] botonMenu() {
+        return apaisado() ? new float[]{ancho() - 170 * d, 40 * d, 24 * d} : new float[]{ancho() - 40 * d, 180 * d, 24 * d};
+    }
 
     private static boolean en(float x, float y, float[] b) { return Math.hypot(x - b[0], y - b[1]) < b[2] * 1.15f; }
 
@@ -40,12 +61,13 @@ final class Panel extends View {
     public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked(), idx = e.getActionIndex();
         float[][] b = botones();
+        int[] mg = margen();
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
-            float x = e.getX(idx), y = e.getY(idx);
+            float x = e.getX(idx) - mg[0], y = e.getY(idx) - mg[1];
             Carrera fin = juego.carrera;
-            if (fin != null && fin.miFin >= 0 && y > getHeight() * .25f && y < getHeight() * .6f) { salirCarrera.run(); return true; }
+            if (fin != null && fin.miFin >= 0 && y > alto() * .25f && y < alto() * .6f) { salirCarrera.run(); return true; }
             if (en(x, y, botonMenu())) { menu.run(); return true; }
-            if (mapa != null && Math.hypot(x - (getWidth() - 76 * d), y - 76 * d) < 62 * d) { mapa.run(); return true; }
+            if (mapa != null && Math.hypot(x - mapaCentro()[0], y - mapaCentro()[1]) < mapaCentro()[2]) { mapa.run(); return true; }
             boolean boton = false;
             for (float[] q : b) boton |= en(x, y, q);
             if (!boton && dedoMira < 0) {
@@ -60,11 +82,11 @@ final class Panel extends View {
             boolean sube = i == idx && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP);
             if (e.getPointerId(i) == dedoMira) {
                 if (sube) { dedoMira = -1; juego.mirando = false; }
-                else juego.mira = Math.max(-3.1f, Math.min(3.1f, miraBase + (e.getX(i) - miraX) / getWidth() * 4));
+                else juego.mira = Math.max(-3.1f, Math.min(3.1f, miraBase + (e.getX(i) - mg[0] - miraX) / ancho() * 4));
                 continue;
             }
             if (sube) continue;
-            for (int k = 0; k < 6; k++) if (en(e.getX(i), e.getY(i), b[k])) on[k] = true;
+            for (int k = 0; k < 6; k++) if (en(e.getX(i) - mg[0], e.getY(i) - mg[1], b[k])) on[k] = true;
         }
         if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_UP) {
             on = new boolean[6];
@@ -149,7 +171,10 @@ final class Panel extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight();
+        float w = ancho(), h = alto();
+        int[] mg = margen();
+        c.save();
+        c.translate(mg[0], mg[1]);
         cuentavueltas(c, 58 * d, 54 * d, 44 * d);
         Carrera ca = juego.carrera;
         // depósito de nitro
@@ -171,7 +196,8 @@ final class Panel extends View {
             c.drawRect(14 * d, 169 * d, 18 * d, 189 * d, p);
             texto(c, juego.calle, 25 * d, 185 * d, 15, Paint.Align.LEFT);
         }
-        minimapa(c, w - 76 * d, 76 * d, 62 * d);
+        float[] mc = mapaCentro();
+        minimapa(c, mc[0], mc[1], mc[2]);
         float[] m = botonMenu();
         circulo(c, m[0], m[1], m[2], 0x88000000);
         texto(c, "≡", m[0], m[1] + 10 * d, 28, Paint.Align.CENTER);
@@ -188,7 +214,7 @@ final class Panel extends View {
         texto(c, "DERRAPE", b[5][0], b[5][1] + 4 * d, 11, Paint.Align.CENTER);
         // el marcador sube contando y los avisos entran con un rebote
         puntosVistos += (juego.puntos - puntosVistos) * .25f;
-        if (juego.puntos > 0) texto(c, Math.round(puntosVistos) + " pts", w - 14 * d, 232 * d, 17, Paint.Align.RIGHT);
+        if (juego.puntos > 0) texto(c, Math.round(puntosVistos) + " pts", w - 14 * d, (apaisado() ? 160 : 232) * d, 17, Paint.Align.RIGHT);
         if (juego.rotuloTiempo > 0) {
             String nuevo = juego.rotulo.length() > 4 ? juego.rotulo.substring(0, 4) : juego.rotulo;
             if (!nuevo.equals(rotuloPrevio)) { rotuloPrevio = nuevo; rotuloEscala = 0; }
@@ -211,6 +237,7 @@ final class Panel extends View {
         if (ca != null) carrera(c, ca, w, h);
         if (mostrarFps) texto(c, dibujo.fps + " fps", 14 * d, h - b[0][2] * 2 - 46 * d, 11, Paint.Align.LEFT);
         texto(c, "© OpenStreetMap · PNOA y LiDAR © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
+        c.restore();
         postInvalidateDelayed(33);
     }
 
@@ -252,23 +279,28 @@ final class Panel extends View {
     private final Path recorte = new Path();
 
     private void minimapa(Canvas c, float x, float y, float r) {
-        circulo(c, x, y, r, 0xcc1c2430);
+        circulo(c, x, y, r + 3 * d, 0xeeffffff);
+        circulo(c, x, y, r, 0xf0101826);
         c.save();
         recorte.reset();
         recorte.addCircle(x, y, r, Path.Direction.CW);
         c.clipPath(recorte);
         c.translate(x, y);
         c.rotate((float) Math.toDegrees(juego.ang) - 180);
-        float e = r / 130;
+        float e = r / 105;
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
-        for (Mundo.Zona z : juego.mundo.zonas.values())
-            for (Mundo.Calle k : z.calles) {
-                if (Math.abs(k.ax - juego.x) > 190 || Math.abs(k.az - juego.z) > 190) continue;
-                p.setColor(k.coche ? Color.WHITE : 0xff8a8f99);
-                p.setStrokeWidth((k.coche ? 3 : 1.2f) * d);
-                c.drawLine((k.ax - juego.x) * e, (k.az - juego.z) * e, (k.bx - juego.x) * e, (k.bz - juego.z) * e, p);
-            }
+        // primero las peatonales, luego las calles y encima las avenidas
+        for (int capa = 0; capa < 3; capa++) {
+            p.setColor(capa == 0 ? 0xff3d4a60 : capa == 1 ? 0xff9fb0c8 : 0xfff2f5fa);
+            p.setStrokeWidth((capa == 0 ? 1.2f : capa == 1 ? 3f : 5.5f) * d);
+            for (Mundo.Zona z : juego.mundo.zonas.values())
+                for (Mundo.Calle k : z.calles) {
+                    if ((!k.coche ? 0 : k.ancho < 9 ? 1 : 2) != capa) continue;
+                    if (Math.abs(k.ax - juego.x) > 160 || Math.abs(k.az - juego.z) > 160) continue;
+                    c.drawLine((k.ax - juego.x) * e, (k.az - juego.z) * e, (k.bx - juego.x) * e, (k.bz - juego.z) * e, p);
+                }
+        }
         double[][] ruta = juego.ruta;
         if (ruta != null) {
             p.setColor(0xff1fa2ff);

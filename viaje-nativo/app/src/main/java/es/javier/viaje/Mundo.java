@@ -45,6 +45,7 @@ final class Mundo {
         /** Versión sencilla para las zonas lejanas. */
         boolean ligera;
         float[] datos;
+        List<Malla.Bloque> bloques;
         final List<Calle> calles = new ArrayList<>();
         final List<Semaforo> semaforos = new ArrayList<>();
         final Map<Long, List<float[]>> casas = new HashMap<>();

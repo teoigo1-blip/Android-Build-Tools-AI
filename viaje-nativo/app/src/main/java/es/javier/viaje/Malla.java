@@ -49,4 +49,48 @@ final class Malla {
     static float[] p(float x, float y, float z) { return new float[]{x, y, z}; }
 
     float[] datos() { return java.util.Arrays.copyOf(d, n); }
+
+    static final int SOLIDO = 0, DETALLE = 1, HOJARASCA = 2;
+
+    /** Trozo de una zona: cuadro de 100 m y clase, para no dibujar lo que no se ve. */
+    static final class Bloque {
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        int ini, num, clase;
+    }
+
+    /** Reordena los triángulos por cuadro y clase (piezas pequeñas y hojas aparte) y devuelve sus bloques. */
+    static java.util.List<Bloque> trocear(float[] datos) {
+        final int tri = PASO * 3;
+        int total = datos.length / tri;
+        java.util.Map<Long, Bloque> mapa = new java.util.HashMap<>();
+        Bloque[] de = new Bloque[total];
+        for (int t = 0; t < total; t++) {
+            int a = t * tri, b = a + PASO, c = b + PASO;
+            float ux = datos[b] - datos[a], uy = datos[b + 1] - datos[a + 1], uz = datos[b + 2] - datos[a + 2];
+            float vx = datos[c] - datos[a], vy = datos[c + 1] - datos[a + 1], vz = datos[c + 2] - datos[a + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            int clase = (int) datos[a + 11] == HOJAS ? HOJARASCA : nx * nx + ny * ny + nz * nz < 4 ? DETALLE : SOLIDO;
+            float cx = (datos[a] + datos[b] + datos[c]) / 3, cz = (datos[a + 2] + datos[b + 2] + datos[c + 2]) / 3;
+            long k = (((long) Math.floor(cx / 100) + 100000) << 24 | ((long) Math.floor(cz / 100) + 100000)) << 2 | clase;
+            Bloque q = mapa.get(k);
+            if (q == null) { q = new Bloque(); q.clase = clase; mapa.put(k, q); }
+            for (int v = a; v <= c; v += PASO) {
+                q.x0 = Math.min(q.x0, datos[v]); q.x1 = Math.max(q.x1, datos[v]);
+                q.z0 = Math.min(q.z0, datos[v + 2]); q.z1 = Math.max(q.z1, datos[v + 2]);
+            }
+            q.num += 3;
+            de[t] = q;
+        }
+        int ini = 0;
+        java.util.Map<Bloque, Integer> sig = new java.util.IdentityHashMap<>();
+        for (Bloque q : mapa.values()) { q.ini = ini; sig.put(q, ini * PASO); ini += q.num; }
+        float[] orden = new float[datos.length];
+        for (int t = 0; t < total; t++) {
+            int p = sig.get(de[t]);
+            System.arraycopy(datos, t * tri, orden, p, tri);
+            sig.put(de[t], p + tri);
+        }
+        System.arraycopy(orden, 0, datos, 0, total * tri);
+        return new java.util.ArrayList<>(mapa.values());
+    }
 }

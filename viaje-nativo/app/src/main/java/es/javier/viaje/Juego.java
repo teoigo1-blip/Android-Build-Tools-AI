@@ -99,6 +99,7 @@ final class Juego {
     void actualizar(float dt, double t) {
         if (generacion != mundo.generacion) {
             generacion = mundo.generacion;
+            bueno = null;
             x = z = vel = 0;
             suelo = 0;
             enTunel = false;
@@ -144,8 +145,14 @@ final class Juego {
         if (derrapando && (vel < 6 || (Math.abs(pedido) < .1f && !botonDerrape && Math.abs(vl) < 3))) derrapando = false;
 
         if (gas) vel += (vel < 0 ? 25 : 12) * dt;
-        else if (freno) vel -= (vel > 0 ? (derrapando ? 7 : 25) : 6) * dt;
+        else if (freno) {
+            // la marcha atrás solo entra tras estar parado un momento con el freno pisado
+            if (vel > .3f) { vel = Math.max(0, vel - (derrapando ? 7 : 25) * dt); paradoFreno = 0; }
+            else if ((paradoFreno += dt) > .45f) vel -= 6 * dt;
+            else vel = Math.min(0, vel);
+        }
         else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
+        if (!freno) paradoFreno = 0;
         usandoNitro = botonNitro && nitro > .02f && vel >= 0 && !salida;
         if (usandoNitro) {
             vel += 15 * dt;
@@ -182,12 +189,9 @@ final class Juego {
         float hx = fx * s, hz = fz * s;
         float impacto = Math.abs(vel);
         esperaGolpe -= dt;
-        boolean choque = !enTunel && !libre(nx, nz, hx, hz);
-        if (choque && impacto > 6 && esperaGolpe <= 0) chocar(impacto);
-        if (!choque) { x = nx; z = nz; }
-        else if (libre(nx, z, hx, hz) && Math.abs(nx - x) > .01f) { x = nx; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
-        else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
-        else { vel *= -.2f; vl = 0; }
+        if (enTunel || libre(nx, nz, hx, hz)) { x = nx; z = nz; }
+        else deslizar(dt, fx, fz, nx, nz, hx, hz, impacto);
+        rescate(dt);
         marchas(dt);
         marcador(dt);
         if (derrapando && Math.abs(vl) > 2 && !enTunel) marcar(fx, fz);
@@ -229,7 +233,9 @@ final class Juego {
                     vel *= 1 - Math.min(.5f, dt * 3);
                 }
             }
-            suelo = mundo.piso(x, z, suelo);
+            // media de tres apoyos: las juntas y escalones del mapa no sacuden el coche
+            float centroY = mundo.piso(x, z, suelo);
+            suelo = (2 * centroY + mundo.piso(x + fx * 1.4f, z + fz * 1.4f, centroY) + mundo.piso(x - fx * 1.4f, z - fz * 1.4f, centroY)) / 4;
             pendiente = (mundo.piso(x + fx * 2, z + fz * 2, suelo) - mundo.piso(x - fx * 2, z - fz * 2, suelo)) / 4;
         }
         if (conTrafico && carrera == null) {
@@ -259,6 +265,86 @@ final class Juego {
         if (cuadro % 20 == 0) guiar();
     }
 
+    int roces;
+    float rozaX, rozaZ;
+    private float paradoFreno, esperaRoce, atasco, atascoX, atascoZ, guardado;
+    private float[] bueno;
+
+    /** Arista de edificio más cercana a un punto que está dentro: {tx, tz, nx, nz hacia fuera}. */
+    private float[] pared(float px, float pz) {
+        long c = Mundo.clave((int) Math.floor(px / Mundo.CELDA), (int) Math.floor(pz / Mundo.CELDA));
+        float[] mejor = null;
+        float md = 1e9f;
+        for (Mundo.Zona zn : mundo.zonas.values()) {
+            List<float[]> l = zn.casas.get(c);
+            if (l == null) continue;
+            for (float[] r : l) {
+                if (!Constructor.dentro(px, pz, r)) continue;
+                for (int i = 0, n = r.length / 2; i < n; i++) {
+                    float ax = r[2 * i], az = r[2 * i + 1], dx = r[(2 * i + 2) % r.length] - ax, dz = r[(2 * i + 3) % r.length] - az;
+                    float len = dx * dx + dz * dz;
+                    if (len < .04f) continue;
+                    float k = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len));
+                    float qx = ax + dx * k - px, qz = az + dz * k - pz, d = (float) Math.hypot(qx, qz);
+                    if (d >= md) continue;
+                    md = d;
+                    len = (float) Math.sqrt(len);
+                    float nx = d > .01f ? qx / d : -dz / len, nz = d > .01f ? qz / d : dx / len;
+                    mejor = new float[]{dx / len, dz / len, nx, nz};
+                }
+            }
+        }
+        return mejor;
+    }
+
+    /** Roce tangencial: se conserva la inercia a lo largo de la pared, sin rebotar ni meter marcha atrás. */
+    private void deslizar(float dt, float fx, float fz, float nx, float nz, float hx, float hz, float impacto) {
+        float[] w = pared(nx + hx, nz + hz);
+        if (w == null) w = pared(nx, nz);
+        if (w == null) { vel = 0; vl = 0; return; }
+        float vx = fx * vel + fz * vl, vz = fz * vel - fx * vl, total = (float) Math.hypot(vx, vz);
+        float vt = vx * w[0] + vz * w[1];
+        float frontal = total > .1f ? Math.min(1, Math.abs(vx * w[2] + vz * w[3]) / total) : 1;
+        if (impacto > 6 && esperaGolpe <= 0 && frontal > .5f) chocar(impacto * frontal);
+        esperaRoce -= dt;
+        if (impacto > 5 && esperaRoce <= 0) {
+            esperaRoce = .06f;
+            roces++;
+            rozaX = x + hx * .8f - w[2] * .4f;
+            rozaZ = z + hz * .8f - w[3] * .4f;
+            vel *= 1 - .08f * frontal;
+        }
+        float sx = x + w[0] * vt * dt, sz = z + w[1] * vt * dt;
+        if (!choca(sx, sz)) { x = sx; z = sz; }
+        float ox = x + w[2] * dt * 2.5f, oz = z + w[3] * dt * 2.5f;
+        if (!choca(ox, oz)) { x = ox; z = oz; }
+        // el morro se alinea con la pared en el sentido en que se iba
+        float s = vt >= 0 ? 1 : -1, marcha = vel >= 0 ? 1 : -1;
+        float eje = (float) Math.atan2(w[0] * s * marcha, w[1] * s * marcha), d = diferencia(eje, ang);
+        if (Math.abs(vt) > 1) ang += d * Math.min(1, dt * 7);
+        vel = marcha * Math.min(Math.abs(vel), Math.abs(vt) + 2);
+        vl *= .5f;
+    }
+
+    /** Recuerda el último sitio bueno de la calle y devuelve el coche allí si se queda atascado o dentro de un edificio. */
+    private void rescate(float dt) {
+        guardado += dt;
+        if (guardado > 1 && via != null && Math.abs(vel) > 5 && !enTunel && !choca(x, z)) {
+            guardado = 0;
+            bueno = new float[]{x, z, ang, suelo};
+        }
+        boolean intenta = (gas || freno) && (carrera == null || carrera.estado == Carrera.CORRIENDO);
+        if (!intenta || Math.hypot(x - atascoX, z - atascoZ) > 1.5f) { atasco = 0; atascoX = x; atascoZ = z; }
+        else atasco += dt;
+        if (bueno != null && (atasco > 2.5f || (!enTunel && choca(x, z)))) {
+            x = bueno[0]; z = bueno[1]; ang = camAng = bueno[2]; suelo = bueno[3];
+            vel = vl = volante = 0;
+            atasco = 0;
+            derrapando = false;
+            rotular("De vuelta a la calle");
+        }
+    }
+
     private void chocar(float fuerza) {
         golpes++;
         golpe = Math.min(1, fuerza / 22);
@@ -278,10 +364,10 @@ final class Juego {
     private void marcador(float dt) {
         golpe = Math.max(0, golpe - dt * 2.2f);
         rotuloTiempo = Math.max(0, rotuloTiempo - dt);
-        if (derrapando && Math.abs(vl) > 2.5f) {
+        if (derrapando && Math.abs(vl) > 2.5f && Math.abs(vel) > 8) {
             derrape += Math.abs(vl) * Math.abs(vel) * dt * 1.5f;
             combo = 1 + (int) (derrape / 600);
-            rotular("Derrape " + ((int) derrape / 10 * 10) + (combo > 1 ? "  x" + Math.min(5, combo) : ""));
+            if (derrape >= 10) rotular("Derrape " + ((int) derrape / 10 * 10) + (combo > 1 ? "  x" + Math.min(5, combo) : ""));
         } else if (derrape > 0) {
             int gana = (int) derrape / 10 * 10 * Math.min(5, Math.max(1, combo));
             if (gana > 0) {
@@ -293,13 +379,17 @@ final class Juego {
         }
     }
 
+    private float esperaMarcha;
+
     /** Caja de cambios de seis marchas, para el cuentarrevoluciones y el sonido. */
     private void marchas(float dt) {
         float v = Math.abs(vel) * 3.6f;
         float[] tope = {0, 38, 68, 100, 138, 185, 265};
         int m = marcha;
-        if (m < 6 && v > tope[m]) m++;
-        else if (m > 1 && v < tope[m - 1] - 9) m--;
+        esperaMarcha -= dt;
+        // al frenar se reduce de golpe hasta la marcha que toca; para subir hay que acelerar y esperar el cambio anterior
+        while (m > 1 && v < tope[m - 1] - 9) m--;
+        if (m < 6 && v > tope[m] && esperaMarcha <= 0 && !freno && vel > 0) { m++; esperaMarcha = .35f; }
         marcha = m;
         float objetivo = v < 2 ? (gas ? .45f : .12f) : Math.max(.2f, Math.min(1, .34f + .66f * (v - tope[m - 1]) / (tope[m] - tope[m - 1])));
         rpm += (objetivo - rpm) * Math.min(1, dt * 10);

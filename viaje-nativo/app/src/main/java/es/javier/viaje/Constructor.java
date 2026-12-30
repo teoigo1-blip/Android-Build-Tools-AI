@@ -159,7 +159,7 @@ final class Constructor {
         suelo(foto);
         if (foto != null && !ligera) vegetacion(foto, arboles);
         for (float[] a : arboles) {
-            if (enCasa(a[0], a[1]) || enCalzada(a[0], a[1], .4f, -1)) continue;
+            if (enCasa(a[0], a[1]) || enCalzada(a[0], a[1], 1.8f, -1)) continue;
             boolean palma = a.length > 2 && a[2] > 0;
             Float base = mundo.cota0;
             if (!palma && base != null && mundo.alt(a[0], a[1]) + base < 25) palma = azar.nextFloat() < .22f;
@@ -168,6 +168,7 @@ final class Constructor {
         if (!ligera) for (float[] l : luces) semaforo(l[0], l[1]);
         zona.datos = m.datos();
         zona.vertices = zona.datos.length / Malla.PASO;
+        zona.bloques = Malla.trocear(zona.datos);
         zona.datosTunel = mt.datos();
         zona.verticesTunel = zona.datosTunel.length / Malla.PASO;
         return zona;
@@ -342,7 +343,7 @@ final class Constructor {
             int primero = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
             for (int s : new int[]{primero, -primero}) {
                 float o = s * (ancho / 2 + arcen + 1.1f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
-                if (!mio(px, pz) || enCasa(px, pz) || enCalzada(px, pz, .7f, -1) || hayPoste(px, pz)) continue;
+                if (!mio(px, pz) || enCasa(px, pz) || enCalzada(px, pz, 1.1f, -1) || hayPoste(px, pz)) continue;
                 farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f);
                 postes.add(new float[]{px, pz});
                 zona.faroles.add(new float[]{px + uz * s * 1.1f, mundo.alt(px, pz) + 5.7f, pz - ux * s * 1.1f});
@@ -872,6 +873,24 @@ final class Constructor {
             float ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
             if (!daACalle(mx - uz * 3, mz + ux * 3)) continue;
             saliente(mx, mz, ux, uz, suelo + 3.55f, l, .22f, .3f, .15f, 0xe4dccb);
+            // cornisa de remate
+            float alero = suelo + 3.5f + (plantas - 1) * 3.2f;
+            saliente(mx, mz, ux, uz, alero + .12f, l + .3f, .2f, .5f, .25f, 0xded3bf);
+            saliente(mx, mz, ux, uz, alero - .08f, l, .2f, .26f, .13f, 0xcfc3ac);
+            // planta baja: toldos inclinados y marquesinas sobre los escaparates
+            int locales = Math.max(1, Math.round(l / 4));
+            float paso = l / locales;
+            for (int v = 0; v < locales && toldos < 500; v++) {
+                float azarT = azar.nextFloat();
+                if (azarT > .6f) continue;
+                float x = a[0] + ux * (v + .5f) * paso, z = a[1] + uz * (v + .5f) * paso, an = paso * .8f;
+                if (azarT < .42f) toldo(x, z, ux, uz, an, suelo, TOLDOS[(int) (azarT * 997) % TOLDOS.length]);
+                else {
+                    saliente(x, z, ux, uz, suelo + 2.85f, an, .16f, 1f, .5f, 0x30343c);
+                    saliente(x, z, ux, uz, suelo + 2.75f, an * .9f, .05f, .1f, .95f, 0xc9a86a);
+                }
+                toldos++;
+            }
             int vanos = Math.max(1, Math.round(l / 3));
             float w = l / vanos;
             for (int p = 0; p < plantas - 1 && p < 6; p++)
@@ -887,6 +906,18 @@ final class Constructor {
                     balcones++;
                 }
         }
+    }
+
+    private int toldos;
+
+    /** Toldo inclinado con faldón, en una fachada con dirección (ux, uz). */
+    private void toldo(float x, float z, float ux, float uz, float an, float suelo, int color) {
+        float nx = -uz, nz = ux, h = an / 2;
+        float[] a = Malla.p(x - ux * h, suelo + 3.15f, z - uz * h), b = Malla.p(x + ux * h, suelo + 3.15f, z + uz * h);
+        float[] c = Malla.p(x + ux * h + nx * 1.1f, suelo + 2.55f, z + uz * h + nz * 1.1f);
+        float[] e = Malla.p(x - ux * h + nx * 1.1f, suelo + 2.55f, z - uz * h + nz * 1.1f);
+        m.quad(a, b, c, e, color, Malla.LISO, true, 1, 1);
+        m.quad(e, c, Malla.p(c[0], c[1] - .28f, c[2]), Malla.p(e[0], e[1] - .28f, e[2]), color, Malla.LISO, false, 1, 1);
     }
 
     private void aparcados(float[] a, float ux, float uz, float l, float ancho, int via) {
