@@ -61,7 +61,8 @@ final class Sombreadores {
             + "uniform sampler2DShadow uSombra; uniform samplerCube uCubo; uniform vec3 uOjo,uCoche; uniform vec2 uDir,uTam;"
             + "uniform float uTarde,uNoche,uConSombra,uFreno,uMojado,uPlano,uTiempo,uRecorta,uEnTunel; uniform vec3 uSol; uniform ivec2 uFase; uniform vec3 uNeon;\n"
             + "uniform vec4 uTun[16]; uniform vec3 uTunY[16]; uniform int uNTun; uniform vec3 uFarol[16]; uniform int uNFarol; uniform vec4 uOtros[12]; uniform float uOtrosY[12]; uniform int uNOtros;\n"
-            + RUIDO.replace("textureLod(uRuido,p/32.,0.)", "texture(uRuido,p/32.)").replace("textureLod(uRuido,p*2.3/32.,0.)", "texture(uRuido,p*2.3/32.)").replace("textureLod(uRuido,p*5.1/32.,0.)", "texture(uRuido,p*5.1/32.)")
+            // nivel de mipmap según la distancia: explícito, sin depender de derivadas dentro de ramas
+            + "float gLod=0.;\n" + RUIDO.replace(",0.)", ",gLod)")
             + HORIZONTE + HOJA
             + "vec3 cubo(vec3 r,float rug){ return textureLod(uCubo,r,rug*5.).rgb*2.; }\n"
             + "float ggx(vec3 n,vec3 v,vec3 l,float rug){ vec3 h=normalize(v+l); float nh=max(dot(n,h),0.), nl=max(dot(n,l),0.), nv=max(dot(n,v),.05);"
