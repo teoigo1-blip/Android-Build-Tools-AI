@@ -30,7 +30,7 @@ final class Coches {
 
     static float[] crear(int k) {
         Malla m = new Malla();
-        if (k >= 6) return compacto(m, k).datos();
+        if (turismo(k)) { turismo(m, k, COLOR[k], true); return m.datos(); }
         loft(m, CUERPO[k], COLOR[k], Malla.PINTURA, .55f, LADOS);
         loft(m, CABINA[k], 0x0d141f, Malla.CRISTAL, .6f, LADOS);
         float[] c = CABINA[k];
@@ -66,74 +66,214 @@ final class Coches {
 
     private static final int LADOS = 24;
 
-    /** Compacto de cinco puertas genérico, con pilares, pasos de rueda, retrovisores y ópticas. */
-    private static Malla compacto(Malla m, int k) {
-        int color = COLOR[k];
-        float[] c = CUERPO[k], h = CABINA[k];
-        loft(m, c, color, Malla.PINTURA, .38f, LADOS);
-        loft(m, h, 0x0d141f, Malla.CRISTAL, .42f, LADOS);
-        // techo de chapa siguiendo la curva del habitáculo
-        float[] techo = new float[12];
-        for (int i = 0; i < 3; i++) {
-            int q = (i + 1) * 4;
-            techo[i * 4] = h[q]; techo[i * 4 + 1] = h[q + 1] * .93f; techo[i * 4 + 2] = h[q + 3] - .09f; techo[i * 4 + 3] = h[q + 3] + .02f;
-        }
-        loft(m, techo, color, Malla.PINTURA, .4f, LADOS);
-        float atras = c[0], delante = c[c.length - 4], w = c[9];
-        for (int l = -1; l <= 1; l += 2) {
-            // pilares delantero, central y trasero
-            barra(m, l * (h[17] + .004f), h[19] - .03f, h[16], l * h[13] * .96f, h[15] - .05f, h[12], .09f, color);
-            barra(m, l * (h[9] + .006f), h[11] - .6f, h[8] - .12f, l * (h[9] * .95f + .006f), h[11] - .05f, h[8] - .12f, .1f, 0x101116);
-            barra(m, l * (h[1] + .004f), h[3] - .03f, h[0] + .1f, l * h[5] * .97f, h[7] - .06f, h[4] + .1f, .2f, color);
-            // tiradores, junta de puertas y retrovisor
-            float lx = l * (c[13] + .012f);
-            m.caja(lx, .83f, -.15f, .02f, .045f, .17f, 0x15161b, Malla.LISO);
-            m.caja(lx, .84f, -.95f, .02f, .045f, .17f, 0x15161b, Malla.LISO);
-            m.caja(l * (c[13] + .002f), .62f, -.02f, .012f, .6f, .018f, 0x17181d, Malla.LISO);
-            m.caja(l * (w + .07f), 1.02f, h[16] - .16f, .16f, .05f, .07f, 0x15161b, Malla.LISO);
-            m.caja(l * (w + .17f), 1.08f, h[16] - .17f, .17f, .13f, .12f, color, Malla.PINTURA);
-            // faldón
-            m.caja(l * (w - .02f), .3f, 0, .07f, .1f, EJE[k] * 1.35f, 0x15161b, Malla.LISO);
-            // pilotos que doblan la esquina
-            float px = l * (c[5] - .11f);
-            m.caja(px, .93f, atras + .09f, .2f, .14f, .08f, 0x8a0d0a, Malla.PINTURA);
-            m.caja(l * (c[1] - .12f), .86f, atras - .012f, .22f, .07f, .03f, 0xff2a20, Malla.LUZ);
-            // faros delanteros
-            m.caja(l * (c[c.length - 3] - .13f), c[c.length - 1] - .01f, delante + .005f, .26f, .07f, .05f, 0xfff2cc, Malla.LUZ);
-            for (float z : new float[]{-EJE[k], EJE[k]}) paso(m, l, z, RADIO[k], w);
-        }
-        // paragolpes, parrilla, matrículas, limpia y antena
-        m.caja(0, .45f, atras + .02f, c[5] * 1.55f, .22f, .08f, 0x1b1d22, Malla.LISO);
-        m.caja(0, .42f, delante - .03f, c[c.length - 3] * 1.45f, .16f, .09f, 0x121318, Malla.LISO);
-        m.caja(0, c[c.length - 1] - .03f, delante + .008f, .5f, .075f, .03f, 0x121318, Malla.PINTURA);
-        m.caja(0, .7f, atras - .012f, .52f, .12f, .02f, 0xf4f4f4, Malla.LISO);
-        m.caja(-.265f, .7f, atras - .016f, .05f, .12f, .02f, 0x1c3f9e, Malla.LISO);
-        m.caja(0, .47f, delante + .022f, .5f, .11f, .02f, 0xf4f4f4, Malla.LISO);
-        m.caja(.14f, h[3] + .03f, h[0] + .03f, .46f, .022f, .03f, 0x101116, Malla.LISO);
-        m.caja(0, h[7] + .045f, h[4] - .03f, h[5] * 1.55f, .035f, .2f, k == 8 ? 0x14151a : color, Malla.PINTURA);
-        m.caja(0, h[11] + .09f, h[8] - .4f, .03f, .1f, .14f, 0x14151a, Malla.LISO);
-        if (k == 8) for (float x : new float[]{-.5f, .5f}) tubo(m, x, .42f, atras - .035f, .065f);
-        else tubo(m, -.55f, .36f, atras - .025f, .045f);
-        for (float x : new float[]{-(w - .08f), w - .08f})
-            for (float z : new float[]{-EJE[k], EJE[k]}) rueda(m, x, RADIO[k], z, RADIO[k], .26f);
-        return m;
+    // ---------- turismos ----------
+    private static boolean turismo(int k) { return k != 0 && k != 3 && k != 4; }
+
+    // por sección: z, semiancho, bajos, cintura, techo
+    private static final float[] HATCH = {
+            -2.03f, .70f, .46f, .80f, .80f, -1.97f, .82f, .35f, .95f, .99f, -1.85f, .87f, .29f, .99f, 1.20f,
+            -1.55f, .89f, .26f, .99f, 1.42f, -.95f, .90f, .25f, .97f, 1.49f, -.25f, .90f, .25f, .95f, 1.50f,
+            .25f, .90f, .25f, .94f, 1.45f, .68f, .90f, .25f, .93f, 1.21f, 1.08f, .90f, .26f, .91f, .91f,
+            1.52f, .89f, .27f, .84f, .84f, 1.88f, .85f, .30f, .74f, .74f, 2.02f, .72f, .36f, .65f, .65f};
+    private static final float[] SEDAN = {
+            -2.28f, .70f, .47f, .84f, .84f, -2.18f, .83f, .34f, .98f, .98f, -1.65f, .89f, .27f, 1.01f, 1.02f,
+            -1.3f, .90f, .26f, .99f, 1.18f, -.8f, .90f, .25f, .97f, 1.45f, -.2f, .90f, .25f, .95f, 1.49f,
+            .28f, .90f, .25f, .94f, 1.44f, .72f, .90f, .25f, .93f, 1.20f, 1.12f, .90f, .26f, .91f, .91f,
+            1.60f, .89f, .27f, .83f, .83f, 2.02f, .85f, .30f, .73f, .73f, 2.18f, .72f, .36f, .63f, .63f};
+
+    private static final class Forma {
+        float[] perfil = HATCH;
+        float largo = 1, alto = 1, pilarC = -1.22f, radio = .34f, eje = 1.30f;
     }
 
-    /** Pilar fino entre dos puntos. */
-    private static void barra(Malla m, float x0, float y0, float z0, float x1, float y1, float z1, float ancho, int color) {
-        m.quad(Malla.p(x0, y0, z0 - ancho / 2), Malla.p(x0, y0, z0 + ancho / 2), Malla.p(x1, y1, z1 + ancho / 2), Malla.p(x1, y1, z1 - ancho / 2),
-                color, Malla.PINTURA, false, 1, 1);
+    private static Forma forma(int k) {
+        Forma f = new Forma();
+        if (k == 2 || k == 5) { f.perfil = SEDAN; f.pilarC = -.82f; f.eje = 1.40f; f.radio = .35f; }
+        else if (k == 7) { f.largo = 1.05f; f.alto = .985f; f.pilarC = -1.08f; f.eje = 1.36f; f.radio = .35f; }
+        else if (k == 8) { f.largo = 1.07f; f.alto = .94f; f.pilarC = -1.18f; f.eje = 1.40f; f.radio = .36f; }
+        else if (k == 1) { f.largo = .97f; f.alto = 1.02f; f.pilarC = -1.2f; f.eje = 1.25f; }
+        return f;
+    }
+
+    /** Valor de la columna c en z, con curva suave (Catmull-Rom) entre secciones. */
+    private static float curva(float[] p, float z, int c) {
+        int n = p.length / 5, i = 0;
+        while (i < n - 2 && z > p[(i + 1) * 5]) i++;
+        float z1 = p[i * 5], z2 = p[(i + 1) * 5], h = z2 - z1, t = Math.max(0, Math.min(1, (z - z1) / h));
+        float v1 = p[i * 5 + c], v2 = p[(i + 1) * 5 + c];
+        float m1 = i > 0 ? (v2 - p[(i - 1) * 5 + c]) / (z2 - p[(i - 1) * 5]) : (v2 - v1) / h;
+        float m2 = i < n - 2 ? (p[(i + 2) * 5 + c] - v1) / (p[(i + 2) * 5] - z1) : (v2 - v1) / h;
+        float t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * v1 + (t3 - 2 * t2 + t) * h * m1 + (-2 * t3 + 3 * t2) * v2 + (t3 - t2) * h * m2;
+    }
+
+    private static final int PUNTOS = 9;
+
+    /** Media sección (lado derecho), de los bajos al centro del techo, con el hueco de las ruedas. */
+    private static float[][] anillo(Forma f, float z) {
+        float w = curva(f.perfil, z, 1), bajo = curva(f.perfil, z, 2), cintura = curva(f.perfil, z, 3) * f.alto;
+        float techo = Math.max(cintura, curva(f.perfil, z, 4) * f.alto), cab = Math.min(1, (techo - cintura) / .3f);
+        float rt = w * .74f;
+        float[][] r = {{0, bajo}, {w * .8f, bajo}, {w * .965f, bajo + .14f}, {w, bajo + (cintura - bajo) * .62f},
+                {w * .975f, cintura - .09f}, {w * .91f, cintura},
+                {mezcla(w * .66f, rt + .03f, cab), mezcla(cintura + .03f, techo - .09f, cab)},
+                {mezcla(w * .42f, rt * .84f, cab), mezcla(cintura + .045f, techo - .012f, cab)},
+                {0, mezcla(cintura + .058f, techo + .022f, cab)}};
+        float hueco = f.radio + .06f, dz = Math.min(Math.abs(z - f.eje), Math.abs(z + f.eje));
+        if (dz < hueco) {
+            float arco = f.radio + (float) Math.sqrt(hueco * hueco - dz * dz);
+            for (int i = 1; i <= 4; i++) r[i][1] = Math.max(r[i][1], Math.min(cintura - .07f, arco + (i - 1) * .006f));
+        }
+        return r;
+    }
+
+    private static float mezcla(float a, float b, float t) { return a + (b - a) * t; }
+
+    private static void turismo(Malla m, int k, int color, boolean detalle) {
+        Forma f = forma(k);
+        float[] p = f.perfil;
+        float atras = p[0], delante = p[p.length - 5];
+        int n = detalle ? 72 : 18;
+        float[] zs = new float[n];
+        float[][][][] v = new float[2][n][PUNTOS][];
+        for (int i = 0; i < n; i++) {
+            zs[i] = atras + (delante - atras) * i / (n - 1);
+            float[][] a = anillo(f, zs[i]);
+            for (int j = 0; j < PUNTOS; j++) {
+                v[0][i][j] = new float[]{a[j][0], a[j][1], zs[i] * f.largo};
+                v[1][i][j] = new float[]{-a[j][0], a[j][1], zs[i] * f.largo};
+            }
+        }
+        for (int lado = 0; lado < 2; lado++) {
+            float[][][] q = v[lado], nor = new float[n][PUNTOS][];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < PUNTOS; j++) {
+                    float[] a = q[i][Math.max(0, j - 1)], b = q[i][Math.min(PUNTOS - 1, j + 1)], c = q[Math.max(0, i - 1)][j], d = q[Math.min(n - 1, i + 1)][j];
+                    float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
+                    float x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+                    if (lado == 1) { x = -x; y = -y; z = -z; }
+                    float l = (float) Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
+                    nor[i][j] = new float[]{x / l, y / l, z / l};
+                }
+            for (int i = 0; i + 1 < n; i++) {
+                float zm = (zs[i] + zs[i + 1]) / 2;
+                boolean cabina = curva(p, zm, 4) - curva(p, zm, 3) > .1f, lunas = cabina && techoEnPendiente(p, zm);
+                boolean morro = zm > delante - .24f, cola = zm < atras + .2f;
+                for (int j = 0; j + 1 < PUNTOS; j++) {
+                    int c = color, mat = Malla.PINTURA;
+                    if (j == 0) { c = 0x08090a; mat = Malla.LISO; }
+                    else if (j == 1 || (j == 2 && (morro || cola))) { c = 0x17181b; mat = Malla.LISO; }
+                    else if (cabina && j == 5) {
+                        if (Math.abs(zm + .12f) < .055f) { c = 0x0b0c0e; mat = Malla.PINTURA; }
+                        else if (Math.abs(zm - f.pilarC) > (k == 7 ? .17f : .11f) && zm > f.pilarC - .55f) { c = 0x16222f; mat = Malla.CRISTAL; }
+                    } else if (lunas && j >= 6) {
+                        if (j == 7 || j == 6 && zm > -.3f && zm < .3f) { c = 0x16222f; mat = Malla.CRISTAL; }
+                        if (j == 6) { c = color; mat = Malla.PINTURA; }
+                    } else if (k == 8 && cabina && j >= 6) c = 0x121317;
+                    if (morro && j == 4 && zm > delante - .2f) { c = 0xfff0c8; mat = Malla.LUZ; }
+                    if (cola && j == 4) { c = 0xc4120c; mat = Malla.LUZ; }
+                    if (cola && j == 3 && zm < atras + .14f) { c = 0x7e0c09; mat = Malla.PINTURA; }
+                    int[][] t = {{i, j}, {i, j + 1}, {i + 1, j + 1}, {i, j}, {i + 1, j + 1}, {i + 1, j}};
+                    for (int[] e : t) {
+                        float[] a = q[e[0]][e[1]], u = nor[e[0]][e[1]];
+                        m.v(a[0], a[1], a[2], u[0], u[1], u[2], c, 0, 0, mat);
+                    }
+                }
+            }
+            // tapas del morro y de la zaga
+            for (int i : new int[]{0, n - 1}) {
+                float nz = i == 0 ? -1 : 1, yc = (q[i][0][1] + q[i][PUNTOS - 1][1]) / 2, z = q[i][0][2];
+                for (int j = 0; j + 1 < PUNTOS; j++) {
+                    float[] a = q[i][j], b = q[i][j + 1];
+                    m.v(0, yc, z, 0, 0, nz, color, 0, 0, Malla.PINTURA);
+                    m.v(a[0], a[1], a[2], 0, 0, nz, color, 0, 0, Malla.PINTURA);
+                    m.v(b[0], b[1], b[2], 0, 0, nz, color, 0, 0, Malla.PINTURA);
+                }
+            }
+        }
+        float eje = f.eje * f.largo, r = f.radio, w = curva(p, f.eje, 1);
+        float za = atras * f.largo, zd = delante * f.largo;
+        for (int l = -1; l <= 1; l += 2)
+            for (float z : new float[]{-eje, eje}) {
+                if (detalle) {
+                    paso(m, l, z, r - .005f, curva(p, z / f.largo, 1) * .975f);
+                    llanta(m, l * (w - .12f), r, z, r, .24f);
+                } else m.caja(l * (w - .12f), r, z, .24f, r * 1.75f, r * 1.75f, 0x0e0f12, Malla.LISO);
+            }
+        if (!detalle) return;
+        float ym = curva(p, delante, 3) * f.alto, yt = curva(p, atras, 3) * f.alto;
+        // parrilla, toma inferior, matrículas, escape
+        m.caja(0, ym - .045f, zd + .008f, .66f, .08f, .02f, 0x0d0e11, Malla.PINTURA);
+        for (int i = 0; i < 3; i++) m.caja(0, ym - .07f + i * .025f, zd + .022f, .56f, .007f, .006f, 0x9aa0a8, Malla.PINTURA);
+        m.caja(0, .4f, zd + .006f, .9f, .075f, .02f, 0x0d0e11, Malla.LISO);
+        m.caja(0, .49f, zd + .02f, .46f, .095f, .014f, 0xf4f4f4, Malla.LISO);
+        m.caja(-.245f, .49f, zd + .024f, .042f, .095f, .014f, 0x1c3f9e, Malla.LISO);
+        m.caja(0, yt - .15f, za - .012f, .52f, .115f, .014f, 0xf4f4f4, Malla.LISO);
+        m.caja(-.278f, yt - .15f, za - .016f, .046f, .115f, .014f, 0x1c3f9e, Malla.LISO);
+        m.caja(0, yt - .035f, za - .008f, 1.0f, .018f, .012f, 0xc4120c, Malla.LUZ);
+        if (k == 8) for (float x : new float[]{-.46f, .46f}) tubo(m, x, .42f, za - .03f, .06f);
+        else tubo(m, .5f, .4f, za - .02f, .04f);
+        // retrovisores, tiradores, juntas de puertas y antena
+        for (int l = -1; l <= 1; l += 2) {
+            float cint = curva(p, .82f, 3) * f.alto, ancho = curva(p, .82f, 1);
+            m.caja(l * (ancho + .04f), cint + .04f, .82f * f.largo, .14f, .035f, .06f, 0x101114, Malla.LISO);
+            m.caja(l * (ancho + .13f), cint + .09f, .8f * f.largo, .16f, .11f, .1f, color, Malla.PINTURA);
+            m.caja(l * (ancho + .13f), cint + .09f, .8f * f.largo - .053f, .13f, .085f, .008f, 0x223447, Malla.CRISTAL);
+            for (float z : new float[]{.12f, -.72f})
+                m.caja(l * (curva(p, z, 1) * .98f + .008f), curva(p, z, 3) * f.alto - .13f, z * f.largo, .02f, .032f, .15f, 0x1b1d21, Malla.PINTURA);
+            for (float z : new float[]{.86f, -.12f, -.95f}) {
+                float y1 = curva(p, z, 3) * f.alto - .03f, y0 = z < -.9f ? .7f : .4f;
+                m.caja(l * (curva(p, z, 1) * .995f), (y0 + y1) / 2, z * f.largo, .008f, y1 - y0, .012f, 0x101114, Malla.LISO);
+            }
+        }
+        float zt = (k == 2 || k == 5) ? -.55f : -1.25f;
+        float alto = curva(p, zt, 4) * f.alto;
+        m.caja(0, alto + .055f, zt * f.largo, .035f, .07f, .18f, 0x101114, Malla.PINTURA);
+        if (k == 5) m.caja(0, curva(p, -.2f, 4) * f.alto + .12f, -.2f, .5f, .17f, .26f, 0x33ff66, Malla.LUZ);
+    }
+
+    private static boolean techoEnPendiente(float[] p, float z) {
+        return Math.abs(curva(p, z + .05f, 4) - curva(p, z - .05f, 4)) > .022f;
+    }
+
+    /** Rueda con neumático de hombro redondeado y llanta de cinco radios dobles. */
+    private static void llanta(Malla m, float x, float y, float z, float r, float ancho) {
+        int n = 30;
+        float lado = Math.signum(x), dentro = x - lado * ancho / 2, fuera = x + lado * ancho / 2;
+        for (int i = 0; i < n; i++) {
+            double a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
+            float sa = (float) Math.sin(a), ca = (float) Math.cos(a), sb = (float) Math.sin(b), cb = (float) Math.cos(b);
+            aro(m, dentro, r * .97f, fuera - lado * .035f, r, y, z, sa, ca, sb, cb, 0x101114, Malla.LISO, 0);
+            aro(m, fuera - lado * .035f, r, fuera, r * .9f, y, z, sa, ca, sb, cb, 0x141518, Malla.LISO, lado * .5f);
+            aro(m, fuera, r * .9f, fuera, r * .68f, y, z, sa, ca, sb, cb, 0x17181c, Malla.LISO, lado);
+            aro(m, fuera, r * .68f, fuera - lado * .012f, r * .61f, y, z, sa, ca, sb, cb, 0xd9dce2, Malla.PINTURA, lado);
+            aro(m, fuera - lado * .05f, r * .61f, fuera - lado * .05f, 0, y, z, sa, ca, sb, cb, 0x26282e, Malla.LISO, lado);
+            aro(m, fuera + lado * .002f, r * .16f, fuera + lado * .002f, 0, y, z, sa, ca, sb, cb, 0xcfd3da, Malla.PINTURA, lado);
+        }
+        for (int s = 0; s < 5; s++)
+            for (int d = -1; d <= 1; d += 2) {
+                double a = s * 2 * Math.PI / 5 + d * .12, b = s * 2 * Math.PI / 5 + d * .19;
+                float[][] q = {{r * .12f, (float) (a - .09 / 1), 0}, {r * .12f, (float) (a + .09), 0}, {r * .63f, (float) (b + .055), 0}, {r * .63f, (float) (b - .055), 0}};
+                for (int i : new int[]{0, 1, 2, 0, 2, 3})
+                    m.v(fuera - lado * .004f, y + q[i][0] * (float) Math.sin(q[i][1]), z + q[i][0] * (float) Math.cos(q[i][1]), lado, 0, 0, 0xc4c8d0, 0, 0, Malla.PINTURA);
+            }
+    }
+
+    private static void aro(Malla m, float x0, float r0, float x1, float r1, float y, float z, float sa, float ca, float sb, float cb, int color, int mat, float nx) {
+        float[][] q = {{x0, r0, sa, ca}, {x1, r1, sa, ca}, {x1, r1, sb, cb}, {x0, r0, sa, ca}, {x1, r1, sb, cb}, {x0, r0, sb, cb}};
+        float k = (float) Math.sqrt(Math.max(0, 1 - nx * nx));
+        for (float[] e : q) m.v(e[0], y + e[1] * e[2], z + e[1] * e[3], nx, k * e[2], k * e[3], color, 0, 0, mat);
     }
 
     /** Arco negro sobre la rueda. */
     private static void paso(Malla m, int lado, float z, float r, float w) {
         float x = lado * (w + .012f);
-        for (int i = 0; i < 14; i++) {
-            double a = i * Math.PI / 14, b = (i + 1) * Math.PI / 14;
+        for (int i = 0; i < 18; i++) {
+            double a = i * Math.PI / 18, b = (i + 1) * Math.PI / 18;
             float sa = (float) Math.sin(a), ca = (float) Math.cos(a), sb = (float) Math.sin(b), cb = (float) Math.cos(b);
-            float r0 = r + .015f, r1 = r + .1f;
+            float r0 = r + .055f, r1 = r + .105f;
             float[][] v = {{r0, sa, ca}, {r1, sa, ca}, {r1, sb, cb}, {r0, sa, ca}, {r1, sb, cb}, {r0, sb, cb}};
-            for (float[] q : v) m.v(x, r + q[0] * q[1], z + q[0] * q[2], lado, 0, 0, 0x101114, 0, 0, Malla.LISO);
+            for (float[] q : v) m.v(x, r + q[0] * q[1], z + q[0] * q[2], lado, 0, 0, 0x131417, 0, 0, Malla.LISO);
         }
     }
     private static final int[] PINTURAS = {0xd8d8dc, 0x2b2e35, 0xa8232a, 0x1f4f8f, 0xf2f2ee, 0x6b6f76};
@@ -142,10 +282,7 @@ final class Coches {
     static void aparcado(Malla m, float x, float y, float z, float ux, float uz, int azar) {
         int k = azar % 3 == 0 ? 6 : azar % 3 == 1 ? 7 : 2;
         Malla t = new Malla();
-        loft(t, CUERPO[k], PINTURAS[azar % PINTURAS.length], Malla.PINTURA, .55f, 10);
-        loft(t, CABINA[k], 0x0d141f, Malla.CRISTAL, .6f, 8);
-        for (float a : new float[]{-.9f, .9f})
-            for (float b : new float[]{-EJE[k], EJE[k]}) t.caja(a, RADIO[k], b, .3f, RADIO[k] * 1.7f, RADIO[k] * 1.7f, 0x0e0f12, Malla.LISO);
+        turismo(t, k, PINTURAS[azar % PINTURAS.length], false);
         for (int i = 0; i < t.n; i += Malla.PASO) {
             float lx = t.d[i], lz = t.d[i + 2], nx = t.d[i + 3], nz = t.d[i + 5];
             int c = ((int) (t.d[i + 6] * 255 + .5f) << 16) | ((int) (t.d[i + 7] * 255 + .5f) << 8) | (int) (t.d[i + 8] * 255 + .5f);

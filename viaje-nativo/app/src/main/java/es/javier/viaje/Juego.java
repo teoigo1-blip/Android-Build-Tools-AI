@@ -11,12 +11,13 @@ final class Juego {
     volatile float mira;
     volatile boolean mirando, izq, der, gas, freno;
     volatile boolean listo;
-    volatile boolean limitar = true, semaforos = true, inclinar;
+    volatile boolean limitar = true, semaforos = true, inclinar, ayuda = true;
     /** Giro que llega del acelerómetro, de -1 (derecha) a 1 (izquierda). */
     volatile float inclinacion;
     /** Dirección de la cámara y balanceo de la carrocería (radianes). */
     float camAng, alabeo, cabeceo, acera;
-    private float volante, rumbo, parado, aceraMeta;
+    private float volante, rumbo, aceraMeta;
+    private Mundo.Calle via;
     volatile int limite = 50;
     volatile String calle = "", aviso = "";
     private int generacion = -1, cuadro;
@@ -96,28 +97,27 @@ final class Juego {
             suelo = mundo.alt(x, z);
         }
         if (pruebaTunel) { colocarEnTunel(); rumbo = camAng = ang; }
-        float antes = vel, v = Math.abs(vel);
-        // acelerador que pierde empuje con la velocidad, freno y marcha atrás solo tras parar
-        if (gas) vel += (vel < -.3f ? 20 : 1 + 8.5f * Math.max(0, 1 - v / 52)) * dt;
-        else if (freno) {
-            if (vel > .3f) vel = Math.max(0, vel - 19 * dt);
-            else if ((parado += dt) > .35f) vel -= 5 * dt;
-            else vel = 0;
-        } else vel -= Math.signum(vel) * Math.min(v, (1.2f + v * .04f) * dt);
-        if (!freno || vel > .3f) parado = 0;
-        vel = Math.max(-8, Math.min(50, vel - vel * Math.abs(vel) * .0012f * dt));
+        float antes = vel;
+        if (gas) vel += (vel < 0 ? 25 : 11) * dt;
+        else if (freno) vel -= (vel > 0 ? 25 : 6) * dt;
+        else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
+        vel = Math.max(-8, Math.min(50, vel - vel * Math.abs(vel) * .0016f * dt));
         if (limitar && vel > limite / 3.6f) vel = Math.max(limite / 3.6f, vel - 14 * dt);
         if (vel > 0 && semaforos) frenarEnRojo(t);
-        // volante progresivo: entra poco a poco y vuelve solo más deprisa
+        // giro directo, como al principio; solo se suaviza el primer instante
         float pedido = (izq ? 1 : 0) - (der ? 1 : 0);
         if (pedido == 0 && inclinar) pedido = inclinacion;
-        float ritmo = (Math.abs(pedido) > Math.abs(volante) && pedido * volante >= 0 ? 3.2f : 7) * dt;
+        float ritmo = 9 * dt;
         volante += Math.max(-ritmo, Math.min(ritmo, pedido - volante));
-        float yaw = volante * Math.max(-1, Math.min(1, vel / 5)) * Math.min(1.15f, 9 / Math.max(1, Math.abs(vel)));
+        float yaw = volante * Math.max(-1, Math.min(1, vel / 7)) * 1.7f / (1 + Math.abs(vel) / 26);
         ang += yaw * dt;
-        // la trayectoria sigue al morro con algo de retraso (más en mojado)
-        rumbo += diferencia(ang, rumbo) * Math.min(1, dt * (mojado ? 4.5f : 9));
-        camAng += diferencia(ang, camAng) * Math.min(1, dt * 5);
+        // ayuda: sin tocar el volante, el coche se endereza con la calle
+        if (ayuda && pedido == 0 && !enTunel && via != null && Math.abs(vel) > 2) {
+            float eje = (float) Math.atan2(via.bx - via.ax, via.bz - via.az), d = diferencia(eje, ang);
+            if (Math.abs(d) > Math.PI / 2) d = diferencia(eje + (float) Math.PI, ang);
+            if (Math.abs(d) < .35f) ang += d * Math.min(1, dt * 1.8f);
+        }
+        rumbo = camAng = ang;
         float fx = (float) Math.sin(rumbo), fz = (float) Math.cos(rumbo);
         float nx = x + fx * vel * dt, nz = z + fz * vel * dt, s = vel >= 0 ? 2.2f : -2.2f;
         float hx = (float) Math.sin(ang) * s, hz = (float) Math.cos(ang) * s;
@@ -126,9 +126,9 @@ final class Juego {
         else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); }
         else { vel *= -.2f; rumbo = ang; }
         float k = Math.min(1, dt * 7);
-        alabeo += (Math.max(-.055f, Math.min(.055f, yaw * vel * .0065f)) - alabeo) * k;
+        alabeo += (Math.max(-.03f, Math.min(.03f, yaw * vel * .0035f)) - alabeo) * k;
         float empuje = dt > 0 ? (vel - antes) / dt : 0;
-        cabeceo += (Math.max(-.045f, Math.min(.045f, -empuje * .0028f)) - cabeceo) * k;
+        cabeceo += (Math.max(-.045f, Math.min(.045f, -empuje * .0016f)) - cabeceo) * k;
         acera += (aceraMeta - acera) * Math.min(1, dt * 12);
         Mundo.Tunel tn = tunelEn(x, z);
         float yt = tn == null ? 0 : firme(tn, x, z);
@@ -161,6 +161,7 @@ final class Juego {
         if (!mirando && Math.abs(vel) > 1) mira *= (float) Math.exp(-2 * dt);
         if (cuadro % 8 == 0) {
             Mundo.Calle c = cercana(x, z);
+            via = c != null && Constructor.distancia(x, z, c) < c.ancho / 2 + 1 ? c : null;
             if (c != null && Constructor.distancia(x, z, c) < 15) {
                 limite = c.limite;
                 calle = c.nombre;
