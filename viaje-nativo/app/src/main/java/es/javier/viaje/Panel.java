@@ -92,6 +92,55 @@ final class Panel extends View {
         p.clearShadowLayer();
     }
 
+    private final java.util.Map<Integer, android.graphics.Bitmap> botonesHechos = new java.util.HashMap<>();
+    private final android.graphics.RectF caja = new android.graphics.RectF();
+    private final float[] apretado = new float[6];
+    private float puntosVistos, rotuloEscala;
+    private String rotuloPrevio = "";
+
+    /** Botón de metal cepillado con bisel y desgaste; se dibuja una vez y se guarda. */
+    private android.graphics.Bitmap metal(int radio, int tinte) {
+        int clave = radio * 31 + tinte;
+        android.graphics.Bitmap b = botonesHechos.get(clave);
+        if (b != null) return b;
+        int n = radio * 2;
+        int[] px = new int[n * n];
+        java.util.Random azar = new java.util.Random(clave);
+        float[] veta = new float[n];
+        for (int i = 0; i < n; i++) veta[i] = (azar.nextFloat() - .5f) * .16f;
+        byte[] ruido = Texturas.ruido();
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++) {
+                float dx = (x - radio + .5f) / radio, dy = (y - radio + .5f) / radio, d = (float) Math.sqrt(dx * dx + dy * dy);
+                if (d > 1) continue;
+                int k = ((y % Texturas.LADO) * Texturas.LADO + (x % Texturas.LADO)) * 4;
+                float grano = ((ruido[k + 2] & 255) - 128) / 700f + ((ruido[k] & 255) - 128) / 900f;
+                float luz = .62f - dy * .22f + veta[y] + grano;
+                // bisel: aro claro arriba y oscuro abajo
+                if (d > .84f) luz = .55f - dy * .65f + grano;
+                if (d > .8f && d <= .84f) luz *= .45f;
+                if (azar.nextFloat() < .004f) luz += .25f;
+                luz = Math.max(0, Math.min(1.15f, luz));
+                int a = (int) (((tinte >>> 24) & 255) * Math.min(1, (1 - d) * radio / 1.5f));
+                int r = Math.min(255, (int) (((tinte >> 16) & 255) * luz * 1.35f)), g = Math.min(255, (int) (((tinte >> 8) & 255) * luz * 1.35f));
+                int az = Math.min(255, (int) ((tinte & 255) * luz * 1.35f));
+                px[y * n + x] = Color.argb(a, r, g, az);
+            }
+        b = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888);
+        botonesHechos.put(clave, b);
+        return b;
+    }
+
+    /** Pinta el botón i hundiéndose suavemente al pulsarlo. */
+    private void boton(Canvas c, int i, float[] q, boolean on, int normal, int pulsado) {
+        apretado[i] += ((on ? 1 : 0) - apretado[i]) * .55f;
+        float r = q[2] * (1 - .08f * apretado[i]);
+        caja.set(q[0] - r, q[1] - r, q[0] + r, q[1] + r);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xffffffff);
+        c.drawBitmap(metal(Math.round(q[2]), on ? pulsado : normal), null, caja, p);
+    }
+
     private void circulo(Canvas c, float x, float y, float r, int color) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(color);
@@ -130,15 +179,23 @@ final class Panel extends View {
         String[] s = {"◀", "▶", "▼", "▲"};
         boolean[] on = {juego.izq, juego.der, juego.freno, juego.gas};
         for (int i = 0; i < 4; i++) {
-            circulo(c, b[i][0], b[i][1], b[i][2], on[i] ? 0xccf4581c : 0x66000000);
+            boton(c, i, b[i], on[i], 0x99505866, 0xeee8742a);
             texto(c, s[i], b[i][0], b[i][1] + 9 * d, 26, Paint.Align.CENTER);
         }
-        circulo(c, b[4][0], b[4][1], b[4][2], juego.botonNitro ? 0xee1f7ae0 : 0x881f7ae0);
+        boton(c, 4, b[4], juego.botonNitro, 0xbb2a8fb8, 0xff45c8e8);
         texto(c, "NITRO", b[4][0], b[4][1] + 5 * d, 13, Paint.Align.CENTER);
-        circulo(c, b[5][0], b[5][1], b[5][2], juego.botonDerrape ? 0xccf4581c : 0x66000000);
+        boton(c, 5, b[5], juego.botonDerrape, 0x99505866, 0xeee8742a);
         texto(c, "DERRAPE", b[5][0], b[5][1] + 4 * d, 11, Paint.Align.CENTER);
-        if (juego.puntos > 0) texto(c, juego.puntos + " pts", w - 14 * d, 232 * d, 17, Paint.Align.RIGHT);
-        if (juego.rotuloTiempo > 0) texto(c, juego.rotulo, w / 2, h * .42f, 22, Paint.Align.CENTER);
+        // el marcador sube contando y los avisos entran con un rebote
+        puntosVistos += (juego.puntos - puntosVistos) * .25f;
+        if (juego.puntos > 0) texto(c, Math.round(puntosVistos) + " pts", w - 14 * d, 232 * d, 17, Paint.Align.RIGHT);
+        if (juego.rotuloTiempo > 0) {
+            String nuevo = juego.rotulo.length() > 4 ? juego.rotulo.substring(0, 4) : juego.rotulo;
+            if (!nuevo.equals(rotuloPrevio)) { rotuloPrevio = nuevo; rotuloEscala = 0; }
+            rotuloEscala = Math.min(1, rotuloEscala + .2f);
+            float k = rotuloEscala - 1, e = 1 + 2.7f * k * k * k + 1.7f * k * k;
+            texto(c, juego.rotulo, w / 2, h * .42f, 22 * Math.max(.2f, e), Paint.Align.CENTER);
+        } else rotuloPrevio = "";
         String aviso = juego.mundo.estado.isEmpty() ? juego.aviso : juego.mundo.estado;
         if (!aviso.isEmpty()) {
             p.setTextSize(14 * d);
@@ -154,7 +211,7 @@ final class Panel extends View {
         if (ca != null) carrera(c, ca, w, h);
         if (mostrarFps) texto(c, dibujo.fps + " fps", 14 * d, h - b[0][2] * 2 - 46 * d, 11, Paint.Align.LEFT);
         texto(c, "© OpenStreetMap · PNOA y LiDAR © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
-        postInvalidateDelayed(66);
+        postInvalidateDelayed(33);
     }
 
     /** Velocímetro redondo con arco de revoluciones y marcha. */

@@ -31,3 +31,9 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Desenfoque de velocidad, líneas, sacudida de cámara, humo al derrapar y chispas al chocar.
 - Cuentarrevoluciones con marcha, puntos por derrapar y por pasar rozando.
 - Sonido nuevo (motor de seis marchas, turbo, escape, ruedas, golpes, cuenta atrás) y música sintetizada en las carreras.
+
+## 3.4
+- Texturas de ruido Perlin generadas al arrancar y reutilizadas por los sombreadores.
+- Brillos según la rugosidad del material (GGX) y oclusión ambiental en calidad alta.
+- Tres capas de fondo con paralaje, sombras bajo los demás coches, polvo, hojas y pavesas, chispas que rebotan y estelas de los pilotos.
+- Micropausa en los choques, botones con textura metálica y marcador animado.

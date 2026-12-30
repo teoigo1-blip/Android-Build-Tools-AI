@@ -2,6 +2,6 @@ plugins { id 'com.android.application' }
 android {
     namespace 'es.javier.viaje'
     compileSdk 34
-    defaultConfig { applicationId 'es.javier.viaje'; minSdk 26; targetSdk 34; versionCode 10; versionName '3.3-nativa' }
+    defaultConfig { applicationId 'es.javier.viaje'; minSdk 26; targetSdk 34; versionCode 11; versionName '3.4-nativa' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

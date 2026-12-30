@@ -53,7 +53,7 @@ final class Juego {
     volatile int puntos, combo;
     volatile String rotulo = "";
     volatile float rotuloTiempo;
-    private float esperaGolpe;
+    private float esperaGolpe, pausaGolpe;
     volatile boolean pruebaTunel;
 
     static final class Paso { double lat, lon; String tipo, giro, calle; }
@@ -121,6 +121,11 @@ final class Juego {
             vl = 0;
             volante = alabeo = cabeceo = acera = aceraMeta = 0;
             suelo = c.puente ? (c.ya + c.yb) / 2 : mundo.alt(x, z);
+        }
+        // micropausa de impacto: el mundo se congela un instante tras un golpe fuerte
+        if (pausaGolpe > 0) {
+            pausaGolpe -= dt;
+            return;
         }
         if (pruebaTunel) { colocarEnTunel(); camAng = ang; }
         Carrera c0 = carrera;
@@ -258,6 +263,7 @@ final class Juego {
         golpes++;
         golpe = Math.min(1, fuerza / 22);
         esperaGolpe = .5f;
+        if (golpe > .3f) pausaGolpe = .05f + .05f * golpe;
         combo = 0;
         derrape = 0;
     }

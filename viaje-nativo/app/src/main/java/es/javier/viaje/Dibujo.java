@@ -56,11 +56,15 @@ final class Dibujo implements GLSurfaceView.Renderer {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0);
             if (conProfundidad) {
-                GLES30.glGenRenderbuffers(1, t, 0);
+                GLES30.glGenTextures(1, t, 0);
                 prof = t[0];
-                GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, prof);
-                GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT24, w, h);
-                GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, prof);
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, prof);
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, w, h, 0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null);
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST);
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST);
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE);
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, prof, 0);
             }
         }
 
@@ -72,7 +76,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         void soltar() {
             GLES30.glDeleteFramebuffers(1, new int[]{fbo}, 0);
             GLES30.glDeleteTextures(1, new int[]{tex}, 0);
-            if (prof != 0) GLES30.glDeleteRenderbuffers(1, new int[]{prof}, 0);
+            if (prof != 0) GLES30.glDeleteTextures(1, new int[]{prof}, 0);
         }
     }
 
@@ -88,6 +92,9 @@ final class Dibujo implements GLSurfaceView.Renderer {
         brilloA = new Lienzo(w / 5, h / 5, false);
         brilloB = new Lienzo(w / 5, h / 5, false);
     }
+    private int texRuido;
+    private final float[] otros = new float[48], otrosY = new float[12];
+    private int nCerca;
     private int progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
     private static final int SOMBRA = 2048;
     private int ancho = 1, alto = 1, cuadros;
@@ -140,6 +147,17 @@ final class Dibujo implements GLSurfaceView.Renderer {
         progFinal = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_FINAL);
         escenaL = reflejoL = brilloA = brilloB = null;
         int[] t = new int[1];
+        // texturas procedurales: se calculan una vez y se quedan en la memoria gráfica
+        GLES30.glGenTextures(1, t, 0);
+        texRuido = t[0];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texRuido);
+        ByteBuffer rb = ByteBuffer.allocateDirect(Texturas.LADO * Texturas.LADO * 4);
+        rb.put(Texturas.ruido()).position(0);
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, Texturas.LADO, Texturas.LADO, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, rb);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT);
         GLES30.glGenTextures(1, t, 0);
         texSombra = t[0];
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
@@ -261,7 +279,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
     private double t0;
     private final Efectos efectos = new Efectos();
     private int vboFx;
-    private final FloatBuffer bufferFx = ByteBuffer.allocateDirect(220 * 6 * Malla.PASO * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    private final FloatBuffer bufferFx = ByteBuffer.allocateDirect(Efectos.VERTICES * Malla.PASO * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
 
     /** Humo y chispas, mezclados sobre la escena ya dibujada. */
     private void particulas() {
@@ -357,7 +375,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         juego.mojado = mojado || lluvia;
         juego.actualizar(dt, t);
-        efectos.actualizar(juego, dt);
+        efectos.actualizar(juego, dt, hora, lluvia);
 
         for (Integer b; (b = juego.mundo.borrar.poll()) != null; ) GLES30.glDeleteBuffers(1, new int[]{b}, 0);
         for (Mundo.Zona z : juego.mundo.zonas.values())
@@ -389,6 +407,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 nOtros[i] = d.length / Malla.PASO;
             }
         cercanos();
+        nCerca = 0;
+        for (Trafico.Otro o : juego.trafico.coches) sombraDe(o.x, o.y, o.z, o.ang);
+        if (juego.carrera != null)
+            for (Carrera.Corredor o : juego.carrera.otros) sombraDe(o.x, juego.mundo.piso(o.x, o.z, juego.suelo) + .1f, o.z, o.ang);
         preparar();
 
         lienzos();
@@ -485,6 +507,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(u(progFinal, "uB"), 1);
         GLES30.glUniform2f(u(progFinal, "uPx"), .75f / rw, .75f / rh);
         GLES30.glUniform1f(u(progFinal, "uBloom"), bloom);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, escenaL.prof);
+        GLES30.glUniform1i(u(progFinal, "uZ"), 3);
+        GLES30.glUniform1f(u(progFinal, "uAo"), calidad == 2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uLluvia"), lluvia && !juego.enTunel ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTiempo"), (float) (t % 100));
@@ -494,6 +520,13 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progFinal, "uGolpe"), juego.golpe);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+    }
+
+    private void sombraDe(float x, float y, float z, float ang) {
+        if (nCerca >= 12 || Math.hypot(x - juego.x, z - juego.z) > 60) return;
+        otros[4 * nCerca] = x; otros[4 * nCerca + 1] = z;
+        otros[4 * nCerca + 2] = (float) Math.sin(ang); otros[4 * nCerca + 3] = (float) Math.cos(ang);
+        otrosY[nCerca++] = y - .1f;
     }
 
     /** Elige los tramos de túnel y las farolas más próximos para el sombreador. */
@@ -546,6 +579,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform3f(u(progCielo, "uSol"), sol[0], sol[1], sol[2]);
         GLES30.glUniform1f(u(progCielo, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(progCielo, "uNoche"), hora == 2 ? 1 : 0);
+        GLES30.glUniform2f(u(progCielo, "uDesp"), cx, cz);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texRuido);
+        GLES30.glUniform1i(u(progCielo, "uRuido"), 2);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
 
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);
@@ -583,6 +621,13 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
         GLES30.glUniform1i(u(p, "uSombra"), 0);
+        GLES30.glUniform2f(u(p, "uDesp"), cx, cz);
+        GLES30.glUniform1i(u(p, "uRuido"), 2);
+        GLES30.glUniform1i(u(p, "uNOtros"), nCerca);
+        if (nCerca > 0) {
+            GLES30.glUniform4fv(u(p, "uOtros"), nCerca, otros, 0);
+            GLES30.glUniform1fv(u(p, "uOtrosY"), nCerca, otrosY, 0);
+        }
         escena(p, false);
     }
 }
