@@ -602,6 +602,32 @@ final class Constructor {
         return false;
     }
 
+    static final int POPULAR = 0, HISTORICO = 1, ENSANCHE = 2, MODERNO = 3, INDUSTRIAL = 4;
+    private static final int[] FACHADAS = {Malla.FACHADA, Malla.F_HISTORICO, Malla.F_ENSANCHE, Malla.F_MODERNO, Malla.F_INDUSTRIAL};
+    private static final int[][] TONOS = {
+            PAREDES,
+            {0xd9a46c, 0xc9735a, 0xe9cf9a, 0xd4a090, 0xe8dcc0, 0xb9604a},
+            {0xe8dcc0, 0xd8c3a0, 0xc9c3b8, 0xb9785c, 0xf1ebe0},
+            {0xeef0f2, 0xc9ced4, 0xd9d4ca, 0x8f9aa6, 0xe5ddd0},
+            {0xb9bcc0, 0x9fb0ba, 0xc8b89a, 0xa7a9a2}};
+
+    /** Kit de fachada según las etiquetas de OSM, la altura, el tamaño de la huella y el centro de Málaga. */
+    private int estilo(JSONObject t, float[] c, float area, int plantas) {
+        String tipo = t.optString("building");
+        if (tipo.matches("industrial|warehouse|hangar|retail|supermarket|service|garage|garages")) return INDUSTRIAL;
+        if (plantas >= 8 || tipo.matches("office|commercial|hotel|hospital|university")) return MODERNO;
+        double lat = mundo.lat(c[1]), lon = mundo.lon(c[0]);
+        if (plantas >= 2 && lat > 36.7155 && lat < 36.7250 && lon > -4.4260 && lon < -4.4160) return HISTORICO;
+        if (plantas <= 3) return POPULAR;
+        if (area < 220) return HISTORICO;
+        return area < 700 ? ENSANCHE : MODERNO;
+    }
+
+    private static int matiz(int color, float f) {
+        int r = Math.min(255, (int) (((color >> 16) & 255) * f)), g = Math.min(255, (int) (((color >> 8) & 255) * f)), b = Math.min(255, (int) ((color & 255) * f));
+        return r << 16 | g << 8 | b;
+    }
+
     private void casa(JSONObject t, List<float[]> pts, boolean parte, boolean mon, int n) {
         List<float[]> r = new ArrayList<>(pts.subList(0, pts.size() - 1));
         float area = 0;
@@ -626,21 +652,37 @@ final class Constructor {
         float suelo = mundo.alt(c[0], c[1]), y0 = suelo + base, yt = suelo + h;
         // en el sur y en casas bajas, fachadas encaladas
         boolean pueblo = mundo.lat0 < 38.9 && plantas <= 3;
-        int color = mon ? 0xd8c29a : pueblo ? BLANCOS[n % BLANCOS.length] : PAREDES[n % PAREDES.length];
+        // la variante sale de la posición: el mismo edificio se ve igual en cada carga
+        int id = Math.floorMod(Math.round(c[0] * 7.3f) * 31 + Math.round(c[1] * 5.9f), 16);
+        float superficieHuella = 0;
+        for (int i = 0; i < r.size(); i++) {
+            float[] a = r.get(i), b = r.get((i + 1) % r.size());
+            superficieHuella += (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1]);
+        }
+        int kit = pueblo ? POPULAR : estilo(t, c, Math.abs(superficieHuella) / 2, plantas);
+        int muro = FACHADAS[kit];
+        int color = mon ? 0xd8c29a : matiz(pueblo ? BLANCOS[n % BLANCOS.length] : TONOS[kit][(n + id) % TONOS[kit].length], .93f + (id % 5) * .03f);
+        m.variante = mon ? 0 : id / 32f;
         for (int i = 0; i < r.size(); i++) {
             float[] a = r.get(i), b = r.get((i + 1) % r.size());
             float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (l < .2f) continue;
             float bajo = base > 0 ? y0 : suelo - 4;
             if (mon) pared(a, b, bajo, yt, color, Malla.PIEDRA, Math.max(1, Math.round(l / 5)), Math.max(1, Math.round((h - base) / 12)), 0);
-            else if (parte || l < 2.5f) pared(a, b, bajo, yt, color, Malla.FACHADA, Math.max(1, Math.round(l / 3)), Math.max(1, Math.round((h - base) / 3.2f)), 0);
+            else if (parte || l < 2.5f) pared(a, b, bajo, yt, color, muro, Math.max(1, Math.round(l / 3)), Math.max(1, Math.round((h - base) / 3.2f)), 0);
             else {
                 pared(a, b, suelo - 4, suelo, color, Malla.LISO, 1, 1, 0);
-                pared(a, b, suelo, suelo + 3.5f, TOLDOS[n % 3], Malla.LOCAL, Math.max(1, Math.round(l / 4)), 1, 0);
-                pared(a, b, suelo + 3.5f, yt, color, Malla.FACHADA, Math.max(1, Math.round(l / 3)), plantas - 1, 0);
+                // zócalo y planta baja: escaparates y portales, o portones en las naves
+                int vanos = Math.max(1, Math.round(l / (kit == INDUSTRIAL ? 5 : kit == MODERNO ? 3.6f : 3)));
+                if (kit == INDUSTRIAL) pared(a, b, suelo, yt, color, muro, vanos, plantas, 0);
+                else {
+                    pared(a, b, suelo, suelo + 3.5f, TOLDOS[(n + id) % 3], Malla.LOCAL, Math.max(1, Math.round(l / 4)), 1, 0);
+                    pared(a, b, suelo + 3.5f, yt, color, muro, vanos, plantas - 1, 0);
+                }
             }
-            pared(a, b, yt, yt + .45f, 0xeee6d6, Malla.LISO, 1, 1, .15f);
+            pared(a, b, yt, yt + .45f, kit == INDUSTRIAL ? 0x8d9096 : kit == MODERNO ? 0xdfe3e8 : 0xeee6d6, Malla.LISO, 1, 1, .15f);
         }
+        m.variante = 0;
         boolean punta = t.optString("roof:shape").matches("pyramidal|cone|dome|onion");
         int tejado = colorAereo(c[0], c[1], mon ? 0xb8a98c : 0xa9563a, 1.08f);
         if (punta) {
@@ -650,15 +692,15 @@ final class Constructor {
                 m.tri(Malla.p(a[0], yt, a[1]), Malla.p(b[0], yt, b[1]), Malla.p(c[0], cima, c[1]), tejado, Malla.LISO, true,
                         new float[]{0, 0}, new float[]{1, 0}, new float[]{.5f, 1});
             }
-        } else if (!mon && !parte && plantas <= 3 && r.size() == 4) aguas(r, c, yt, tejado);
+        } else if (!mon && !parte && kit != INDUSTRIAL && plantas <= 3 && r.size() == 4) aguas(r, c, yt, tejado);
         else for (int[] f : triangular(r)) {
             float[] a = r.get(f[0]), b = r.get(f[1]), d = r.get(f[2]);
             m.tri(Malla.p(a[0], yt + .1f, a[1]), Malla.p(b[0], yt + .1f, b[1]), Malla.p(d[0], yt + .1f, d[1]), tejado, Malla.LISO, true,
                     new float[]{0, 0}, new float[]{1, 0}, new float[]{0, 1});
         }
         if (!mon && !parte && base <= 0 && !ligera) {
-            detalles(r, suelo, plantas, color);
-            if (!punta && (plantas > 3 || r.size() != 4)) azotea(r, c, yt, n);
+            detalles(r, suelo, plantas, color, kit, id);
+            if (!punta && (kit == INDUSTRIAL || plantas > 3 || r.size() != 4)) azotea(r, c, yt, n, kit);
         }
         if (base > 3) return;
         float[] plano = plano(r);
@@ -832,14 +874,16 @@ final class Constructor {
         }
     }
 
-    private void azotea(List<float[]> r, float[] c, float yt, int n) {
+    private void azotea(List<float[]> r, float[] c, float yt, int n, int kit) {
         float[] plano = plano(r);
         for (int k = 0; k < 3; k++) {
             float[] a = r.get((n + k) % r.size());
             float x = c[0] + (a[0] - c[0]) * .45f, z = c[1] + (a[1] - c[1]) * .45f;
             if (!dentro(x, z, plano)) continue;
-            if (k == 0) m.caja(x, yt + 1.1f, z, 2.2f, 2, 2.2f, 0xd9d2c4, Malla.LISO);
-            else if (k == 1) m.caja(x, yt + .45f, z, 1.1f, .7f, .8f, 0x9aa0a6, Malla.LISO);
+            if (kit == INDUSTRIAL) m.caja(x, yt + .35f, z, 2.6f, .5f, 1.4f, 0x9fc0d0, Malla.CRISTAL);
+            else if (kit == MODERNO) m.caja(x, yt + .55f, z, 1.6f, .9f, 1.2f, 0xaeb4bb, Malla.LISO);
+            else if (k == 0) m.caja(x, yt + 1.1f, z, 2.2f, 2, 2.2f, 0xd9d2c4, Malla.LISO);
+            else if (k == 1) m.caja(x, yt + .8f, z, .6f, 1.4f, .6f, 0xa9654a, Malla.LISO);
             else {
                 m.caja(x, yt + 1.4f, z, .07f, 2.6f, .07f, 0x3a3d42, Malla.LISO);
                 m.caja(x, yt + 2.5f, z, .9f, .05f, .05f, 0x3a3d42, Malla.LISO);
@@ -849,6 +893,10 @@ final class Constructor {
 
     /** Caja orientada según la pared: u a lo largo, w hacia fuera. */
     private void saliente(float x, float z, float ux, float uz, float y, float largo, float alto, float fondo, float fuera, int color) {
+        saliente(x, z, ux, uz, y, largo, alto, fondo, fuera, color, Malla.LISO);
+    }
+
+    private void saliente(float x, float z, float ux, float uz, float y, float largo, float alto, float fondo, float fuera, int color, int mat) {
         float nx = -uz, nz = ux;
         float[][] q = new float[8][];
         for (int i = 0; i < 8; i++) {
@@ -856,7 +904,7 @@ final class Constructor {
             q[i] = Malla.p(x + ux * u + nx * w, y + ((i & 2) == 0 ? -.5f : .5f) * alto, z + uz * u + nz * w);
         }
         int[][] caras = {{4, 5, 7, 6}, {0, 1, 3, 2}, {1, 5, 7, 3}, {0, 4, 6, 2}, {2, 3, 7, 6}, {0, 1, 5, 4}};
-        for (int[] f : caras) m.quad(q[f[0]], q[f[1]], q[f[2]], q[f[3]], color, Malla.LISO, false, 1, 1);
+        for (int[] f : caras) m.quad(q[f[0]], q[f[1]], q[f[2]], q[f[3]], color, mat, false, 1, 1);
     }
 
     private boolean daACalle(float x, float z) {
@@ -864,43 +912,65 @@ final class Constructor {
         return false;
     }
 
-    /** Balcones, repisas y cornisas con volumen en las fachadas que dan a la calle. */
-    private void detalles(List<float[]> r, float suelo, int plantas, int color) {
+    /** Piezas con volumen de cada kit en las fachadas que dan a la calle. Van en la malla por bloques de 100 m. */
+    private void detalles(List<float[]> r, float suelo, int plantas, int color, int kit, int id) {
         for (int i = 0; i < r.size() && balcones < 1100; i++) {
             float[] a = r.get(i), b = r.get((i + 1) % r.size());
             float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (l < 4) continue;
             float ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
             if (!daACalle(mx - uz * 3, mz + ux * 3)) continue;
-            saliente(mx, mz, ux, uz, suelo + 3.55f, l, .22f, .3f, .15f, 0xe4dccb);
-            // cornisa de remate
             float alero = suelo + 3.5f + (plantas - 1) * 3.2f;
-            saliente(mx, mz, ux, uz, alero + .12f, l + .3f, .2f, .5f, .25f, 0xded3bf);
-            saliente(mx, mz, ux, uz, alero - .08f, l, .2f, .26f, .13f, 0xcfc3ac);
-            // planta baja: toldos inclinados y marquesinas sobre los escaparates
+            if (kit == INDUSTRIAL) {
+                saliente(mx, mz, ux, uz, suelo + 4.1f, l * .9f, .18f, .9f, .45f, 0x4b5058);
+                continue;
+            }
+            // zócalo de piedra e imposta sobre la planta baja
+            saliente(mx, mz, ux, uz, suelo + .22f, l, .45f, .14f, .07f, kit == MODERNO ? 0x3c4048 : 0x8f8578);
+            saliente(mx, mz, ux, uz, suelo + 3.55f, l, .22f, .3f, .15f, kit == MODERNO ? 0xd5d9de : 0xe4dccb);
+            if (kit != MODERNO) {
+                saliente(mx, mz, ux, uz, alero + .12f, l + .3f, .2f, .5f, .25f, 0xded3bf);
+                saliente(mx, mz, ux, uz, alero - .08f, l, .2f, .26f, .13f, 0xcfc3ac);
+            }
+            // toldos y marquesinas sobre los escaparates
             int locales = Math.max(1, Math.round(l / 4));
             float paso = l / locales;
             for (int v = 0; v < locales && toldos < 500; v++) {
                 float azarT = azar.nextFloat();
                 if (azarT > .6f) continue;
                 float x = a[0] + ux * (v + .5f) * paso, z = a[1] + uz * (v + .5f) * paso, an = paso * .8f;
-                if (azarT < .42f) toldo(x, z, ux, uz, an, suelo, TOLDOS[(int) (azarT * 997) % TOLDOS.length]);
-                else {
-                    saliente(x, z, ux, uz, suelo + 2.85f, an, .16f, 1f, .5f, 0x30343c);
-                    saliente(x, z, ux, uz, suelo + 2.75f, an * .9f, .05f, .1f, .95f, 0xc9a86a);
-                }
+                if (azarT < .42f && kit != MODERNO) toldo(x, z, ux, uz, an, suelo, TOLDOS[(int) (azarT * 997) % TOLDOS.length]);
+                else saliente(x, z, ux, uz, suelo + 2.85f, an, .16f, 1f, .5f, 0x30343c);
                 toldos++;
             }
-            int vanos = Math.max(1, Math.round(l / 3));
+            int vanos = Math.max(1, Math.round(l / (kit == MODERNO ? 3.6f : 3)));
             float w = l / vanos;
+            if (kit == MODERNO) {
+                // terrazas corridas con peto de cristal; una de cada dos variantes, solo el forjado
+                for (int p = 0; p < plantas - 1 && p < 8 && balcones < 1100; p++, balcones++) {
+                    float y = suelo + 3.5f + p * 3.2f + .12f;
+                    saliente(mx, mz, ux, uz, y, l - .3f, .2f, id % 2 == 0 ? .9f : .3f, id % 2 == 0 ? .45f : .15f, 0xe8eaee);
+                    if (id % 2 == 0) saliente(mx, mz, ux, uz, y + .6f, l - .3f, .9f, .05f, .88f, 0x7f9db0, Malla.CRISTAL);
+                }
+                continue;
+            }
+            // mirador acristalado del ensanche, en el centro de la fachada
+            int mirador = kit == ENSANCHE && vanos >= 3 && plantas > 2 ? vanos / 2 : -1;
+            if (mirador >= 0) {
+                float x = a[0] + ux * (mirador + .5f) * w, z = a[1] + uz * (mirador + .5f) * w, an = Math.min(2.4f, w * .85f);
+                float alto = Math.min(plantas - 1, 6) * 3.2f - .6f;
+                saliente(x, z, ux, uz, suelo + 3.8f + alto / 2, an, alto, .6f, .3f, 0x6f8ea3, Malla.CRISTAL);
+                for (int p = 0; p < plantas && p < 7; p++) saliente(x, z, ux, uz, suelo + 3.6f + p * 3.2f, an + .2f, .22f, .75f, .36f, 0xe9e2d2);
+            }
+            float frecuencia = kit == HISTORICO ? .42f : kit == ENSANCHE ? .24f : .16f;
             for (int p = 0; p < plantas - 1 && p < 6; p++)
                 for (int v = 0; v < vanos && balcones < 1100; v++) {
-                    if (azar.nextFloat() > .28f) continue;
+                    if (v == mirador || azar.nextFloat() > frecuencia) continue;
                     float x = a[0] + ux * (v + .5f) * w, z = a[1] + uz * (v + .5f) * w, y = suelo + 3.5f + p * 3.2f + .25f;
                     float an = Math.min(2.2f, w * .8f);
                     saliente(x, z, ux, uz, y, an, .14f, .75f, .38f, 0xd9d0bd);
                     saliente(x, z, ux, uz, y + 1.05f, an, .06f, .06f, .73f, 0x1d1f24);
-                    for (float q = -.5f; q <= .51f; q += .25f)
+                    for (float q = -.5f; q <= .51f; q += .5f)
                         saliente(x + ux * q * an, z + uz * q * an, ux, uz, y + .55f, .05f, 1f, .05f, .73f, 0x1d1f24);
                     if (azar.nextFloat() < .3f) saliente(x, z, ux, uz, y + .3f, an * .7f, .4f, .25f, .55f, azar.nextBoolean() ? 0x4f8a3a : 0xb8405a);
                     balcones++;

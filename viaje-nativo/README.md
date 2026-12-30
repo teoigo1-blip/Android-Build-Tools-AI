@@ -38,6 +38,12 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Tres capas de fondo con paralaje, sombras bajo los demás coches, polvo, hojas y pavesas, chispas que rebotan y estelas de los pilotos.
 - Micropausa en los choques, botones con textura metálica y marcador animado.
 
+## 3.6
+
+- Fachadas modulares por kit: popular, centro histórico, ensanche, moderno e industrial, con variantes por edificio (tono, huecos, contraventanas, ladrillo, luces nocturnas).
+- Zócalo, miradores, terrazas con peto de cristal, portones de nave y azoteas según el kit. Humedad y suciedad en la base.
+- Todo procedural a partir de OSM/IGN; sin imágenes de Google. El kit se deduce de etiquetas, altura, huella y posición: es una aproximación, no la fachada real.
+
 ## 3.5
 - Rendimiento: sin pasada de reflejos; entorno en cubemap; mapa troceado en bloques de 100 m con distancia de dibujo; sombras de 1024; sin oclusión ambiental; tope de 1280 líneas.
 - Cámara que no se pega a paredes ni deja coches delante; el tráfico no aparece cerca.
