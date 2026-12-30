@@ -259,7 +259,7 @@ public class MainActivity extends Activity {
         lista("Coche", n, i -> ponerCoche(i < Coches.TOTAL ? i : -1));
     }
 
-    /** Panel abajo con el coche a la vista para ir probando cambios. */
+    /** Panel arriba con el coche a la vista para ir probando cambios. */
     private void garaje() {
         if (dibujo.coche < 0) ponerCoche(0);
         final Dialog dl = new Dialog(this, android.R.style.Theme_Material_Dialog);
@@ -299,9 +299,9 @@ public class MainActivity extends Activity {
         dl.setOnDismissListener(x -> { juego.mirando = false; juego.mira = 0; });
         android.view.Window w = dl.getWindow();
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        w.setGravity(Gravity.BOTTOM);
+        w.setGravity(Gravity.TOP);
         dl.show();
-        w.setLayout(-1, getResources().getDisplayMetrics().heightPixels * 45 / 100);
+        w.setLayout(-1, getResources().getDisplayMetrics().heightPixels * 42 / 100);
     }
 
     // ---------- carreras ----------
