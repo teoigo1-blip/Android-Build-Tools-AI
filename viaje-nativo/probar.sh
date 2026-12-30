@@ -25,6 +25,10 @@ abrir --ei hora 2 --ei coche 10 --es tuning 4,1,3,1,3,1,2,2,2,1 --ef mira 0.3 --
 sleep 70; foto 8_nitro_noche
 abrir --ei hora 0 --ei coche 9 --ez garaje true
 sleep 60; foto 9_garaje
+abrir --ei hora 0 --ef lat 36.7170 --ef lon -4.4245 --ef mira 1.2
+sleep 120; foto 10_puente
+abrir --ei hora 0 --ef lat 37.2650 --ef lon -4.4106
+sleep 120; foto 11_pueblo
 adb shell dumpsys meminfo $P | grep -E "TOTAL" | head -3 > capturas/memoria.txt
 adb logcat -d | grep -E "AndroidRuntime: (FATAL|java|[[:space:]]+at )|E AndroidRuntime|Viaje|FATAL|OutOfMemory|chromium.*ERROR" | grep -v "am.Am\|commands" | tail -80 > capturas/log.txt
 true

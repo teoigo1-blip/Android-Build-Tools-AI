@@ -65,7 +65,7 @@ final class Trafico {
         // carril derecho
         o.x = o.c.ax + (o.c.bx - o.c.ax) / l * s - dz * lado;
         o.z = o.c.az + (o.c.bz - o.c.az) / l * s + dx * lado;
-        o.y = j.mundo.alt(o.x, o.z) + .1f;
+        o.y = (o.c.puente ? o.c.ya + (o.c.yb - o.c.ya) * s / l : j.mundo.alt(o.x, o.z)) + .1f;
         o.ang = (float) Math.atan2(dx, dz);
     }
 

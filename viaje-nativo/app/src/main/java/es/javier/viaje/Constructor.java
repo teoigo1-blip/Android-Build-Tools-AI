@@ -90,7 +90,7 @@ final class Constructor {
             JSONObject o = e.getJSONObject(n), t = o.optJSONObject("tags");
             if (t == null || !o.has("geometry")) continue;
             List<float[]> pts = puntos(o.getJSONArray("geometry"));
-            if (t.has("building:part")) partes.add(centro(pts));
+            if (t.has("building:part")) { float[] c = centro(pts); partes.add(new float[]{c[0], c[1], superficie(pts)}); }
             if (t.has("building") && monumento(t)) recintos.add(plano(pts));
         }
         for (int n = 0; n < e.length(); n++) registrar(e.getJSONObject(n), n);
@@ -114,10 +114,11 @@ final class Constructor {
                 boolean parte = t.has("building:part");
                 float[] c = centro(pts);
                 if (!parte) {
-                    boolean tiene = false;
+                    // el contorno solo sobra si sus partes cubren buena parte de él
+                    float cubierto = 0;
                     float[] r = plano(pts);
-                    for (float[] q : partes) if (dentro(q[0], q[1], r)) { tiene = true; break; }
-                    if (tiene) continue;
+                    for (float[] q : partes) if (dentro(q[0], q[1], r)) cubierto += q[2];
+                    if (cubierto > superficie(pts) * .6f) continue;
                 }
                 boolean mon = monumento(t);
                 if (parte) for (float[] r : recintos) if (dentro(c[0], c[1], r)) { mon = true; break; }
@@ -126,10 +127,12 @@ final class Constructor {
         }
         if (!ligera) {
             cruces(luces);
+            esquinas();
             for (Object[] f : pendientes) ((Runnable) f[0]).run();
             senales();
         }
         hacerTuneles();
+        hacerPuentes();
         suelo(foto);
         if (foto != null && !ligera) vegetacion(foto, arboles);
         for (float[] a : arboles) {
@@ -142,6 +145,8 @@ final class Constructor {
         if (!ligera) for (float[] l : luces) semaforo(l[0], l[1]);
         zona.datos = m.datos();
         zona.vertices = zona.datos.length / Malla.PASO;
+        zona.datosTunel = mt.datos();
+        zona.verticesTunel = zona.datosTunel.length / Malla.PASO;
         return zona;
     }
 
@@ -186,6 +191,7 @@ final class Constructor {
         if (t.optInt("layer") < 0 && !t.has("tunnel") || "yes".equals(t.optString("area"))) return;
         String tipo = t.optString("highway");
         boolean coche = tipo.matches("(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service).*");
+        if (coche && esPuente(t)) { puentes.add(new Via(t, pts)); return; }
         boolean grande = tipo.matches("(motorway|trunk|primary|secondary).*");
         boolean unico = unico(t);
         int carriles = carriles(t);
@@ -200,8 +206,14 @@ final class Constructor {
         for (int j = 1; j < pts.size(); j++) {
             float[] a = pts.get(j - 1), b = pts.get(j);
             float dx = b[0] - a[0], dz = b[1] - a[1], l = (float) Math.hypot(dx, dz);
-            if (l < .1f || !mio((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
+            if (l < .1f) continue;
             float ux = dx / l, uz = dz / l;
+            if (!ligera && coche && !tipo.equals("service") && t.optInt("layer") == 0) {
+                float medio = ancho / 2 + (tipo.matches("(residential|tertiary|unclassified).*") ? 2 : 0);
+                brazo(a, ux, uz, l, medio, n);
+                brazo(b, -ux, -uz, l, medio, n);
+            }
+            if (!mio((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
             Mundo.Calle c = new Mundo.Calle();
             c.ax = a[0]; c.az = a[1]; c.bx = b[0]; c.bz = b[1];
             c.ancho = ancho; c.limite = limite; c.coche = coche;
@@ -254,7 +266,7 @@ final class Constructor {
     private void registrar(JSONObject o, int n) throws Exception {
         JSONObject t = o.optJSONObject("tags");
         if (t == null || !o.has("geometry") || !t.optString("highway").matches("(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service).*")
-                || esTunel(t) || t.optInt("layer") != 0 || "yes".equals(t.optString("area"))) return;
+                || esTunel(t) || esPuente(t) || t.optInt("layer") != 0 || "yes".equals(t.optString("area"))) return;
         List<float[]> p = puntos(o.getJSONArray("geometry"));
         for (int i = 1; i < p.size(); i++) {
             Asfalto s = new Asfalto();
@@ -291,7 +303,7 @@ final class Constructor {
 
     private void bordes(float[] a, float ux, float uz, float l, float ancho, float alto, int carriles, boolean unico, boolean grande, int via, float arcen, boolean acera) {
         for (int s = -1; s <= 1; s += 2) {
-            linea(a, ux, uz, 0, l, .07f, s * (ancho / 2 - .25f), .19f, 0xeeeeea, Malla.LISO, via);
+            linea(a, ux, uz, 0, l, .09f, s * (ancho / 2 - .28f), .19f, 0xeeeeea, Malla.LISO, via);
             if (!acera) linea(a, ux, uz, 0, l, .18f, s * (ancho / 2 + .18f), .24f, 0xd8d3c8, Malla.LISO, via);
         }
         float w = (ancho - .6f) / Math.max(1, carriles);
@@ -301,7 +313,7 @@ final class Constructor {
                 linea(a, ux, uz, 0, l, .06f, lado - .12f, .19f + alto, 0xf2c230, Malla.LISO, via);
                 linea(a, ux, uz, 0, l, .06f, lado + .12f, .19f + alto, 0xf2c230, Malla.LISO, via);
             } else for (float d = 2; d < l - 1; d += 8)
-                linea(a, ux, uz, d, Math.min(l, d + 3.5f), .08f, lado, .19f + alto, 0xeeeeea, Malla.LISO, via);
+                linea(a, ux, uz, d, Math.min(l, d + 3.5f), .1f, lado, .19f + alto, 0xeeeeea, Malla.LISO, via);
         }
         for (float d = 9; d < l && farolas < 160; d += 28) {
             int primero = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
@@ -344,7 +356,7 @@ final class Constructor {
             boolean libre = false;
             if (q < n) {
                 float d = (q + .5f) * paso, x = a[0] + ux * d - uz * lado, z = a[1] + uz * d + ux * lado;
-                libre = !enCalzada(x, z, medio - .1f, via) && !enCasa(x, z);
+                libre = !enCalzada(x, z, medio - .1f, via) && !enCasa(x, z) && !enEsquina(x, z);
             }
             if (libre && desde < 0) desde = q * paso;
             else if (!libre && desde >= 0) { t.poner(desde, q * paso); desde = -1; }
@@ -574,7 +586,8 @@ final class Constructor {
             area += a[0] * b[1] - b[0] * a[1];
         }
         if (area > 0) Collections.reverse(r);
-        float base = (float) t.optDouble("min_height", t.optInt("building:min_level") * 3.2);
+        // todo arranca del suelo: las partes "en alto" se quedaban flotando
+        float base = 0;
         float altura = (float) t.optDouble("height", 0);
         int plantas = Math.max(parte ? 1 : 2, altura > 0 ? Math.round(altura / 3.2f) : t.optInt("building:levels", 4 + n % 3));
         float h = altura > 0 ? altura : 3.5f + (plantas - 1) * 3.2f;
@@ -883,6 +896,7 @@ final class Constructor {
     }
 
     private final List<Via> tuneles = new ArrayList<>();
+    private final Malla mt = new Malla();
 
     private static boolean esTunel(JSONObject t) {
         String v = t.optString("tunnel");
@@ -894,13 +908,25 @@ final class Constructor {
 
     /** Une los tramos seguidos y les da un perfil que baja bajo tierra entre las dos bocas. */
     private void hacerTuneles() {
-        for (Via v : tuneles) {
+        for (Object[] u : unir(tuneles)) tunel((JSONObject) u[0], lista(u[1]));
+        // la geometría se crea al final para no levantar muros dentro de otro tubo
+        for (Tramo t : tramos)
+            if (mio((t.s.ax + t.s.bx) / 2, (t.s.az + t.s.bz) / 2)) trozo(t);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<float[]> lista(Object o) { return (List<float[]>) o; }
+
+    /** Une las vías que se continúan: devuelve {etiquetas, línea}. */
+    private static List<Object[]> unir(List<Via> vias) {
+        List<Object[]> r = new ArrayList<>();
+        for (Via v : vias) {
             if (v.usada) continue;
             v.usada = true;
             List<float[]> linea = new ArrayList<>(v.p);
             for (boolean sigue = true; sigue; ) {
                 sigue = false;
-                for (Via w : tuneles) {
+                for (Via w : vias) {
                     if (w.usada) continue;
                     float[] ini = linea.get(0), fin = linea.get(linea.size() - 1), a = w.p.get(0), b = w.p.get(w.p.size() - 1);
                     List<float[]> q = new ArrayList<>(w.p);
@@ -913,11 +939,9 @@ final class Constructor {
                     sigue = true;
                 }
             }
-            tunel(v.t, linea);
+            r.add(new Object[]{v.t, linea});
         }
-        // la geometría se crea al final para no levantar muros dentro de otro tubo
-        for (Tramo t : tramos)
-            if (mio((t.s.ax + t.s.bx) / 2, (t.s.az + t.s.bz) / 2)) trozo(t);
+        return r;
     }
 
     private static final class Tramo {
@@ -994,21 +1018,193 @@ final class Constructor {
         boolean cubierto = terreno - medio >= 5;
         float alto = cubierto ? 5.2f : Math.max(1, terreno - medio + .8f);
         float largo = (float) Math.hypot(s.bx - s.ax, s.bz - s.az);
-        m.quad(Malla.p(s.ax - nx, s.ya, s.az - nz), Malla.p(s.bx - nx, s.yb, s.bz - nz), Malla.p(s.bx + nx, s.yb, s.bz + nz),
+        mt.quad(Malla.p(s.ax - nx, s.ya, s.az - nz), Malla.p(s.bx - nx, s.yb, s.bz - nz), Malla.p(s.bx + nx, s.yb, s.bz + nz),
                 Malla.p(s.ax + nx, s.ya, s.az + nz), 0x3d3f43, Malla.CALZADA_TUNEL, true, 1, 1);
         for (int l = -1; l <= 1; l += 2) {
             float x = nx * l, z = nz * l;
             if (dentroDeOtro(t, (s.ax + s.bx) / 2 + x, (s.az + s.bz) / 2 + z, medio)) continue;
-            m.quad(Malla.p(s.ax + x, s.ya, s.az + z), Malla.p(s.bx + x, s.yb, s.bz + z), Malla.p(s.bx + x, s.yb + alto, s.bz + z),
+            mt.quad(Malla.p(s.ax + x, s.ya, s.az + z), Malla.p(s.bx + x, s.yb, s.bz + z), Malla.p(s.bx + x, s.yb + alto, s.bz + z),
                     Malla.p(s.ax + x, s.ya + alto, s.az + z), 0xcfc8ba, Malla.TUNEL, false, largo, alto);
-            m.quad(Malla.p(s.ax + x * .9f, s.ya + .03f, s.az + z * .9f), Malla.p(s.bx + x * .9f, s.yb + .03f, s.bz + z * .9f),
+            mt.quad(Malla.p(s.ax + x * .9f, s.ya + .03f, s.az + z * .9f), Malla.p(s.bx + x * .9f, s.yb + .03f, s.bz + z * .9f),
                     Malla.p(s.bx + x * .86f, s.yb + .03f, s.bz + z * .86f), Malla.p(s.ax + x * .86f, s.ya + .03f, s.az + z * .86f),
                     0xf0f0ea, Malla.LUZ, true, 1, 1);
         }
         if (cubierto) {
-            m.quad(Malla.p(s.ax - nx, s.ya + 5.2f, s.az - nz), Malla.p(s.bx - nx, s.yb + 5.2f, s.bz - nz),
+            mt.quad(Malla.p(s.ax - nx, s.ya + 5.2f, s.az - nz), Malla.p(s.bx - nx, s.yb + 5.2f, s.bz - nz),
                     Malla.p(s.bx + nx, s.yb + 5.2f, s.bz + nz), Malla.p(s.ax + nx, s.ya + 5.2f, s.az + nz), 0x77736c, Malla.TUNEL, false, largo, s.ancho);
-            if (luz) m.caja((s.ax + s.bx) / 2, medio + 5.05f, (s.az + s.bz) / 2, .5f, .14f, .5f, 0xffd9a0, Malla.LUZ);
+            if (luz) mt.caja((s.ax + s.bx) / 2, medio + 5.05f, (s.az + s.bz) / 2, .5f, .14f, .5f, 0xffd9a0, Malla.LUZ);
+        }
+    }
+
+    // ---------- puentes ----------
+    private final List<Via> puentes = new ArrayList<>();
+
+    private static boolean esPuente(JSONObject t) {
+        String v = t.optString("bridge");
+        return !v.isEmpty() && !v.equals("no");
+    }
+
+    private static float superficie(List<float[]> r) {
+        float a = 0;
+        for (int i = 0; i < r.size(); i++) {
+            float[] p = r.get(i), q = r.get((i + 1) % r.size());
+            a += p[0] * q[1] - q[0] * p[1];
+        }
+        return Math.abs(a) / 2;
+    }
+
+    /** Tablero elevado entre los dos estribos, con barandilla y pilares. */
+    private void hacerPuentes() {
+        for (Object[] u : unir(puentes)) puente((JSONObject) u[0], lista(u[1]));
+    }
+
+    private void puente(JSONObject t, List<float[]> linea) {
+        float total = 0;
+        for (int i = 1; i < linea.size(); i++) total += Math.hypot(linea.get(i)[0] - linea.get(i - 1)[0], linea.get(i)[1] - linea.get(i - 1)[1]);
+        if (total < 3) return;
+        float[] p0 = linea.get(0), p1 = linea.get(linea.size() - 1);
+        mundo.asegurar(p0[0], p0[1]);
+        mundo.asegurar(p1[0], p1[1]);
+        float h0 = mundo.alt(p0[0], p0[1]) + .16f, h1 = mundo.alt(p1[0], p1[1]) + .16f;
+        // si pasa por encima de otra calle necesita gálibo; sobre un río, algo de lomo
+        float tope = 2.2f, hecho = 0;
+        for (int i = 1; i < linea.size(); i++) {
+            float[] a = linea.get(i - 1), b = linea.get(i);
+            float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+            for (float d = 0; d < l; d += 4) {
+                float s = hecho + d;
+                if (s > 18 && s < total - 18 && enCalzada(a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l, 0, -1))
+                    tope = 5.5f * Math.max(1, t.optInt("layer", 1));
+            }
+            hecho += l;
+        }
+        float ancho = ancho(t);
+        int carriles = carriles(t), limite = 50;
+        try { limite = Integer.parseInt(t.optString("maxspeed").trim()); } catch (NumberFormatException ignored) { }
+        boolean unico = unico(t);
+        hecho = 0;
+        for (int i = 1; i < linea.size(); i++) {
+            float[] a = linea.get(i - 1), b = linea.get(i);
+            float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (l < .1f) continue;
+            int n = (int) Math.ceil(l / 4);
+            float ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+            for (int k = 0; k < n; k++) {
+                float d0 = hecho + l * k / n, d1 = hecho + l * (k + 1) / n;
+                float ax = a[0] + ux * l * k / n, az = a[1] + uz * l * k / n, bx = a[0] + ux * l * (k + 1) / n, bz = a[1] + uz * l * (k + 1) / n;
+                float mx = (ax + bx) / 2, mz = (az + bz) / 2;
+                if (!mio(mx, mz)) continue;
+                Mundo.Tunel s = new Mundo.Tunel();
+                s.ax = ax; s.az = az; s.bx = bx; s.bz = bz; s.ancho = ancho;
+                s.ya = Math.max(h0 + (h1 - h0) * d0 / total + Math.min(tope, .09f * Math.min(d0, total - d0)), mundo.alt(ax, az) + .16f);
+                s.yb = Math.max(h0 + (h1 - h0) * d1 / total + Math.min(tope, .09f * Math.min(d1, total - d1)), mundo.alt(bx, bz) + .16f);
+                zona.puentes.add(s);
+                Mundo.Calle c = new Mundo.Calle();
+                c.ax = ax; c.az = az; c.bx = bx; c.bz = bz; c.ancho = ancho; c.limite = limite; c.coche = true;
+                c.puente = true; c.ya = s.ya; c.yb = s.yb; c.sentido = unico ? 1 : 0; c.via = -2;
+                c.nombre = t.optString("name", t.optString("ref", "Puente"));
+                zona.calles.add(c);
+                tablero(s, ux, uz, carriles, d0);
+                // un pilar cada unos 20 m donde hay hueco debajo y no pasa otra calle
+                if ((int) (d0 / 20) != (int) (d1 / 20) && (s.ya + s.yb) / 2 - mundo.alt(mx, mz) > 1.6f && !enCalzada(mx, mz, 1, -1)) {
+                    float y0 = mundo.alt(mx, mz) - 3, y1 = (s.ya + s.yb) / 2 - .5f;
+                    m.caja(mx, (y0 + y1) / 2, mz, 1.3f, y1 - y0, 1.3f, 0xb7b0a2, Malla.LISO);
+                }
+            }
+            hecho += l;
+        }
+    }
+
+    /** Cinta entre dos separaciones laterales, a una altura sobre el tablero. */
+    private void cinta(Mundo.Tunel s, float ux, float uz, float l0, float l1, float dy, int color, int mat) {
+        m.quad(Malla.p(s.ax - uz * l0, s.ya + dy, s.az + ux * l0), Malla.p(s.bx - uz * l0, s.yb + dy, s.bz + ux * l0),
+                Malla.p(s.bx - uz * l1, s.yb + dy, s.bz + ux * l1), Malla.p(s.ax - uz * l1, s.ya + dy, s.az + ux * l1), color, mat, true, 1, 1);
+    }
+
+    private void muro(Mundo.Tunel s, float ux, float uz, float lado, float y0, float y1, int color) {
+        float x = -uz * lado, z = ux * lado;
+        m.quad(Malla.p(s.ax + x, s.ya + y0, s.az + z), Malla.p(s.bx + x, s.yb + y0, s.bz + z),
+                Malla.p(s.bx + x, s.yb + y1, s.bz + z), Malla.p(s.ax + x, s.ya + y1, s.az + z), color, Malla.LISO, false, 1, 1);
+    }
+
+    private void tablero(Mundo.Tunel s, float ux, float uz, int carriles, float d0) {
+        float w = s.ancho / 2, ext = w + 1.4f;
+        cinta(s, ux, uz, -w, w, 0, 0x4a4c50, Malla.ASFALTO);
+        float ancho = (s.ancho - .6f) / Math.max(1, carriles);
+        for (int l = -1; l <= 1; l += 2) {
+            cinta(s, ux, uz, l * w, l * ext, .14f, 0xc7bfb1, Malla.PAVIMENTO);
+            cinta(s, ux, uz, l * (w - .37f), l * (w - .19f), .03f, 0xeeeeea, Malla.LISO);
+            muro(s, ux, uz, l * w, 0, .14f, 0xa89f92);
+            muro(s, ux, uz, l * ext, -.8f, .14f, 0x9d978c);
+            // barandilla
+            muro(s, ux, uz, l * ext, .95f, 1.1f, 0x40454d);
+            m.caja(s.ax - uz * l * ext, s.ya + .55f, s.az + ux * l * ext, .09f, 1, .09f, 0x40454d, Malla.LISO);
+        }
+        for (int k = 1; k < carriles; k++) {
+            float lado = -(s.ancho - .6f) / 2 + k * ancho;
+            if (((int) (d0 / 4)) % 2 == 0) cinta(s, ux, uz, lado - .09f, lado + .09f, .03f, 0xeeeeea, Malla.LISO);
+        }
+        cinta(s, ux, uz, -ext, ext, -.8f, 0x8d877c, Malla.LISO);
+    }
+
+    // ---------- esquinas redondeadas ----------
+    private final Map<Long, List<float[]>> cruz = new HashMap<>();
+    /** Cada esquina: {x, z de la punta, dirección A, dirección B, distancia de tangencia}. */
+    private final List<float[]> rincones = new ArrayList<>();
+
+    private void brazo(float[] p, float ux, float uz, float largo, float medio, int via) {
+        if (!mio(p[0], p[1])) return;
+        cruz.computeIfAbsent(Mundo.clave(Math.round(p[0] * 2), Math.round(p[1] * 2)), k -> new ArrayList<>())
+                .add(new float[]{p[0], p[1], ux, uz, medio, (float) Math.atan2(uz, ux), largo});
+    }
+
+    private boolean enEsquina(float x, float z) {
+        for (float[] r : rincones) {
+            float vx = x - r[0], vz = z - r[1];
+            if (Math.abs(vx) > 12 || Math.abs(vz) > 12) continue;
+            float det = r[2] * r[5] - r[3] * r[4];
+            float a = (vx * r[5] - vz * r[4]) / det, b = (r[2] * vz - r[3] * vx) / det;
+            if (a > -.5f && b > -.05f && a < r[6] && b < r[6]) return true;
+        }
+        return false;
+    }
+
+    private void esquinas() {
+        for (List<float[]> n : cruz.values()) {
+            if (n.size() < 3) continue;
+            n.sort((a, b) -> Float.compare(a[5], b[5]));
+            for (int i = 0; i < n.size(); i++) esquina(n.get(i), n.get((i + 1) % n.size()));
+        }
+    }
+
+    private void esquina(float[] a, float[] b) {
+        double giro = b[5] - a[5];
+        if (giro < 0) giro += 2 * Math.PI;
+        if (giro < .7 || giro > 2.5) return;
+        float det = a[2] * b[3] - a[3] * b[2];
+        // punta donde se cortan los dos bordillos
+        float rx = b[3] * b[4] + a[3] * a[4], rz = -b[2] * b[4] - a[2] * a[4];
+        float s = (rx * b[3] - rz * b[2]) / det;
+        float cx = a[0] - a[3] * a[4] + a[2] * s, cz = a[1] + a[2] * a[4] + a[3] * s;
+        float tg = (float) Math.tan(giro / 2), t = Math.min(7, 4.5f / tg), radio = t * tg;
+        if (radio < 1.2f || Math.abs(s) > a[6] + 8) return;
+        float bx = a[2] + b[2], bz = a[3] + b[3], bl = (float) Math.hypot(bx, bz);
+        float lejos = radio / (float) Math.sin(giro / 2), ox = cx + bx / bl * lejos, oz = cz + bz / bl * lejos;
+        if (enCasa(ox, oz) || enCasa(cx, cz)) return;
+        rincones.add(new float[]{cx, cz, a[2], a[3], b[2], b[3], t});
+        double i0 = Math.atan2(cz + a[3] * t - oz, cx + a[2] * t - ox), i1 = Math.atan2(cz + b[3] * t - oz, cx + b[2] * t - ox);
+        double paso = Math.atan2(Math.sin(i1 - i0), Math.cos(i1 - i0)) / 8;
+        float[] u = {0, 0};
+        for (int k = 0; k < 8; k++) {
+            float c0 = (float) Math.cos(i0 + paso * k), s0 = (float) Math.sin(i0 + paso * k);
+            float c1 = (float) Math.cos(i0 + paso * (k + 1)), s1 = (float) Math.sin(i0 + paso * (k + 1));
+            float x0 = ox + c0 * radio, z0 = oz + s0 * radio, x1 = ox + c1 * radio, z1 = oz + s1 * radio;
+            float dentro = radio - .3f;
+            float ix = ox + c0 * dentro, iz = oz + s0 * dentro, jx = ox + c1 * dentro, jz = oz + s1 * dentro;
+            m.tri(p(cx, .15f, cz), p(x0, .15f, z0), p(x1, .15f, z1), 0x4a4c50, Malla.ASFALTO, true, u, u, u);
+            m.tri(p(ox, .283f, oz), p(ix, .283f, iz), p(jx, .283f, jz), 0xc7bfb1, Malla.PAVIMENTO, true, u, u, u);
+            m.quad(p(x0, .288f, z0), p(x1, .288f, z1), p(jx, .288f, jz), p(ix, .288f, iz), 0xe4e0d6, Malla.LISO, true, 1, 1);
+            m.quad(p(x0, .1f, z0), p(x1, .1f, z1), p(x1, .288f, z1), p(x0, .288f, z0), 0x9d978c, Malla.LISO, false, 1, 1);
         }
     }
 

@@ -205,6 +205,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
             if (!sombra && dx * dx + dz * dz > 250000 && dx * fx + dz * fz < 0) continue;
             atributos(z.vbo);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.vertices);
+            if (juego.verTunel && z.vboTunel != 0) {
+                atributos(z.vboTunel);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.verticesTunel);
+            }
         }
         int rec = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (rec >= 0) GLES30.glUniform1f(rec, 0);
@@ -226,7 +230,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 int[] v = rivales.get(o.coche + ":" + o.tuning);
                 if (v == null) continue;
                 Matrix.setIdentityM(modelo, 0);
-                Matrix.translateM(modelo, 0, o.x, juego.mundo.alt(o.x, o.z) + .1f, o.z);
+                Matrix.translateM(modelo, 0, o.x, juego.mundo.piso(o.x, o.z, juego.suelo) + .1f, o.z);
                 Matrix.rotateM(modelo, 0, (float) Math.toDegrees(o.ang), 0, 1, 0);
                 GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
                 atributos(v[0]);
@@ -322,8 +326,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
             desdeFps = ahora;
             // resolución dinámica para mantener la fluidez
             if (!automatica) escala = 1;
-            else if (fps < 45) escala = Math.max(.5f, escala - .1f);
-            else if (fps > 57) escala = Math.min(1, escala + .05f);
+            else if (fps < 24) escala = Math.max(.65f, escala - .1f);
+            else if (fps > 31) escala = Math.min(1, escala + .05f);
         }
         juego.mojado = mojado || lluvia;
         juego.actualizar(dt, t);
@@ -331,6 +335,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         for (Integer b; (b = juego.mundo.borrar.poll()) != null; ) GLES30.glDeleteBuffers(1, new int[]{b}, 0);
         for (Mundo.Zona z : juego.mundo.zonas.values())
             if (z.vbo == 0 && z.datos != null) {
+                if (z.verticesTunel > 0) {
+                    z.vboTunel = subir(z.datosTunel);
+                    z.datosTunel = null;
+                }
                 z.vbo = subir(z.datos);
                 z.datos = null;
                 break;  // una por cuadro para no dar tirones
@@ -518,7 +526,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(p, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(p, "uNoche"), hora == 2 ? 1 : 0);
         GLES30.glUniform1f(u(p, "uEnTunel"), juego.enTunel ? 1 : 0);
-        GLES30.glUniform1i(u(p, "uNTun"), nTun);
+        GLES30.glUniform1i(u(p, "uNTun"), juego.verTunel ? nTun : 0);
         if (nTun > 0) {
             GLES30.glUniform4fv(u(p, "uTun"), nTun, tun, 0);
             GLES30.glUniform3fv(u(p, "uTunY"), nTun, tunY, 0);

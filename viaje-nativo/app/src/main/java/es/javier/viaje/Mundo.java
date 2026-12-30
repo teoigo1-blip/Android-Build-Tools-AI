@@ -20,7 +20,9 @@ final class Mundo {
     static final class Calle {
         float ax, az, bx, bz, ancho;
         int limite;
-        boolean coche, tunel, acera;
+        boolean coche, tunel, acera, puente;
+        /** Cota del tablero en cada extremo, si es puente. */
+        float ya, yb;
         float arcen;
         int sentido, via;
         boolean limitada;
@@ -34,6 +36,10 @@ final class Mundo {
 
     static final class Zona {
         final List<Tunel> tuneles = new ArrayList<>();
+        final List<Tunel> puentes = new ArrayList<>();
+        /** Los túneles van aparte: solo se dibujan al entrar. */
+        float[] datosTunel;
+        int vboTunel, verticesTunel;
         final List<float[]> faroles = new ArrayList<>();
         int i, j, vbo, vertices;
         /** Versión sencilla para las zonas lejanas. */
@@ -86,6 +92,7 @@ final class Mundo {
             Zona z = it.next();
             if (Math.abs(z.i - ci) > RADIO || Math.abs(z.j - cj) > RADIO) {
                 if (z.vbo != 0) borrar.add(z.vbo);
+                if (z.vboTunel != 0) borrar.add(z.vboTunel);
                 it.remove();
             }
         }
@@ -116,6 +123,7 @@ final class Mundo {
                     if (z != null) {
                         Zona vieja = zonas.put(c, z);
                         if (vieja != null && vieja.vbo != 0) borrar.add(vieja.vbo);
+                        if (vieja != null && vieja.vboTunel != 0) borrar.add(vieja.vboTunel);
                         estado = "";
                     } else {
                         estado = "Los mapas no responden. Reintentando…";
@@ -188,6 +196,31 @@ final class Mundo {
         float b = cota(X + d, Z), c = cota(X, Z + d);
         return u + v <= 1 ? cota(X, Z) * (1 - u - v) + b * u + c * v
                 : cota(X + d, Z + d) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+    }
+
+    /** Suelo que pisa quien va a la cota indicada: el terreno o el tablero de un puente. */
+    float piso(float x, float z, float cota) {
+        float r = alt(x, z);
+        Tunel t = puenteEn(x, z, cota);
+        return t == null ? r : Math.max(r, enTramo(t, x, z));
+    }
+
+    static float enTramo(Tunel t, float x, float z) {
+        float dx = t.bx - t.ax, dz = t.bz - t.az;
+        float k = Math.max(0, Math.min(1, ((x - t.ax) * dx + (z - t.az) * dz) / (dx * dx + dz * dz)));
+        return t.ya + (t.yb - t.ya) * k;
+    }
+
+    Tunel puenteEn(float x, float z, float cota) {
+        for (Zona zn : zonas.values())
+            for (Tunel t : zn.puentes) {
+                float dx = t.bx - t.ax, dz = t.bz - t.az, l = dx * dx + dz * dz;
+                float k = ((x - t.ax) * dx + (z - t.az) * dz) / l;
+                if (k < -.08f || k > 1.08f) continue;
+                if (Math.abs((x - t.ax) * dz - (z - t.az) * dx) / Math.sqrt(l) > t.ancho / 2 + .3f) continue;
+                if (Math.abs(enTramo(t, x, z) - cota) < 1.6f) return t;
+            }
+        return null;
     }
 
     // ---------- descarga ----------

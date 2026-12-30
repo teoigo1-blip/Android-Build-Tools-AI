@@ -41,6 +41,8 @@ final class Juego {
     interface Voz { void decir(String t); }
     Voz voz;
     volatile boolean enTunel, conTrafico = true, mojado;
+    /** Solo al llegar a una boca o estando dentro se dibujan los túneles. */
+    volatile boolean verTunel;
     final Trafico trafico = new Trafico();
     volatile boolean pruebaTunel;
 
@@ -108,7 +110,7 @@ final class Juego {
             camAng = ang;
             vl = 0;
             volante = alabeo = cabeceo = acera = aceraMeta = 0;
-            suelo = mundo.alt(x, z);
+            suelo = c.puente ? (c.ya + c.yb) / 2 : mundo.alt(x, z);
         }
         if (pruebaTunel) { colocarEnTunel(); camAng = ang; }
         Carrera c0 = carrera;
@@ -175,10 +177,11 @@ final class Juego {
         float empuje = dt > 0 ? (vel - antes) / dt : 0;
         cabeceo += (Math.max(-.045f, Math.min(.045f, -empuje * .0016f)) - cabeceo) * k;
         acera += (aceraMeta - acera) * Math.min(1, dt * 12);
+        if (cuadro % 6 == 0 || enTunel) verTunel = enTunel || bocaDelante(fx, fz);
         Mundo.Tunel tn = tunelEn(x, z);
         float yt = tn == null ? 0 : firme(tn, x, z);
         // se entra por las bocas; pasar por encima no mete el coche dentro
-        if (tn != null && (enTunel || Math.abs(yt - suelo) < 1.3f)) {
+        if (tn != null && (enTunel || (verTunel && Math.abs(yt - suelo) < 1.3f))) {
             enTunel = true;
             float l = (float) Math.hypot(tn.bx - tn.ax, tn.bz - tn.az), dx = (tn.bx - tn.ax) / l, dz = (tn.bz - tn.az) / l;
             float lat = (x - tn.ax) * -dz + (z - tn.az) * dx, max = tn.ancho / 2 - 1.1f;
@@ -193,8 +196,20 @@ final class Juego {
             pendiente = a != null && b != null ? (firme(a, x + fx * 2, z + fz * 2) - firme(b, x - fx * 2, z - fz * 2)) / 4 : 0;
         } else {
             enTunel = false;
-            suelo = mundo.alt(x, z);
-            pendiente = (mundo.alt(x + fx * 2, z + fz * 2) - mundo.alt(x - fx * 2, z - fz * 2)) / 4;
+            // sobre un puente la barandilla no deja caer por el lado
+            Mundo.Tunel pt = mundo.puenteEn(x, z, suelo);
+            if (pt != null && suelo - mundo.alt(x, z) > .8f) {
+                float l = (float) Math.hypot(pt.bx - pt.ax, pt.bz - pt.az), dx = (pt.bx - pt.ax) / l, dz = (pt.bz - pt.az) / l;
+                float lat = (x - pt.ax) * -dz + (z - pt.az) * dx, max = pt.ancho / 2 - .6f;
+                if (Math.abs(lat) > max) {
+                    float sobra = lat - Math.signum(lat) * max;
+                    x += dz * sobra;
+                    z -= dx * sobra;
+                    vel *= 1 - Math.min(.5f, dt * 3);
+                }
+            }
+            suelo = mundo.piso(x, z, suelo);
+            pendiente = (mundo.piso(x + fx * 2, z + fz * 2, suelo) - mundo.piso(x - fx * 2, z - fz * 2, suelo)) / 4;
         }
         if (conTrafico && carrera == null) {
             trafico.actualizar(this, dt, t);
@@ -214,6 +229,22 @@ final class Juego {
         }
         if (cuadro % 6 == 0) aceraMeta = sobreAcera() ? .13f : 0;
         if (cuadro % 20 == 0) guiar();
+    }
+
+    /** Hay una rampa de túnel justo delante y en la misma dirección. */
+    private boolean bocaDelante(float fx, float fz) {
+        for (Mundo.Zona zn : mundo.zonas.values())
+            for (Mundo.Tunel s : zn.tuneles) {
+                float mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
+                if (Math.abs(mx - x) > 80 || Math.abs(mz - z) > 80) continue;
+                float al = (mx - x) * fx + (mz - z) * fz, lat = Math.abs((mx - x) * fz - (mz - z) * fx);
+                if (al < -8 || al > 70 || lat > s.ancho / 2 + 2) continue;
+                float l = (float) Math.hypot(s.bx - s.ax, s.bz - s.az);
+                if (Math.abs(((s.bx - s.ax) * fx + (s.bz - s.az) * fz) / l) < .85f) continue;
+                float hondo = mundo.alt(mx, mz) - (s.ya + s.yb) / 2;
+                if (hondo < 5.2f) return true;
+            }
+        return false;
     }
 
     private boolean libre(float px, float pz, float hx, float hz) {
