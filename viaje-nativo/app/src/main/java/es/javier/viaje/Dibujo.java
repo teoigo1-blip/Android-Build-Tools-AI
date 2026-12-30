@@ -162,9 +162,6 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
-        String ext = GLES30.glGetString(GLES30.GL_EXTENSIONS);
-        if (ext != null && ext.contains("GL_EXT_texture_filter_anisotropic"))
-            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, 0x84FE, 4f);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT);
         GLES30.glGenTextures(1, t, 0);

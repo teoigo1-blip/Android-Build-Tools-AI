@@ -73,7 +73,7 @@ final class Sombreadores {
             + "vec3 relieve(vec3 n,float altura){ vec3 dx=dFdx(vP),dy=dFdy(vP); float hx=dFdx(altura),hy=dFdy(altura);"
             + " vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);"
             + " return normalize(abs(det)*n-sign(det)*(hx*r1+hy*r2)); }\n"
-            + "void main(){"
+            + "void main(){ gLod=clamp(log2(max(length(uOjo-vP),1.)/14.),0.,4.);"
             // humo y chispas
             + "\n#ifdef RECORTE\n"
             + " if(vMat==20){ vec2 q=vU*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=vN.x*(1.-r)*(.6+.4*ruido(vU*6.+vC.r*9.));"
