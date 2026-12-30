@@ -1,0 +1,16 @@
+name: Sonda certificado IGN
+on:
+  push:
+    paths: ['.github/workflows/cert-sonda.yml']
+jobs:
+  cert:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo | openssl s_client -connect wcs-mds.idee.es:443 -servername wcs-mds.idee.es -showcerts > s.txt 2>&1 || true
+          grep -E " s:| i:|Verify return" s.txt
+          echo ---CADENA; awk '/BEGIN CERT/,/END CERT/' s.txt
+          awk '/BEGIN CERT/{n++} /BEGIN CERT/,/END CERT/{print > ("c" n ".pem")}' s.txt
+          last=$(ls c*.pem | sort -V | tail -1)
+          h=$(openssl x509 -in $last -noout -issuer_hash)
+          echo ---RAIZ; openssl x509 -in /etc/ssl/certs/$h.0 -noout -subject -enddate -fingerprint -sha256; cat /etc/ssl/certs/$h.0
