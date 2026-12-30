@@ -323,7 +323,7 @@ final class Coches {
         if (k == 16) {
             for (int l = -1; l <= 1; l += 2) {
                 m.caja(l * .62f, 1.0f, atras + .28f, .05f, .34f, .12f, 0x14151a, Malla.PINTURA);
-                m.caja(l * 1.0f, .62f, -.62f, .1f, .26f, .5f, 0x050506, Malla.LISO);
+                m.caja(l * .99f, .56f, -.66f, .06f, .16f, .34f, 0x050506, Malla.LISO);
             }
             m.caja(0, 1.19f, atras + .26f, 1.9f, .04f, .42f, 0x14151a, Malla.PINTURA);
         }

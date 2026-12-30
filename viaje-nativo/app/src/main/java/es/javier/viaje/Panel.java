@@ -106,21 +106,21 @@ final class Panel extends View {
         // depósito de nitro
         p.setStyle(Paint.Style.FILL);
         p.setColor(0x88000000);
-        c.drawRoundRect(14 * d, 182 * d, 134 * d, 192 * d, 5 * d, 5 * d, p);
+        c.drawRoundRect(14 * d, 196 * d, 134 * d, 206 * d, 5 * d, 5 * d, p);
         p.setColor(0xff000000 | Tuning.FUEGO[Tuning.leer(dibujo.tuning).v[Tuning.NITRO]]);
-        c.drawRoundRect(14 * d, 182 * d, (14 + 120 * juego.nitro) * d, 192 * d, 5 * d, 5 * d, p);
+        c.drawRoundRect(14 * d, 196 * d, (14 + 120 * juego.nitro) * d, 206 * d, 5 * d, 5 * d, p);
         if (ca == null) {
-        circulo(c, 38 * d, 118 * d, 25 * d, 0xffdd2222);
-        circulo(c, 38 * d, 118 * d, 19 * d, Color.WHITE);
+        circulo(c, 38 * d, 136 * d, 25 * d, 0xffdd2222);
+        circulo(c, 38 * d, 136 * d, 19 * d, Color.WHITE);
         p.setColor(Color.BLACK);
         p.setTextSize(17 * d);
         p.setTextAlign(Paint.Align.CENTER);
-        c.drawText(String.valueOf(juego.limite), 38 * d, 124 * d, p);
+        c.drawText(String.valueOf(juego.limite), 38 * d, 142 * d, p);
         }
         if (!juego.calle.isEmpty()) {
             p.setColor(0xfff4581c);
-            c.drawRect(14 * d, 154 * d, 18 * d, 174 * d, p);
-            texto(c, juego.calle, 25 * d, 170 * d, 15, Paint.Align.LEFT);
+            c.drawRect(14 * d, 169 * d, 18 * d, 189 * d, p);
+            texto(c, juego.calle, 25 * d, 185 * d, 15, Paint.Align.LEFT);
         }
         minimapa(c, w - 76 * d, 76 * d, 62 * d);
         float[] m = botonMenu();
@@ -175,9 +175,9 @@ final class Panel extends View {
     }
 
     private void carrera(Canvas c, Carrera ca, float w, float h) {
-        texto(c, ca.puesto() + "º / " + (ca.otros.size() + 1), 14 * d, 112 * d, 30, Paint.Align.LEFT);
+        texto(c, ca.puesto() + "º / " + (ca.otros.size() + 1), 14 * d, 138 * d, 30, Paint.Align.LEFT);
         texto(c, Carrera.reloj(ca.miFin >= 0 ? ca.miFin : ca.tiempo) + "   " + Math.max(0, Math.round((ca.largo() - ca.miS) / 10) * 10) + " m",
-                14 * d, 138 * d, 16, Paint.Align.LEFT);
+                14 * d, 162 * d, 16, Paint.Align.LEFT);
         if (ca.estado == Carrera.ESPERANDO) texto(c, "Esperando a los demás…", w / 2, h * .34f, 20, Paint.Align.CENTER);
         else if (ca.estado == Carrera.CUENTA) texto(c, String.valueOf((int) Math.ceil(Math.min(3, -ca.tiempo))), w / 2, h * .36f, 90, Paint.Align.CENTER);
         else if (ca.tiempo < 1.2f) texto(c, "¡YA!", w / 2, h * .36f, 70, Paint.Align.CENTER);
