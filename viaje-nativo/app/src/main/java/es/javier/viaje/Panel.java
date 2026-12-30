@@ -10,7 +10,7 @@ final class Panel extends View {
     private final Juego juego;
     private final Dibujo dibujo;
     private final Runnable menu;
-    Runnable mapa;
+    Runnable mapa, salirCarrera;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float d;
     private int dedoMira = -1;
@@ -27,7 +27,9 @@ final class Panel extends View {
 
     private float[][] botones() {
         float w = getWidth(), h = getHeight(), r = Math.min(40 * d, w / 9.5f), y = h - r - 34 * d;
-        return new float[][]{{r + 10 * d, y, r}, {3 * r + 18 * d, y, r}, {w - 3 * r - 18 * d, y, r}, {w - r - 10 * d, y, r}};
+        float arriba = y - 2 * r - 10 * d;
+        return new float[][]{{r + 10 * d, y, r}, {3 * r + 18 * d, y, r}, {w - 3 * r - 18 * d, y, r}, {w - r - 10 * d, y, r},
+                {w - r - 10 * d, arriba, r * .9f}, {w - 3 * r - 18 * d, arriba, r * .9f}};
     }
 
     private float[] botonMenu() { return new float[]{getWidth() - 40 * d, 180 * d, 26 * d}; }
@@ -40,6 +42,8 @@ final class Panel extends View {
         float[][] b = botones();
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(idx), y = e.getY(idx);
+            Carrera fin = juego.carrera;
+            if (fin != null && fin.miFin >= 0 && y > getHeight() * .25f && y < getHeight() * .6f) { salirCarrera.run(); return true; }
             if (en(x, y, botonMenu())) { menu.run(); return true; }
             if (mapa != null && Math.hypot(x - (getWidth() - 76 * d), y - 76 * d) < 62 * d) { mapa.run(); return true; }
             boolean boton = false;
@@ -51,7 +55,7 @@ final class Panel extends View {
                 juego.mirando = true;
             }
         }
-        boolean[] on = new boolean[4];
+        boolean[] on = new boolean[6];
         for (int i = 0; i < e.getPointerCount(); i++) {
             boolean sube = i == idx && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP);
             if (e.getPointerId(i) == dedoMira) {
@@ -60,10 +64,10 @@ final class Panel extends View {
                 continue;
             }
             if (sube) continue;
-            for (int k = 0; k < 4; k++) if (en(e.getX(i), e.getY(i), b[k])) on[k] = true;
+            for (int k = 0; k < 6; k++) if (en(e.getX(i), e.getY(i), b[k])) on[k] = true;
         }
         if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_UP) {
-            on = new boolean[4];
+            on = new boolean[6];
             dedoMira = -1;
             juego.mirando = false;
         }
@@ -71,6 +75,8 @@ final class Panel extends View {
         juego.der = on[1];
         juego.freno = on[2];
         juego.gas = on[3];
+        juego.botonNitro = on[4];
+        juego.botonDerrape = on[5];
         invalidate();
         return true;
     }
@@ -97,12 +103,21 @@ final class Panel extends View {
         float w = getWidth(), h = getHeight();
         texto(c, String.valueOf(Math.round(Math.abs(juego.vel) * 3.6f)), 14 * d, 62 * d, 46, Paint.Align.LEFT);
         texto(c, "km/h", 16 * d, 82 * d, 14, Paint.Align.LEFT);
+        Carrera ca = juego.carrera;
+        // depósito de nitro
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x88000000);
+        c.drawRoundRect(14 * d, 182 * d, 134 * d, 192 * d, 5 * d, 5 * d, p);
+        p.setColor(0xff000000 | Tuning.FUEGO[Tuning.leer(dibujo.tuning).v[Tuning.NITRO]]);
+        c.drawRoundRect(14 * d, 182 * d, (14 + 120 * juego.nitro) * d, 192 * d, 5 * d, 5 * d, p);
+        if (ca == null) {
         circulo(c, 38 * d, 118 * d, 25 * d, 0xffdd2222);
         circulo(c, 38 * d, 118 * d, 19 * d, Color.WHITE);
         p.setColor(Color.BLACK);
         p.setTextSize(17 * d);
         p.setTextAlign(Paint.Align.CENTER);
         c.drawText(String.valueOf(juego.limite), 38 * d, 124 * d, p);
+        }
         if (!juego.calle.isEmpty()) {
             p.setColor(0xfff4581c);
             c.drawRect(14 * d, 154 * d, 18 * d, 174 * d, p);
@@ -119,6 +134,10 @@ final class Panel extends View {
             circulo(c, b[i][0], b[i][1], b[i][2], on[i] ? 0xccf4581c : 0x66000000);
             texto(c, s[i], b[i][0], b[i][1] + 9 * d, 26, Paint.Align.CENTER);
         }
+        circulo(c, b[4][0], b[4][1], b[4][2], juego.botonNitro ? 0xee1f7ae0 : 0x881f7ae0);
+        texto(c, "NITRO", b[4][0], b[4][1] + 5 * d, 13, Paint.Align.CENTER);
+        circulo(c, b[5][0], b[5][1], b[5][2], juego.botonDerrape ? 0xccf4581c : 0x66000000);
+        texto(c, "DERRAPE", b[5][0], b[5][1] + 4 * d, 11, Paint.Align.CENTER);
         String aviso = juego.mundo.estado.isEmpty() ? juego.aviso : juego.mundo.estado;
         if (!aviso.isEmpty()) {
             p.setTextSize(14 * d);
@@ -131,9 +150,28 @@ final class Panel extends View {
             texto(c, aviso, w / 2, 233 * d, 14, Paint.Align.CENTER);
             c.restore();
         }
+        if (ca != null) carrera(c, ca, w, h);
         if (mostrarFps) texto(c, dibujo.fps + " fps", 14 * d, h - b[0][2] * 2 - 46 * d, 11, Paint.Align.LEFT);
         texto(c, "© OpenStreetMap · PNOA © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
         postInvalidateDelayed(66);
+    }
+
+    private void carrera(Canvas c, Carrera ca, float w, float h) {
+        texto(c, ca.puesto() + "º / " + (ca.otros.size() + 1), 14 * d, 112 * d, 30, Paint.Align.LEFT);
+        texto(c, Carrera.reloj(ca.miFin >= 0 ? ca.miFin : ca.tiempo) + "   " + Math.max(0, Math.round((ca.largo() - ca.miS) / 10) * 10) + " m",
+                14 * d, 138 * d, 16, Paint.Align.LEFT);
+        if (ca.estado == Carrera.ESPERANDO) texto(c, "Esperando a los demás…", w / 2, h * .34f, 20, Paint.Align.CENTER);
+        else if (ca.estado == Carrera.CUENTA) texto(c, String.valueOf((int) Math.ceil(Math.min(3, -ca.tiempo))), w / 2, h * .36f, 90, Paint.Align.CENTER);
+        else if (ca.tiempo < 1.2f) texto(c, "¡YA!", w / 2, h * .36f, 70, Paint.Align.CENTER);
+        if (ca.miFin < 0) return;
+        java.util.List<String> l = ca.clasificacion();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xdd10141c);
+        float arriba = h * .27f;
+        c.drawRoundRect(w * .12f, arriba, w * .88f, arriba + (l.size() * 26 + 80) * d, 14 * d, 14 * d, p);
+        texto(c, "META", w / 2, arriba + 32 * d, 26, Paint.Align.CENTER);
+        for (int i = 0; i < l.size(); i++) texto(c, l.get(i), w * .18f, arriba + (62 + i * 26) * d, 16, Paint.Align.LEFT);
+        texto(c, "Toca aquí para salir", w / 2, arriba + (l.size() * 26 + 68) * d, 13, Paint.Align.CENTER);
     }
 
     private final Path recorte = new Path();
@@ -164,6 +202,13 @@ final class Panel extends View {
                 c.drawLine((juego.mundo.x(ruta[i - 1][1]) - juego.x) * e, (juego.mundo.z(ruta[i - 1][0]) - juego.z) * e,
                         (juego.mundo.x(ruta[i][1]) - juego.x) * e, (juego.mundo.z(ruta[i][0]) - juego.z) * e, p);
         }
+        Carrera ca = juego.carrera;
+        if (ca != null)
+            for (Carrera.Corredor o : ca.otros) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(o.ia ? 0xffffd21a : 0xff39ff88);
+                c.drawCircle((o.x - juego.x) * e, (o.z - juego.z) * e, 4 * d, p);
+            }
         c.restore();
         Path f = new Path();
         f.moveTo(x, y - 8 * d);

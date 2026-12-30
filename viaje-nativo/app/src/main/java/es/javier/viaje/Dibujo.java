@@ -19,6 +19,13 @@ final class Dibujo implements GLSurfaceView.Renderer {
     volatile int hora = 1, giroModelo = 0;
     volatile float[] importado;
     private float[] subido;
+    /** Personalización del coche del jugador, en el formato de Tuning. */
+    volatile String tuning = "";
+    private String tuningCargado = "";
+    private final java.util.Map<String, int[]> rivales = new java.util.HashMap<>();
+    private int vboPista, nPista, vboHuellas, nHuellasG, versionHuellas = -1, vboFuego, nFuego, fuegoCargado = -1;
+    private Carrera pistaDe;
+    private int pistaGen = -1;
     private final int[] vboOtros = new int[5], nOtros = new int[5];
     private final float[] tun = new float[64], tunY = new float[48], faroles = new float[48];
     private int nTun, nFarol;
@@ -153,6 +160,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         Matrix.setIdentityM(identidad, 0);
         cocheCargado = -1;
         subido = null;
+        rivales.clear();
+        vboPista = vboHuellas = vboFuego = 0;
+        pistaDe = null;
+        versionHuellas = fuegoCargado = -1;
         for (int i = 0; i < 5; i++) vboOtros[i] = 0;
         // si se recrea el contexto hay que reconstruir las zonas
         boolean habia = false;
@@ -191,6 +202,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
             // no se dibuja lo que queda claramente a la espalda ni, para sombras, lo lejano
             if (sombra && (Math.abs(dx) > 290 || Math.abs(dz) > 290)) continue;
             if (!sombra && dx * fx + dz * fz < -300) continue;
+            if (!sombra && dx * dx + dz * dz > 250000 && dx * fx + dz * fz < 0) continue;
             atributos(z.vbo);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, z.vertices);
         }
@@ -206,6 +218,31 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
         atributos(vboCoche);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, verticesCoche);
+        if (!sombra && juego.usandoNitro) fuego(um, t0);
+        Carrera ca = juego.carrera;
+        if (ca != null)
+            for (Carrera.Corredor o : ca.otros) {
+                if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 60 : 320)) continue;
+                int[] v = rivales.get(o.coche + ":" + o.tuning);
+                if (v == null) continue;
+                Matrix.setIdentityM(modelo, 0);
+                Matrix.translateM(modelo, 0, o.x, juego.mundo.alt(o.x, o.z) + .1f, o.z);
+                Matrix.rotateM(modelo, 0, (float) Math.toDegrees(o.ang), 0, 1, 0);
+                GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
+                atributos(v[0]);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, v[1]);
+                if (!sombra && o.nitro) fuego(um, t0 + o.id);
+            }
+        Matrix.setIdentityM(modelo, 0);
+        GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
+        if (ca != null && nPista > 0) {
+            atributos(vboPista);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nPista);
+        }
+        if (!sombra && nHuellasG > 0) {
+            atributos(vboHuellas);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nHuellasG);
+        }
         for (Trafico.Otro o : juego.trafico.coches) {
             if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 70 : 220)) continue;
             Matrix.setIdentityM(modelo, 0);
@@ -217,12 +254,67 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
     }
 
+    private double t0;
+
+    /** Llamas del nitro, con el coche en la matriz "modelo". */
+    private void fuego(int um, double t) {
+        float[] m = modelo.clone();
+        Matrix.translateM(m, 0, 0, .42f, -2.12f);
+        Matrix.scaleM(m, 0, 1, 1, .8f + .35f * (float) Math.abs(Math.sin(t * 37)));
+        GLES30.glUniformMatrix4fv(um, 1, false, m, 0);
+        atributos(vboFuego);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nFuego);
+    }
+
+    /** Sube lo que cambia: coches rivales, arcos de la carrera, huellas y llamas. */
+    private void preparar() {
+        Carrera ca = juego.carrera;
+        if (ca != null)
+            for (Carrera.Corredor o : ca.otros) {
+                String k = o.coche + ":" + o.tuning;
+                if (rivales.containsKey(k)) continue;
+                float[] d = Coches.crear(o.coche, Tuning.leer(o.tuning));
+                rivales.put(k, new int[]{subir(d), d.length / Malla.PASO});
+                break;
+            }
+        if (ca != pistaDe || (ca != null && (pistaGen != juego.mundo.generacion || juego.mundo.zonas.size() != pistaZonas))) {
+            if (vboPista != 0) GLES30.glDeleteBuffers(1, new int[]{vboPista}, 0);
+            vboPista = 0;
+            nPista = 0;
+            if (ca != null && ca.p.length > 1 && juego.listo) {
+                float[] d = Pista.crear(ca, juego.mundo);
+                vboPista = subir(d);
+                nPista = d.length / Malla.PASO;
+                pistaDe = ca;
+                pistaGen = juego.mundo.generacion;
+                pistaZonas = juego.mundo.zonas.size();
+            } else pistaDe = null;
+        }
+        if (versionHuellas != juego.versionHuellas) {
+            versionHuellas = juego.versionHuellas;
+            if (vboHuellas != 0) GLES30.glDeleteBuffers(1, new int[]{vboHuellas}, 0);
+            nHuellasG = Math.min(500, juego.nHuellas) * 6;
+            vboHuellas = nHuellasG > 0 ? subir(java.util.Arrays.copyOf(juego.huellas, nHuellasG * Malla.PASO)) : 0;
+        }
+        int f = Tuning.leer(tuning).v[Tuning.NITRO];
+        if (vboFuego == 0 || fuegoCargado != f) {
+            if (vboFuego != 0) GLES30.glDeleteBuffers(1, new int[]{vboFuego}, 0);
+            float[] d = Pista.fuego(Tuning.FUEGO[f]);
+            vboFuego = subir(d);
+            nFuego = d.length / Malla.PASO;
+            fuegoCargado = f;
+        }
+    }
+
+    private int pistaZonas;
+
     @Override
     public void onDrawFrame(GL10 gl) {
         long ahora = System.nanoTime();
         float dt = antes == 0 ? 0 : Math.min(.05f, (ahora - antes) / 1e9f);
         antes = ahora;
         double t = (ahora - inicio) / 1e9;
+        t0 = t;
         cuadros++;
         if (ahora - desdeFps > 1_000_000_000L) {
             fps = cuadros;
@@ -245,9 +337,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
             }
         float[] imp = coche < 0 ? importado : null;
         int quiero = imp != null ? -1 : Math.max(0, coche);
-        if (cocheCargado != quiero || imp != subido) {
+        String tu = tuning;
+        if (cocheCargado != quiero || imp != subido || !tu.equals(tuningCargado)) {
             if (vboCoche != 0) GLES30.glDeleteBuffers(1, new int[]{vboCoche}, 0);
-            float[] d = imp != null ? imp : Coches.crear(quiero);
+            float[] d = imp != null ? imp : Coches.crear(quiero, Tuning.leer(tu));
+            tuningCargado = tu;
             vboCoche = subir(d);
             verticesCoche = d.length / Malla.PASO;
             cocheCargado = quiero;
@@ -260,6 +354,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 nOtros[i] = d.length / Malla.PASO;
             }
         cercanos();
+        preparar();
 
         lienzos();
         float x = juego.x, z = juego.z, y = juego.suelo;
@@ -316,7 +411,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         cz += (wz - cz) * s;
         camaraPuesta = juego.listo;
         // el campo de visión se abre con la velocidad
-        Matrix.perspectiveM(proj, 0, 60 + Math.min(14, Math.abs(juego.vel) * .4f), ancho / (float) alto, .6f, 900);
+        Matrix.perspectiveM(proj, 0, 60 + Math.min(14, Math.abs(juego.vel) * .4f) + (juego.usandoNitro ? 9 : 0), ancho / (float) alto, .6f, 1300);
         Matrix.setLookAtM(vista, 0, cx, cy, cz, x + fx * 8, y + 1.5f, z + fz * 8, 0, 1, 0);
         Matrix.multiplyMM(vp, 0, proj, 0, vista, 0);
 
@@ -436,6 +531,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(p, "uTiempo"), (float) (t % 1000));
         GLES30.glUniform1f(u(p, "uHayRef"), hayRef ? 1 : 0);
         GLES30.glUniform1f(u(p, "uConSombra"), conSombra ? 1 : 0);
+        int neon = Tuning.NEONES[Tuning.leer(tuning).v[Tuning.NEON]];
+        GLES30.glUniform3f(u(p, "uNeon"), ((neon >> 16) & 255) / 255f, ((neon >> 8) & 255) / 255f, (neon & 255) / 255f);
         GLES30.glUniform2i(u(p, "uFase"), Juego.fase(0, t), Juego.fase(1, t));
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hayRef ? reflejoL.tex : 0);

@@ -13,6 +13,19 @@ import java.util.concurrent.*;
 final class Mapa extends View {
     interface Accion { void en(double lat, double lon, boolean guiar); }
 
+    interface Recorrido { void en(java.util.List<double[]> puntos); }
+
+    /** Si no es null, se marcan varios puntos para una carrera. */
+    private Recorrido recorrido;
+    private final java.util.List<double[]> puntos = new java.util.ArrayList<>();
+
+    Mapa(Context c, double lat, double lon, Recorrido r, Runnable cerrar) {
+        this(c, lat, lon, (Accion) null, cerrar);
+        recorrido = r;
+        puntos.add(new double[]{cx, cy});
+        zoom = 16;
+    }
+
     private final Accion accion;
     private final Runnable cerrar;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -93,7 +106,17 @@ final class Mapa extends View {
                 if (en(x, y, b[2])) cerrar.run();
                 else if (en(x, y, b[3])) zoom = Math.min(18, zoom + 1);
                 else if (en(x, y, b[4])) zoom = Math.max(5, zoom - 1);
-                else if (marca != null && (en(x, y, b[0]) || en(x, y, b[1])))
+                else if (recorrido != null) {
+                    if (en(x, y, b[0])) {
+                        if (puntos.size() > 1) {
+                            java.util.List<double[]> r = new java.util.ArrayList<>();
+                            for (double[] pt : puntos) r.add(new double[]{lat(pt[1]), pt[0] * 360 - 180});
+                            recorrido.en(r);
+                        }
+                    } else if (en(x, y, b[1])) {
+                        if (!puntos.isEmpty()) puntos.remove(puntos.size() - 1);
+                    } else if (puntos.size() < 20) puntos.add(new double[]{cx + (x - getWidth() / 2f) / escala(), cy + (y - getHeight() / 2f) / escala()});
+                } else if (marca != null && (en(x, y, b[0]) || en(x, y, b[1])))
                     accion.en(lat(marca[1]), marca[0] * 360 - 180, en(x, y, b[0]));
                 else marca = new double[]{cx + (x - getWidth() / 2f) / escala(), cy + (y - getHeight() / 2f) / escala()};
                 invalidate();
@@ -157,7 +180,20 @@ final class Mapa extends View {
         boton(c, b[2], "✕", 0xdd222a36, 22);
         boton(c, b[3], "+", 0xdd222a36, 26);
         boton(c, b[4], "−", 0xdd222a36, 26);
-        if (marca != null) {
+        if (recorrido != null) {
+            p.setStrokeWidth(5 * d);
+            for (int i = 0; i < puntos.size(); i++) {
+                float x = (float) ((puntos.get(i)[0] - izq) * e), y = (float) ((puntos.get(i)[1] - arriba) * e);
+                p.setColor(0xff0a63c9);
+                if (i > 0) c.drawLine((float) ((puntos.get(i - 1)[0] - izq) * e), (float) ((puntos.get(i - 1)[1] - arriba) * e), x, y, p);
+                c.drawCircle(x, y, 11 * d, p);
+                p.setColor(Color.WHITE);
+                p.setTextSize(12 * d);
+                c.drawText(i == 0 ? "S" : String.valueOf(i), x, y + 4 * d, p);
+            }
+            boton(c, b[0], puntos.size() > 1 ? "Empezar carrera" : "Toca las calles", puntos.size() > 1 ? 0xff0a6b3f : 0xdd222a36, 16);
+            boton(c, b[1], "Borrar último", 0xdd222a36, 16);
+        } else if (marca != null) {
             boton(c, b[0], "Guiarme aquí", 0xff0a6b3f, 16);
             boton(c, b[1], "Ir al instante", 0xfff4581c, 16);
         } else {

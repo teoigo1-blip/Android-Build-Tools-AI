@@ -9,14 +9,25 @@ final class Juego {
     final Mundo mundo = new Mundo();
     float x, z, ang, vel, pendiente, suelo;
     volatile float mira;
-    volatile boolean mirando, izq, der, gas, freno;
+    volatile boolean mirando, izq, der, gas, freno, botonNitro, botonDerrape;
+    /** Velocidad lateral (derrape), depósito de nitro de 0 a 1. */
+    float vl, nitro = 1;
+    boolean derrapando, usandoNitro;
+    volatile Carrera carrera;
+    volatile Partida partida;
+    private Carrera puesta;
+    private float giroSeguido, atascado, envio;
+    /** Huellas de neumático en el suelo (malla circular). */
+    final float[] huellas = new float[500 * 6 * Malla.PASO];
+    int nHuellas, versionHuellas;
+    private final float[][] rueda = new float[2][];
     volatile boolean listo;
     volatile boolean limitar = true, semaforos = true, inclinar, ayuda = true;
     /** Giro que llega del acelerómetro, de -1 (derecha) a 1 (izquierda). */
     volatile float inclinacion;
     /** Dirección de la cámara y balanceo de la carrocería (radianes). */
     float camAng, alabeo, cabeceo, acera;
-    private float volante, rumbo, aceraMeta;
+    private float volante, aceraMeta;
     private Mundo.Calle via;
     volatile int limite = 50;
     volatile String calle = "", aviso = "";
@@ -80,8 +91,10 @@ final class Juego {
             suelo = 0;
             enTunel = false;
             listo = false;
+            puesta = null;
+            nHuellas = 0;
         }
-        if (cuadro++ % 30 == 0) mundo.actualizar(x, z);
+        if (cuadro++ % 30 == 0) mundo.actualizar(x, z, (float) Math.sin(ang) * vel * 7, (float) Math.cos(ang) * vel * 7);
         if (!listo) {
             // espera a la zona central y coloca el coche en la calle más próxima
             if (!mundo.zonas.containsKey(Mundo.clave(0, 0))) return;
@@ -92,39 +105,71 @@ final class Juego {
             z = (c.az + c.bz) / 2;
             ang = (float) Math.atan2(c.bx - c.ax, c.bz - c.az);
             listo = true;
-            rumbo = camAng = ang;
+            camAng = ang;
+            vl = 0;
             volante = alabeo = cabeceo = acera = aceraMeta = 0;
             suelo = mundo.alt(x, z);
         }
-        if (pruebaTunel) { colocarEnTunel(); rumbo = camAng = ang; }
+        if (pruebaTunel) { colocarEnTunel(); camAng = ang; }
+        Carrera c0 = carrera;
+        if (c0 != null && puesta != c0) colocarEnSalida(c0);
         float antes = vel;
-        if (gas) vel += (vel < 0 ? 25 : 11) * dt;
-        else if (freno) vel -= (vel > 0 ? 25 : 6) * dt;
-        else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
-        vel = Math.max(-8, Math.min(50, vel - vel * Math.abs(vel) * .0016f * dt));
-        if (limitar && vel > limite / 3.6f) vel = Math.max(limite / 3.6f, vel - 14 * dt);
-        if (vel > 0 && semaforos) frenarEnRojo(t);
-        // giro directo, como al principio; solo se suaviza el primer instante
+        Carrera ca = carrera;
+        boolean salida = ca != null && ca.estado < Carrera.CORRIENDO;
+        // giro directo; solo se suaviza el primer instante
         float pedido = (izq ? 1 : 0) - (der ? 1 : 0);
         if (pedido == 0 && inclinar) pedido = inclinacion;
         float ritmo = 9 * dt;
         volante += Math.max(-ritmo, Math.min(ritmo, pedido - volante));
-        float yaw = volante * Math.max(-1, Math.min(1, vel / 7)) * 1.7f / (1 + Math.abs(vel) / 26);
-        ang += yaw * dt;
+        giroSeguido = Math.abs(pedido) > .9f ? giroSeguido + dt : 0;
+        // derrape: con su botón, frenando en plena curva o girando a fondo muy rápido
+        if (vel > 9 && (botonDerrape || (freno && Math.abs(pedido) > .5f && vel > 13) || (giroSeguido > .4f && vel > 23))) derrapando = true;
+        if (derrapando && (vel < 6 || (Math.abs(pedido) < .1f && !botonDerrape && Math.abs(vl) < 3))) derrapando = false;
+
+        if (gas) vel += (vel < 0 ? 25 : 12) * dt;
+        else if (freno) vel -= (vel > 0 ? (derrapando ? 7 : 25) : 6) * dt;
+        else vel -= Math.signum(vel) * Math.min(Math.abs(vel), 4 * dt);
+        usandoNitro = botonNitro && nitro > .02f && vel >= 0 && !salida;
+        if (usandoNitro) {
+            vel += 15 * dt;
+            nitro = Math.max(0, nitro - dt / 3.5f);
+        } else nitro = Math.min(1, nitro + dt * (derrapando && Math.abs(vl) > 3 ? .2f : .035f));
+        float tope = usandoNitro ? 72 : 52;
+        vel = Math.max(-8, vel - vel * Math.abs(vel) * .001f * dt);
+        if (vel > tope) vel = Math.max(tope, vel - 9 * dt);
+        if (ca == null && limitar && vel > limite / 3.6f) vel = Math.max(limite / 3.6f, vel - 14 * dt);
+        if (ca == null && vel > 0 && semaforos) frenarEnRojo(t);
+        if (salida) vel = vl = 0;
+
+        float yaw = volante * Math.max(-1, Math.min(1, vel / 7)) * 1.75f / (1 + Math.abs(vel) / 30) * (derrapando ? 1.45f : 1);
+        float giro = yaw * dt, cos = (float) Math.cos(giro), sen = (float) Math.sin(giro);
+        ang += giro;
+        // al girar el morro, la velocidad sigue hacia donde iba y el agarre la va reconduciendo
+        float vf = vel * cos + vl * sen, lateral = -vel * sen + vl * cos;
+        float agarre = (derrapando ? 2.1f : 11) * (mojado ? .75f : 1);
+        float queda = lateral * (float) Math.exp(-agarre * dt);
+        if (vf > 0) vf = (float) Math.sqrt(vf * vf + Math.max(0, lateral * lateral - queda * queda) * .9f);
+        float maximo = Math.abs(vf) * .75f;
+        vl = Math.max(-maximo, Math.min(maximo, queda));
+        vel = vf;
         // ayuda: sin tocar el volante, el coche se endereza con la calle
-        if (ayuda && pedido == 0 && !enTunel && via != null && Math.abs(vel) > 2) {
+        if (ayuda && pedido == 0 && !derrapando && ca == null && !enTunel && via != null && Math.abs(vel) > 2) {
             float eje = (float) Math.atan2(via.bx - via.ax, via.bz - via.az), d = diferencia(eje, ang);
             if (Math.abs(d) > Math.PI / 2) d = diferencia(eje + (float) Math.PI, ang);
             if (Math.abs(d) < .35f) ang += d * Math.min(1, dt * 1.8f);
         }
-        rumbo = camAng = ang;
-        float fx = (float) Math.sin(rumbo), fz = (float) Math.cos(rumbo);
-        float nx = x + fx * vel * dt, nz = z + fz * vel * dt, s = vel >= 0 ? 2.2f : -2.2f;
-        float hx = (float) Math.sin(ang) * s, hz = (float) Math.cos(ang) * s;
+        float deriva = (float) Math.atan2(vl, Math.max(5, Math.abs(vel)));
+        camAng += diferencia(ang + deriva * .75f, camAng) * Math.min(1, dt * 10);
+        float fx = (float) Math.sin(ang), fz = (float) Math.cos(ang);
+        float nx = x + (fx * vel + fz * vl) * dt, nz = z + (fz * vel - fx * vl) * dt, s = vel >= 0 ? 2.2f : -2.2f;
+        float hx = fx * s, hz = fz * s;
         if (enTunel || libre(nx, nz, hx, hz)) { x = nx; z = nz; }
-        else if (libre(nx, z, hx, hz) && Math.abs(nx - x) > .01f) { x = nx; vel *= 1 - Math.min(.5f, 2.5f * dt); }
-        else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); }
-        else { vel *= -.2f; rumbo = ang; }
+        else if (libre(nx, z, hx, hz) && Math.abs(nx - x) > .01f) { x = nx; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
+        else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
+        else { vel *= -.2f; vl = 0; }
+        if (derrapando && Math.abs(vl) > 2 && !enTunel) marcar(fx, fz);
+        else rueda[0] = rueda[1] = null;
+        if (ca != null) correr(ca, dt);
         float k = Math.min(1, dt * 7);
         alabeo += (Math.max(-.03f, Math.min(.03f, yaw * vel * .0035f)) - alabeo) * k;
         float empuje = dt > 0 ? (vel - antes) / dt : 0;
@@ -151,7 +196,7 @@ final class Juego {
             suelo = mundo.alt(x, z);
             pendiente = (mundo.alt(x + fx * 2, z + fz * 2) - mundo.alt(x - fx * 2, z - fz * 2)) / 4;
         }
-        if (conTrafico) {
+        if (conTrafico && carrera == null) {
             trafico.actualizar(this, dt, t);
             if (!enTunel) for (Trafico.Otro o : trafico.coches) {
                 float al = (o.x - x) * fx + (o.z - z) * fz, lat = Math.abs((o.x - x) * fz - (o.z - z) * fx);
@@ -190,6 +235,91 @@ final class Juego {
                 if (c.acera && d < borde + 2.3f) junto = true;
             }
         return junto;
+    }
+
+    private void marcar(float fx, float fz) {
+        for (int l = 0; l < 2; l++) {
+            float lado = l == 0 ? -.75f : .75f, px = x - fx * 1.35f + fz * lado, pz = z - fz * 1.35f - fx * lado;
+            float[] antes = rueda[l];
+            if (antes != null && Math.hypot(px - antes[0], pz - antes[1]) < .45f) continue;
+            if (antes != null && Math.hypot(px - antes[0], pz - antes[1]) < 4) {
+                float dx = px - antes[0], dz = pz - antes[1], d = (float) Math.hypot(dx, dz), ox = -dz / d * .12f, oz = dx / d * .12f;
+                float y = suelo + .235f;
+                float[][] q = {{antes[0] + ox, antes[1] + oz}, {px + ox, pz + oz}, {px - ox, pz - oz}, {antes[0] + ox, antes[1] + oz}, {px - ox, pz - oz}, {antes[0] - ox, antes[1] - oz}};
+                int i = (nHuellas % 500) * 6 * Malla.PASO;
+                for (float[] v : q) {
+                    float[] r = {v[0], y, v[1], 0, 1, 0, .045f, .045f, .05f, 0, 0, Malla.MATE};
+                    System.arraycopy(r, 0, huellas, i, Malla.PASO);
+                    i += Malla.PASO;
+                }
+                nHuellas++;
+                versionHuellas++;
+            }
+            rueda[l] = new float[]{px, pz};
+        }
+    }
+
+    // ---------- carreras ----------
+    private void colocarEnSalida(Carrera c) {
+        float[][] local = new float[c.ruta.length][];
+        for (int i = 0; i < local.length; i++) local[i] = new float[]{mundo.x(c.ruta[i][1]), mundo.z(c.ruta[i][0])};
+        c.preparar(local);
+        c.colocarParrilla();
+        float[] k = c.casilla(c.parrilla), q = c.punto(k[0], k[1]);
+        x = q[0]; z = q[1]; ang = camAng = q[2];
+        vel = vl = 0; nitro = 1; derrapando = false; enTunel = false;
+        suelo = mundo.alt(x, z);
+        trafico.coches.clear();
+        nHuellas = 0;
+        versionHuellas++;
+        puesta = c;
+        if (partida != null) {
+            if (!partida.anfitrion) partida.enviar("LISTO|" + partida.id);
+        }
+    }
+
+    private void correr(Carrera c, float dt) {
+        boolean antes = c.estado >= Carrera.CORRIENDO;
+        c.actualizar(dt);
+        if (!antes && c.estado == Carrera.CORRIENDO && voz != null) voz.decir("¡Ya!");
+        c.miS = c.proyectar(x, z, c.miS);
+        if (c.estado == Carrera.CORRIENDO && c.miFin < 0 && c.miS >= c.largo() - 8) {
+            c.miFin = c.tiempo;
+            c.estado = Carrera.TERMINADA;
+            if (voz != null) voz.decir("Meta. Has quedado el " + c.puesto());
+        }
+        // coches remotos: se acercan suavemente a lo último recibido
+        for (Carrera.Corredor o : c.otros) {
+            if (!o.ia && o.hayRed) {
+                float tx = mundo.x(o.lonRed), tz = mundo.z(o.latRed), k = Math.min(1, dt * 7);
+                if (Math.hypot(tx - o.x, tz - o.z) > 40) k = 1;
+                o.x += (float) Math.sin(o.angRed) * o.vRed * dt + (tx - o.x) * k;
+                o.z += (float) Math.cos(o.angRed) * o.vRed * dt + (tz - o.z) * k;
+                o.ang += diferencia(o.angRed, o.ang) * Math.min(1, dt * 10);
+                o.v = o.vRed;
+                o.s = c.proyectar(o.x, o.z, o.s);
+            }
+            // choque entre coches: se separan y pierden algo de velocidad
+            float dx = x - o.x, dz = z - o.z, d = (float) Math.hypot(dx, dz);
+            if (d < 2.3f && d > .01f) {
+                float empuje = (2.3f - d) * .6f;
+                x += dx / d * empuje;
+                z += dz / d * empuje;
+                vel *= 1 - Math.min(.3f, dt * 2);
+                if (o.ia) o.v *= 1 - Math.min(.3f, dt * 2);
+            }
+        }
+        // atascado contra una pared: vuelve al recorrido
+        atascado = gas && Math.abs(vel) < 2 && c.estado == Carrera.CORRIENDO ? atascado + dt : 0;
+        if (atascado > 2.5f) {
+            float[] q = c.punto(c.miS, 0);
+            x = q[0]; z = q[1]; ang = camAng = q[2]; vel = 6; vl = 0; atascado = 0;
+        }
+        Partida p = partida;
+        if (p != null && (envio += dt) > .066f) {
+            envio = 0;
+            p.enviar(String.format(Locale.US, "POS|%d|%.7f|%.7f|%.3f|%.1f|%d|%.2f", p.id, mundo.lat(z), mundo.lon(x), ang, vel, usandoNitro ? 1 : 0, c.miFin));
+        }
     }
 
     static float firme(Mundo.Tunel s, float x, float z) {

@@ -43,7 +43,7 @@ final class Sombreadores {
     static final String FS = CAB
             + "in vec3 vP,vN,vC; in vec2 vU; in vec4 vS; flat in int vMat; out vec4 o;\n"
             + "uniform sampler2DShadow uSombra; uniform sampler2D uRef; uniform vec3 uOjo,uCoche; uniform vec2 uDir,uTam;"
-            + "uniform float uConSombra,uHayRef,uMojado,uEspejo,uPlano,uTiempo,uRecorta,uEnTunel; uniform ivec2 uFase;\n"
+            + "uniform float uConSombra,uHayRef,uMojado,uEspejo,uPlano,uTiempo,uRecorta,uEnTunel; uniform ivec2 uFase; uniform vec3 uNeon;\n"
             + "uniform vec4 uTun[16]; uniform vec3 uTunY[16]; uniform int uNTun; uniform vec3 uFarol[16]; uniform int uNFarol;\n"
             + RUIDO + CIELO
             + "float caja(vec2 p,vec2 a,vec2 b){vec2 s=step(a,p)*step(p,b); return s.x*s.y;}\n"
@@ -89,6 +89,8 @@ final class Sombreadores {
             + " else if(vMat==5){ c*=.7+.4*fbm(vP.xz*1.7)+.18*ruido(vP.xz*.13); n=relieve(n,fbm(vP.xz*6.)*.05*cerca); }"
             + " else if(vMat==6){ brillo=1.; borde=1.; }"
             + " else if(vMat==7){ brillo=1.5; borde=.6; }"
+            + " else if(vMat==16){ float fl=azar(gl_FragCoord.xy*.37); c*=.82+.3*fl*cerca+.18*max(dot(n,v),0.); brillo=1.8; borde=1.; }"
+            + " else if(vMat==18){ brillo=.4; borde=.5; }"
             + " else if(vMat==8){ emite=1.6; }"
             + " else if(vMat==9){ int g=int(vU.x+.5); int k=int(vU.y+.5); int f=g==0?uFase.x:uFase.y;"
             + "  if(f==k) emite=1.6; else c*=.14;}"
@@ -139,15 +141,19 @@ final class Sombreadores {
             + " if(brillo>0.){ vec3 r=reflect(-v,n);"
             + "  if(refl<=0.) col=mix(col,cielo(r,1.),clamp(brillo*(.08+fr*.7),0.,.75));"
             + "  col+=luz*pow(max(dot(r,uSol),0.),vMat==3?30.:90.)*brillo*s; }"
+            + " if(vMat==18){ vec3 r=reflect(-v,n); col=mix(col,cielo(r,1.)*(.25+c*1.35),.85); }"
+            + " if(vMat==16){ vec3 r=reflect(-v,n); col=mix(col,cielo(r,1.)*(.4+c),.22+.4*fr); }"
+            + " if(uNeon.r+uNeon.g+uNeon.b>0. && vP.y<uCoche.y+.25 && vP.y>uCoche.y-.8){ vec2 d=vP.xz-uCoche.xz; vec2 l=vec2(d.x*uDir.y-d.y*uDir.x, dot(d,uDir));"
+            + "  float q=length(max(abs(l)-vec2(.7,1.6),0.)); col+=uNeon*(1.-smoothstep(0.,1.3,q))*(.45+.75*max(uNoche,uTarde*.6)); }"
             + " if(borde>0.) col+=mix(vec3(.5,.65,.9),vec3(1.,.5,.35),uTarde)*pow(1.-max(dot(n,v),0.),3.)*.55*borde;"
             + " if(uNoche>.5 && emite>0.) emite*=1.25;"
             + " if(emite>0.) col=mix(col,c*(.7+emite*.8),min(emite*2.,1.));"
             // niebla con densidad por altura y halo hacia el sol
             + " float bajo=exp(-max(vP.y-uPlano,0.)*.07);"
-            + " float niebla=1.-exp(-max(dist-18.,0.)*mix(.0022,.0042,uTarde)*(.4+.6*bajo));"
+            + " float niebla=1.-exp(-max(dist-18.,0.)*mix(.0014,.0028,uTarde)*(.4+.6*bajo));"
             + " vec3 cn=horizonte()+mix(vec3(.1),vec3(.45,.2,.05),uTarde)*(1.-uNoche)*pow(max(dot(-v,uSol),0.),6.);"
             + " if(uEnTunel>.5) niebla*=.2;"
-            + " col=mix(col,cn,clamp(max(niebla,smoothstep(380.,580.,dist)),0.,1.));"
+            + " col=mix(col,cn,clamp(max(niebla,smoothstep(700.,1050.,dist)),0.,1.));"
             + " o=vec4(clamp(col*.5,0.,1.),1.); }";
 
     static final String VS_SOMBRA = "#version 300 es\nlayout(location=0) in vec3 aP; uniform mat4 uVP,uM;"

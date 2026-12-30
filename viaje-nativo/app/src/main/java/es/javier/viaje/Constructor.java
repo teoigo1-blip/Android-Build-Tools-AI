@@ -15,8 +15,12 @@ final class Constructor {
     private static final int[] PAREDES = {0xd9a46c, 0xb9604a, 0xe8dcc0, 0xc9c3b8, 0xe0b95e, 0xd4a090, 0xf1ebe0};
     private static final int[] TOLDOS = {0xa4262c, 0x1f5a45, 0x243a66};
 
-    Constructor(Mundo mundo, int i, int j) {
+    private final boolean ligera;
+
+    Constructor(Mundo mundo, int i, int j, boolean ligera) {
         this.mundo = mundo;
+        this.ligera = ligera;
+        zona.ligera = ligera;
         zona.i = i;
         zona.j = j;
         azar = new Random(i * 7919L + j);
@@ -61,7 +65,26 @@ final class Constructor {
         return new float[]{x / a.size(), z / a.size()};
     }
 
+    private Bitmap aerea;
+    private static final int[] BLANCOS = {0xf4f1ea, 0xefe9dc, 0xf7f5f0, 0xeadfc8, 0xf2ece0, 0xe4c58a, 0xf6f3ee};
+
+    /** Color medio de la foto aérea alrededor de un punto, o el dado si no hay foto. */
+    private int colorAereo(float x, float z, int defecto, float brillo) {
+        if (aerea == null) return defecto;
+        float x0 = zona.i * Mundo.TAM - Mundo.TAM / 2, z0 = zona.j * Mundo.TAM - Mundo.TAM / 2;
+        int w = aerea.getWidth(), px = (int) ((x - x0) / Mundo.TAM * w), pz = (int) ((z - z0) / Mundo.TAM * aerea.getHeight());
+        if (px < 1 || pz < 1 || px >= w - 1 || pz >= aerea.getHeight() - 1) return defecto;
+        int r = 0, g = 0, b = 0;
+        for (int a = -1; a <= 1; a++)
+            for (int k = -1; k <= 1; k++) {
+                int c = aerea.getPixel(px + a, pz + k);
+                r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255;
+            }
+        return Math.min(255, (int) (r / 9f * brillo)) << 16 | Math.min(255, (int) (g / 9f * brillo)) << 8 | Math.min(255, (int) (b / 9f * brillo));
+    }
+
     Mundo.Zona construir(JSONArray e, Bitmap foto) throws Exception {
+        aerea = foto;
         List<float[]> arboles = new ArrayList<>(), luces = new ArrayList<>(), recintos = new ArrayList<>(), partes = new ArrayList<>();
         for (int n = 0; n < e.length(); n++) {
             JSONObject o = e.getJSONObject(n), t = o.optJSONObject("tags");
@@ -101,12 +124,14 @@ final class Constructor {
                 casa(t, pts, parte, mon, n);
             }
         }
-        cruces(luces);
-        for (Object[] f : pendientes) ((Runnable) f[0]).run();
-        senales();
+        if (!ligera) {
+            cruces(luces);
+            for (Object[] f : pendientes) ((Runnable) f[0]).run();
+            senales();
+        }
         hacerTuneles();
         suelo(foto);
-        if (foto != null) vegetacion(foto, arboles);
+        if (foto != null && !ligera) vegetacion(foto, arboles);
         for (float[] a : arboles) {
             if (enCasa(a[0], a[1]) || enCalzada(a[0], a[1], .4f, -1)) continue;
             boolean palma = a.length > 2 && a[2] > 0;
@@ -114,7 +139,7 @@ final class Constructor {
             if (!palma && base != null && mundo.alt(a[0], a[1]) + base < 25) palma = azar.nextFloat() < .22f;
             if (palma) palmera(a[0], a[1]); else arbol(a[0], a[1]);
         }
-        for (float[] l : luces) semaforo(l[0], l[1]);
+        if (!ligera) for (float[] l : luces) semaforo(l[0], l[1]);
         zona.datos = m.datos();
         zona.vertices = zona.datos.length / Malla.PASO;
         return zona;
@@ -556,7 +581,9 @@ final class Constructor {
         if (Float.isNaN(h) || h <= base) h = base + 3.2f;
         float[] c = centro(r);
         float suelo = mundo.alt(c[0], c[1]), y0 = suelo + base, yt = suelo + h;
-        int color = mon ? 0xd8c29a : PAREDES[n % PAREDES.length];
+        // en el sur y en casas bajas, fachadas encaladas
+        boolean pueblo = mundo.lat0 < 38.9 && plantas <= 3;
+        int color = mon ? 0xd8c29a : pueblo ? BLANCOS[n % BLANCOS.length] : PAREDES[n % PAREDES.length];
         for (int i = 0; i < r.size(); i++) {
             float[] a = r.get(i), b = r.get((i + 1) % r.size());
             float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -572,7 +599,7 @@ final class Constructor {
             pared(a, b, yt, yt + .45f, 0xeee6d6, Malla.LISO, 1, 1, .15f);
         }
         boolean punta = t.optString("roof:shape").matches("pyramidal|cone|dome|onion");
-        int tejado = mon ? 0xb8a98c : 0xa9563a;
+        int tejado = colorAereo(c[0], c[1], mon ? 0xb8a98c : 0xa9563a, 1.08f);
         if (punta) {
             float cima = yt + (float) t.optDouble("roof:height", 4);
             for (int i = 0; i < r.size(); i++) {
@@ -580,13 +607,13 @@ final class Constructor {
                 m.tri(Malla.p(a[0], yt, a[1]), Malla.p(b[0], yt, b[1]), Malla.p(c[0], cima, c[1]), tejado, Malla.LISO, true,
                         new float[]{0, 0}, new float[]{1, 0}, new float[]{.5f, 1});
             }
-        } else if (!mon && !parte && plantas <= 3 && r.size() == 4) aguas(r, c, yt);
+        } else if (!mon && !parte && plantas <= 3 && r.size() == 4) aguas(r, c, yt, tejado);
         else for (int[] f : triangular(r)) {
             float[] a = r.get(f[0]), b = r.get(f[1]), d = r.get(f[2]);
             m.tri(Malla.p(a[0], yt + .1f, a[1]), Malla.p(b[0], yt + .1f, b[1]), Malla.p(d[0], yt + .1f, d[1]), tejado, Malla.LISO, true,
                     new float[]{0, 0}, new float[]{1, 0}, new float[]{0, 1});
         }
-        if (!mon && !parte && base <= 0) {
+        if (!mon && !parte && base <= 0 && !ligera) {
             detalles(r, suelo, plantas, color);
             if (!punta && (plantas > 3 || r.size() != 4)) azotea(r, c, yt, n);
         }
@@ -663,7 +690,7 @@ final class Constructor {
                 boolean mar = !urbano && base != null && foto != null && mundo.alt(x + d / 2, z + d / 2) + base < .6f
                         && azul(foto, (a + .5f) / Mundo.REJ, (b + .5f) / Mundo.REJ);
                 m.quad(p(x, -.45f, z), p(x, -.45f, z + d), p(x + d, -.45f, z + d), p(x + d, -.45f, z),
-                        mar ? 0x1d4f63 : urbano ? 0xa89e8f : 0x8f9a5c, mar ? Malla.AGUA : urbano ? Malla.PAVIMENTO : Malla.HIERBA, true, 1, 1);
+                        mar ? 0x1d4f63 : urbano ? 0xa89e8f : colorAereo(x + d / 2, z + d / 2, 0x8f9a5c, 1.05f), mar ? Malla.AGUA : urbano ? Malla.PAVIMENTO : Malla.HIERBA, true, 1, 1);
             }
     }
 
@@ -747,12 +774,12 @@ final class Constructor {
     // ---------- detalle ----------
     private int balcones, aparcadosN;
 
-    private void aguas(List<float[]> r, float[] c, float yt) {
+    private void aguas(List<float[]> r, float[] c, float yt, int color) {
         float cima = yt + 2.2f;
         for (int i = 0; i < 4; i++) {
             float[] a = r.get(i), b = r.get((i + 1) % 4);
             float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
-            m.tri(Malla.p(a[0], yt + .1f, a[1]), Malla.p(b[0], yt + .1f, b[1]), Malla.p(c[0], cima, c[1]), 0xb5603c, Malla.TEJA, true,
+            m.tri(Malla.p(a[0], yt + .1f, a[1]), Malla.p(b[0], yt + .1f, b[1]), Malla.p(c[0], cima, c[1]), color, Malla.TEJA, true,
                     new float[]{0, 0}, new float[]{l, 0}, new float[]{l / 2, 4});
         }
     }

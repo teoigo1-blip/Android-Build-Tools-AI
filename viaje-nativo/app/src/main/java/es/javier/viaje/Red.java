@@ -50,7 +50,7 @@ final class Red {
     }
 
     static void guardar(String nombre, byte[] datos) {
-        File tmp = new File(carpeta, nombre + ".tmp");
+        File tmp = new File(carpeta, nombre + "." + Thread.currentThread().getId() + ".tmp");
         try (OutputStream o = new GZIPOutputStream(new FileOutputStream(tmp))) { o.write(datos); }
         catch (IOException e) { return; }
         tmp.renameTo(new File(carpeta, nombre));

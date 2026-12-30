@@ -7,5 +7,14 @@ La versión web sigue en `../viaje-por-la-peninsula/`.
 - El mismo workflow la arranca en un emulador y deja capturas en la rama `viaje-capturas`.
 - Lo descargado (mapa, relieve, foto aérea) se guarda en el móvil y funciona sin conexión.
 
-Pendiente respecto a la versión web: modo realista 3D (Cesium), importar coches .glb, mapa para tocar el destino,
-túneles (tampoco están en la web).
+## 3.0
+
+- Carreras contra la IA (1 a 7 rivales) marcando las calles en el mapa.
+- Multijugador en la misma wifi: uno es anfitrión y los demás se unen (hasta 8). Puertos TCP 47800 y UDP 47801.
+- Nitro, derrape, huellas de neumático.
+- Garaje: color, acabado metalizado, neón, faldones, alerón, lunas, pegatinas, llantas y color del nitro.
+- 11 coches genéricos (no son réplicas de marcas).
+- El mapa carga 5x5 zonas y permite descargar una ciudad antes de correr.
+- Tejados y campo con el color de la foto aérea; fachadas encaladas en el sur.
+
+Sin probar en móviles reales: el multijugador entre dos teléfonos.

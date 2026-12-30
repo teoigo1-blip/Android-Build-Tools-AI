@@ -40,7 +40,8 @@ final class Motor implements Runnable {
             return;
         }
         short[] b = new short[512];
-        double fase = 0, f = 40, vol = .1;
+        double fase = 0, f = 40, vol = .1, soplo = 0, chirrido = 0, grave = 0, fc = 0;
+        java.util.Random azar = new java.util.Random();
         while (vivo) {
             double v = Math.abs(juego.vel) * 3.6;
             // cinco marchas: las revoluciones suben y caen en cada cambio
@@ -52,7 +53,13 @@ final class Motor implements Runnable {
                 fase += f / hz;
                 double s = Math.sin(2 * Math.PI * fase) * .5 + Math.sin(4 * Math.PI * fase) * .3
                         + Math.sin(6 * Math.PI * fase + 1) * .2 + ((fase * .5) % 1 - .5) * .35;
-                b[i] = (short) (s * vol * 16000);
+                soplo += ((juego.usandoNitro ? .3 : 0) - soplo) * .002;
+                chirrido += ((juego.derrapando && Math.abs(juego.vl) > 3 ? .12 : 0) - chirrido) * .002;
+                double ruido = azar.nextDouble() * 2 - 1;
+                grave += (ruido - grave) * .25;
+                fc += (900 + 90 * grave) / hz;
+                double total = s * vol + grave * soplo + Math.sin(2 * Math.PI * fc) * chirrido;
+                b[i] = (short) (Math.max(-1, Math.min(1, total)) * 16000);
             }
             a.write(b, 0, b.length);
         }

@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 /** Mapa del mundo por zonas: OpenStreetMap, relieve y vegetación de la foto aérea. */
 final class Mundo {
     static final float TAM = 400, CELDA = 40;
+    static final int RADIO = 2;
     static final int REJ = 40, DEM = 13;
     private static final double M = 111320;
     private static final String[] SERVIDORES = {"https://overpass-api.de/api/interpreter",
@@ -35,6 +36,8 @@ final class Mundo {
         final List<Tunel> tuneles = new ArrayList<>();
         final List<float[]> faroles = new ArrayList<>();
         int i, j, vbo, vertices;
+        /** Versión sencilla para las zonas lejanas. */
+        boolean ligera;
         float[] datos;
         final List<Calle> calles = new ArrayList<>();
         final List<Semaforo> semaforos = new ArrayList<>();
@@ -49,7 +52,7 @@ final class Mundo {
     private final ConcurrentHashMap<Long, float[]> alturas = new ConcurrentHashMap<>();
     private final ExecutorService hilo = Executors.newSingleThreadExecutor();
     volatile int generacion = 0;
-    private int turno;
+    private volatile int turno;
     volatile String estado = "Cargando mapa…";
 
     static long clave(int a, int b) { return ((long) a << 32) ^ (b & 0xffffffffL); }
@@ -74,30 +77,49 @@ final class Mundo {
 
     void cerrar() { generacion++; hilo.shutdownNow(); }
 
-    /** Pide las zonas que faltan alrededor y suelta las lejanas. */
-    void actualizar(float px, float pz) {
+    /** Pide las zonas que faltan en un cuadro de 5 x 5 (2 km de lado) y suelta las lejanas. */
+    void actualizar(float px, float pz, float adelanteX, float adelanteZ) {
         int ci = Math.round(px / TAM), cj = Math.round(pz / TAM);
+        // zona a la que se va, para cargar antes lo que viene
+        int ai = Math.round((px + adelanteX) / TAM), aj = Math.round((pz + adelanteZ) / TAM);
         for (Iterator<Zona> it = zonas.values().iterator(); it.hasNext(); ) {
             Zona z = it.next();
-            if (Math.abs(z.i - ci) > 1 || Math.abs(z.j - cj) > 1) {
+            if (Math.abs(z.i - ci) > RADIO || Math.abs(z.j - cj) > RADIO) {
                 if (z.vbo != 0) borrar.add(z.vbo);
                 it.remove();
             }
         }
-        int[][] orden = {{0, 0}, {0, -1}, {1, 0}, {-1, 0}, {0, 1}, {1, -1}, {-1, -1}, {1, 1}, {-1, 1}};
-        for (int[] d : orden) {
-            final int i = ci + d[0], j = cj + d[1], g = generacion;
+        if (pidiendo.size() >= 2) return;  // la cola se mantiene corta para poder cambiar de prioridad
+        List<int[]> faltan = new ArrayList<>();
+        for (int di = -RADIO; di <= RADIO; di++)
+            for (int dj = -RADIO; dj <= RADIO; dj++) {
+                int i = ci + di, j = cj + dj;
+                boolean cerca = Math.max(Math.abs(i - ci), Math.abs(j - cj)) <= 1 || Math.max(Math.abs(i - ai), Math.abs(j - aj)) <= 1;
+                Zona z = zonas.get(clave(i, j));
+                if (z != null && (!z.ligera || !cerca)) continue;
+                int orden = Math.abs(i - ci) + Math.abs(j - cj) + Math.abs(i - ai) + Math.abs(j - aj);
+                // primero que no queden huecos; mejorar el detalle va después
+                faltan.add(new int[]{i, j, cerca ? 0 : 1, orden + (z != null ? 3 : 0)});
+            }
+        faltan.sort((a, b) -> a[3] - b[3]);
+        for (int[] f : faltan) {
+            if (pidiendo.size() >= 2) break;
+            final int i = f[0], j = f[1], g = generacion;
+            final boolean ligera = f[2] == 1;
             final long c = clave(i, j);
-            if (zonas.containsKey(c) || !pidiendo.add(c)) continue;
+            if (!pidiendo.add(c)) continue;
             hilo.execute(() -> {
                 try {
                     if (g != generacion) return;
-                    Zona z = cargar(i, j);
+                    Zona z = cargar(i, j, ligera);
                     if (g != generacion) return;
-                    if (z != null) { zonas.put(c, z); estado = ""; }
-                    else {
+                    if (z != null) {
+                        Zona vieja = zonas.put(c, z);
+                        if (vieja != null && vieja.vbo != 0) borrar.add(vieja.vbo);
+                        estado = "";
+                    } else {
                         estado = "Los mapas no responden. Reintentando…";
-                        Thread.sleep(8000);
+                        Thread.sleep(6000);
                     }
                 } catch (Throwable e) {
                     android.util.Log.e("Viaje", "Zona", e);
@@ -171,25 +193,71 @@ final class Mundo {
     // ---------- descarga ----------
     private String nombre(int i, int j) { return String.format(Locale.US, "z2_%.3f_%.3f_%d_%d", lat0, lon0, i, j); }
 
+    private static String consulta(String caja) {
+        return "[out:json][timeout:50];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
+                + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
+                + ";node[\"highway\"~\"^(traffic_signals|crossing|stop|give_way)$\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
+    }
+
+    private byte[] overpass(String q) throws Exception {
+        byte[] b = null;
+        for (int s = 0; s < SERVIDORES.length && b == null; s++)
+            b = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
+        turno++;
+        return b;
+    }
+
+    private String caja(float x0, float x1, float z0, float z1) {
+        return String.format(Locale.US, "(%f,%f,%f,%f)", lat(z1), lon(x0), lat(z0), lon(x1));
+    }
+
+    /** Pide de una vez un bloque de 3 x 3 zonas y lo reparte en la caché: nueve veces menos peticiones. */
+    private boolean bloque(int i, int j) {
+        int bi = Math.floorDiv(i + 1, 3) * 3, bj = Math.floorDiv(j + 1, 3) * 3;
+        try {
+            byte[] b = overpass(consulta(caja((bi - 1.5f) * TAM, (bi + 1.5f) * TAM, (bj - 1.5f) * TAM, (bj + 1.5f) * TAM)));
+            if (b == null) return false;
+            JSONArray e = new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
+            if (e.length() == 0) return false;
+            float[][] limites = new float[e.length()][];
+            for (int n = 0; n < e.length(); n++) {
+                JSONObject o = e.getJSONObject(n);
+                JSONArray g = o.optJSONArray("geometry");
+                float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                for (int q = 0; q < (g == null ? 1 : g.length()); q++) {
+                    JSONObject p = g == null ? o : g.getJSONObject(q);
+                    float x = x(p.getDouble("lon")), z = z(p.getDouble("lat"));
+                    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+                }
+                limites[n] = new float[]{x0, x1, z0, z1};
+            }
+            float h = TAM / 2;
+            for (int a = bi - 1; a <= bi + 1; a++)
+                for (int c = bj - 1; c <= bj + 1; c++) {
+                    JSONArray parte = new JSONArray();
+                    for (int n = 0; n < e.length(); n++) {
+                        float[] l = limites[n];
+                        if (l[1] >= a * TAM - h && l[0] <= a * TAM + h && l[3] >= c * TAM - h && l[2] <= c * TAM + h) parte.put(e.getJSONObject(n));
+                    }
+                    Red.guardar("s" + nombre(a, c), new JSONObject().put("elements", parte).toString().getBytes("UTF-8"));
+                }
+            return true;
+        } catch (Exception | OutOfMemoryError ex) {
+            android.util.Log.w("Viaje", "Bloque: " + ex);
+            return false;
+        }
+    }
+
     private JSONArray osm(int i, int j) throws Exception {
-        // caché nueva (con pasos de cebra y señales); la anterior sirve si no hay conexión
+        // caché con pasos de cebra y señales; la anterior sirve si no hay conexión
         String nuevo = "s" + nombre(i, j);
         byte[] b = Red.guardado(nuevo);
+        if (b == null && bloque(i, j)) b = Red.guardado(nuevo);
         if (b == null) {
-            float cx = i * TAM, cz = j * TAM, h = TAM / 2;
-            String caja = String.format(Locale.US, "(%f,%f,%f,%f)", lat(cz + h), lon(cx - h), lat(cz - h), lon(cx + h));
-            String q = "[out:json][timeout:25];(way[\"highway\"]" + caja + ";way[\"building\"]" + caja
-                    + ";way[\"building:part\"]" + caja + ";node[\"natural\"=\"tree\"]" + caja
-                    + ";node[\"highway\"~\"^(traffic_signals|crossing|stop|give_way)$\"]" + caja + ";way[\"natural\"=\"water\"]" + caja + ";);out tags geom;";
-            for (int s = 0; s < SERVIDORES.length && b == null; s++)
-                b = Red.pedir(SERVIDORES[(s + turno) % SERVIDORES.length], "data=" + URLEncoder.encode(q, "UTF-8"));
-            turno++;
+            float h = TAM / 2;
+            b = overpass(consulta(caja(i * TAM - h, i * TAM + h, j * TAM - h, j * TAM + h)));
             if (b == null) b = Red.guardado(nombre(i, j));
-            else {
-                JSONArray e = new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
-                if (e.length() > 0) Red.guardar(nuevo, b);
-                return e;
-            }
+            else if (new JSONObject(new String(b, "UTF-8")).getJSONArray("elements").length() > 0) Red.guardar(nuevo, b);
             if (b == null) return null;
         }
         return new JSONObject(new String(b, "UTF-8")).getJSONArray("elements");
@@ -239,7 +307,7 @@ final class Mundo {
         return BitmapFactory.decodeByteArray(b, 0, b.length);
     }
 
-    private Zona cargar(int i, int j) throws Exception {
+    private Zona cargar(int i, int j, boolean ligera) throws Exception {
         JSONArray e = osm(i, j);
         if (e == null) return null;
         float m = TAM / 2 + 60, cx = i * TAM, cz = j * TAM;
@@ -254,24 +322,31 @@ final class Mundo {
                 JSONObject o = lista.getJSONObject(n);
                 if (!"way".equals(o.optString("type")) || vistos.add(o.optLong("id"))) todo.put(o);
             }
-        return new Constructor(this, i, j).construir(todo, foto(i, j));
+        return new Constructor(this, i, j, ligera).construir(todo, foto(i, j));
     }
 
-    /** Guarda en el móvil las zonas de alrededor para jugar sin conexión. */
-    void descargar(float px, float pz) {
+    /** Guarda en el móvil todo lo que hay en un radio de zonas, para jugar sin conexión. */
+    void descargar(float px, float pz, int radio) {
         final int ci = Math.round(px / TAM), cj = Math.round(pz / TAM), g = generacion;
-        hilo.execute(() -> {
-            int n = 0, mal = 0;
-            for (int i = ci - 3; i <= ci + 3; i++)
-                for (int j = cj - 3; j <= cj + 3; j++) {
+        new Thread(() -> {
+            int total = (2 * radio + 1) * (2 * radio + 1), n = 0, mal = 0;
+            for (int i = ci - radio; i <= ci + radio; i++)
+                for (int j = cj - radio; j <= cj + radio; j++) {
                     if (g != generacion) return;
-                    estado = "Descargando zona " + (++n) + " de 49";
+                    estado = "Descargando " + (++n) + " de " + total + (mal > 0 ? " (" + mal + " fallos)" : "");
                     try {
-                        if (cargar(i, j) == null) mal++;
-                        Thread.sleep(800);
+                        boolean habia = Red.guardado("s" + nombre(i, j)) != null;
+                        JSONArray e = osm(i, j);
+                        float m = TAM / 2 + 60, cx = i * TAM, cz = j * TAM;
+                        for (int X = (int) tx(lon(cx - m)); X <= (int) tx(lon(cx + m)); X++)
+                            for (int Y = (int) ty(lat(cz - m)); Y <= (int) ty(lat(cz + m)); Y++) cargarAltura(X, Y);
+                        if (e == null || foto(i, j) == null) mal++;
+                        if (!habia) Thread.sleep(600);
                     } catch (Exception ex) { mal++; }
                 }
-            estado = mal == 0 ? "" : "Descarga terminada; fallaron " + mal + " zonas";
-        });
+            estado = mal == 0 ? "Ciudad descargada" : "Descarga terminada; fallaron " + mal + " zonas. Repítela para completarlas.";
+            try { Thread.sleep(5000); } catch (InterruptedException ignored) { }
+            estado = "";
+        }, "descarga").start();
     }
 }
