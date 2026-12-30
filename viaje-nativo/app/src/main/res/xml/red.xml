@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- El servidor LiDAR del IGN usa una raíz (HARICA 2021) que los Android antiguos no traen. -->
+    <domain-config>
+        <domain includeSubdomains="true">idee.es</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/harica_rsa_2021" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
