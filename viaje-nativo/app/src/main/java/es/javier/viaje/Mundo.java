@@ -373,6 +373,7 @@ final class Mundo {
         byte[] b = Red.pedir(LASER + String.format(Locale.US, "&coverageId=%s&subset=Lat(%.6f,%.6f)&subset=Long(%.6f,%.6f)",
                 superficie ? "mds05" : "mdsn_e025", lat(cz + h), lat(cz - h), lon(cx - h), lon(cx + h)), null);
         r = Lidar.leer(b);
+        android.util.Log.w("Viaje", "LiDAR " + n + (r != null ? " ok " + r.ancho + "x" + r.alto : " sin datos"));
         if (r != null) Red.guardar(n, b);
         return r;
     }

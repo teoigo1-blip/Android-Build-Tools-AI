@@ -28,7 +28,7 @@ final class Red {
             }
             try (InputStream in = c.getInputStream()) { return leer(in); }
         } catch (Exception e) {
-            android.util.Log.w("Viaje", "Red: " + e);
+            android.util.Log.w("Viaje", "Red: " + url.split("\\?")[0] + " " + e);
             return null;
         } finally {
             if (c != null) c.disconnect();
