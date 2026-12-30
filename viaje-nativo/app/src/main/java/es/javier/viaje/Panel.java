@@ -152,7 +152,7 @@ final class Panel extends View {
         }
         if (ca != null) carrera(c, ca, w, h);
         if (mostrarFps) texto(c, dibujo.fps + " fps", 14 * d, h - b[0][2] * 2 - 46 * d, 11, Paint.Align.LEFT);
-        texto(c, "© OpenStreetMap · PNOA © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
+        texto(c, "© OpenStreetMap · PNOA y LiDAR © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
         postInvalidateDelayed(66);
     }
 

@@ -355,7 +355,26 @@ final class Mundo {
                 JSONObject o = lista.getJSONObject(n);
                 if (!"way".equals(o.optString("type")) || vistos.add(o.optLong("id"))) todo.put(o);
             }
-        return new Constructor(this, i, j, ligera).construir(todo, foto(i, j));
+        Constructor k = new Constructor(this, i, j, ligera);
+        k.edificios = laser(i, j, false);
+        k.superficie = ligera ? null : laser(i, j, true);
+        return k.construir(todo, foto(i, j));
+    }
+
+    private static final String LASER = "https://wcs-mds.idee.es/mds?service=WCS&version=2.0.1&request=GetCoverage&format=image/tiff"
+            + "&subsettingCrs=http://www.opengis.net/def/crs/EPSG/0/4258&outputCrs=http://www.opengis.net/def/crs/EPSG/0/4258";
+
+    /** Alturas LiDAR del IGN alrededor de la zona: de los edificios sobre el suelo, o de la superficie (puentes). Solo España. */
+    private Lidar laser(int i, int j, boolean superficie) {
+        String n = (superficie ? "mds_" : "lidar_") + nombre(i, j);
+        Lidar r = Lidar.leer(Red.guardado(n));
+        if (r != null) return r;
+        float h = TAM / 2 + 150, cx = i * TAM, cz = j * TAM;
+        byte[] b = Red.pedir(LASER + String.format(Locale.US, "&coverageId=%s&subset=Lat(%.6f,%.6f)&subset=Long(%.6f,%.6f)",
+                superficie ? "mds05" : "mdsn_e025", lat(cz + h), lat(cz - h), lon(cx - h), lon(cx + h)), null);
+        r = Lidar.leer(b);
+        if (r != null) Red.guardar(n, b);
+        return r;
     }
 
     /** Guarda en el móvil todo lo que hay en un radio de zonas, para jugar sin conexión. */
@@ -373,6 +392,8 @@ final class Mundo {
                         float m = TAM / 2 + 60, cx = i * TAM, cz = j * TAM;
                         for (int X = (int) tx(lon(cx - m)); X <= (int) tx(lon(cx + m)); X++)
                             for (int Y = (int) ty(lat(cz - m)); Y <= (int) ty(lat(cz + m)); Y++) cargarAltura(X, Y);
+                        laser(i, j, false);
+                        laser(i, j, true);
                         if (e == null || foto(i, j) == null) mal++;
                         if (!habia) Thread.sleep(600);
                     } catch (Exception ex) { mal++; }

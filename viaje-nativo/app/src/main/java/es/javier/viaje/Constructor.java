@@ -66,6 +66,29 @@ final class Constructor {
     }
 
     private Bitmap aerea;
+    /** Alturas medidas con láser; pueden faltar (fuera de España o sin conexión). */
+    Lidar edificios, superficie;
+
+    /** Altura medida del edificio sobre el suelo, o 0 si el láser no lo vio. */
+    private float alturaLaser(List<float[]> r) {
+        if (edificios == null) return 0;
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        for (float[] q : r) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+        float[] poli = plano(r);
+        float paso = Math.max(2.5f, Math.max(x1 - x0, z1 - z0) / 24);
+        List<Float> v = new ArrayList<>();
+        int dentro = 0;
+        for (float x = x0 + paso / 2; x < x1; x += paso)
+            for (float z = z0 + paso / 2; z < z1; z += paso) {
+                if (!dentro(x, z, poli)) continue;
+                dentro++;
+                float h = edificios.en(mundo.lat(z), mundo.lon(x));
+                if (h >= 2) v.add(h);
+            }
+        if (v.size() < 2 || v.size() < dentro / 4) return 0;
+        Collections.sort(v);
+        return v.get((int) (v.size() * .6f));
+    }
     private static final int[] BLANCOS = {0xf4f1ea, 0xefe9dc, 0xf7f5f0, 0xeadfc8, 0xf2ece0, 0xe4c58a, 0xf6f3ee};
 
     /** Color medio de la foto aérea alrededor de un punto, o el dado si no hay foto. */
@@ -591,6 +614,12 @@ final class Constructor {
         float altura = (float) t.optDouble("height", 0);
         int plantas = Math.max(parte ? 1 : 2, altura > 0 ? Math.round(altura / 3.2f) : t.optInt("building:levels", 4 + n % 3));
         float h = altura > 0 ? altura : 3.5f + (plantas - 1) * 3.2f;
+        // lo medido manda sobre lo anotado o inventado
+        float medida = alturaLaser(r);
+        if (medida > 0) {
+            h = Math.max(3.2f, medida);
+            plantas = Math.max(1, Math.round((h - 3.5f) / 3.2f) + 1);
+        }
         if (Float.isNaN(h) || h <= base) h = base + 3.2f;
         float[] c = centro(r);
         float suelo = mundo.alt(c[0], c[1]), y0 = suelo + base, yt = suelo + h;
@@ -1078,6 +1107,28 @@ final class Constructor {
             }
             hecho += l;
         }
+        // perfil real del tablero según el modelo de superficie, suavizado
+        int muestras = Math.max(2, (int) (total / 4) + 1);
+        float[] real = null;
+        float mayor = 0;
+        if (superficie != null) {
+            float[] z = new float[muestras];
+            boolean completo = true;
+            for (int q = 0; q < muestras; q++) {
+                float[] c = enLinea(linea, total * q / (muestras - 1));
+                z[q] = superficie.en(mundo.lat(c[1]), mundo.lon(c[0]));
+                if (Float.isNaN(z[q])) completo = false;
+            }
+            if (completo) {
+                real = new float[muestras];
+                for (int q = 0; q < muestras; q++) {
+                    float a = z[Math.max(0, q - 1)], b = z[q], c = z[Math.min(muestras - 1, q + 1)];
+                    float medio = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+                    real[q] = Math.max(0, Math.min(14, medio - z[0] - (z[muestras - 1] - z[0]) * q / (muestras - 1)));
+                    mayor = Math.max(mayor, real[q]);
+                }
+            }
+        }
         float ancho = ancho(t);
         int carriles = carriles(t), limite = 50;
         try { limite = Integer.parseInt(t.optString("maxspeed").trim()); } catch (NumberFormatException ignored) { }
@@ -1096,8 +1147,8 @@ final class Constructor {
                 if (!mio(mx, mz)) continue;
                 Mundo.Tunel s = new Mundo.Tunel();
                 s.ax = ax; s.az = az; s.bx = bx; s.bz = bz; s.ancho = ancho;
-                s.ya = Math.max(h0 + (h1 - h0) * d0 / total + Math.min(tope, .09f * Math.min(d0, total - d0)), mundo.alt(ax, az) + .16f);
-                s.yb = Math.max(h0 + (h1 - h0) * d1 / total + Math.min(tope, .09f * Math.min(d1, total - d1)), mundo.alt(bx, bz) + .16f);
+                s.ya = Math.max(h0 + (h1 - h0) * d0 / total + lomo(real, mayor, tope, d0, total), mundo.alt(ax, az) + .16f);
+                s.yb = Math.max(h0 + (h1 - h0) * d1 / total + lomo(real, mayor, tope, d1, total), mundo.alt(bx, bz) + .16f);
                 zona.puentes.add(s);
                 Mundo.Calle c = new Mundo.Calle();
                 c.ax = ax; c.az = az; c.bx = bx; c.bz = bz; c.ancho = ancho; c.limite = limite; c.coche = true;
@@ -1113,6 +1164,26 @@ final class Constructor {
             }
             hecho += l;
         }
+    }
+
+    /** Cuánto sube el tablero sobre la recta entre estribos: lo medido y, si no se ve, una estimación. */
+    private static float lomo(float[] real, float mayor, float tope, float d, float total) {
+        float rampa = .09f * Math.min(d, total - d);
+        if (real == null || mayor < 2) return Math.min(tope, rampa);
+        float k = d / total * (real.length - 1);
+        int i = Math.min(real.length - 2, (int) k);
+        float medido = real[i] + (real[i + 1] - real[i]) * (k - i);
+        return Math.max(medido, Math.min(1.2f, rampa));
+    }
+
+    private static float[] enLinea(List<float[]> linea, float s) {
+        for (int i = 1; i < linea.size(); i++) {
+            float[] a = linea.get(i - 1), b = linea.get(i);
+            float l = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (s <= l && l > 0) return new float[]{a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l};
+            s -= l;
+        }
+        return linea.get(linea.size() - 1);
     }
 
     /** Cinta entre dos separaciones laterales, a una altura sobre el tablero. */

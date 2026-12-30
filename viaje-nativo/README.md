@@ -18,3 +18,9 @@ La versión web sigue en `../viaje-por-la-peninsula/`.
 - Tejados y campo con el color de la foto aérea; fachadas encaladas en el sur.
 
 Sin probar en móviles reales: el multijugador entre dos teléfonos.
+
+## 3.2
+
+- Alturas de los edificios medidas con láser: modelo MDSn de edificación (2,5 m) del IGN, pedido por zonas a su servicio WCS y guardado en el móvil.
+- Perfil de los puentes a partir del modelo de superficie de 5 m; si no lo ve, se estima.
+- Datos de la primera cobertura LiDAR: lo construido después no aparece medido. Solo España.
