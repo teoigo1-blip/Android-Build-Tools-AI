@@ -18,6 +18,7 @@ jobs:
           # centro de Málaga (Larios) en ETRS89 UTM 30N: unos 400 m de lado
           curl -sS -m 90 -D a.h "$U&request=GetCoverage&coverageId=mdsn_e025&format=image/tiff&subset=x(373000,373400)&subset=y(4064400,4064800)" -o utm.bin || true
           curl -sS -m 90 -D b.h "$U&request=GetCoverage&coverageId=mdsn_e025&format=image/tiff&subsettingCrs=http://www.opengis.net/def/crs/EPSG/0/4258&outputCrs=http://www.opengis.net/def/crs/EPSG/0/4258&subset=Lat(36.718,36.722)&subset=Long(-4.423,-4.418)" -o geo.bin || true
+          curl -sS -m 90 "$U&request=GetCoverage&coverageId=mds05&format=image/tiff&subsettingCrs=http://www.opengis.net/def/crs/EPSG/0/4258&outputCrs=http://www.opengis.net/def/crs/EPSG/0/4258&subset=Lat(36.716,36.720)&subset=Long(-4.427,-4.422)" -o mds.bin || true
           ls -l
       - name: Publicar resultado
         run: |
