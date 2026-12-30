@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
         dibujo.giroModelo = ajustes.getInt("giro", 0);
         juego.conTrafico = ajustes.getBoolean("trafico", true);
         sonido = ajustes.getBoolean("sonido", true);
+        motor.musica = ajustes.getBoolean("musica", true);
         dibujo.calidad = ajustes.getInt("calidad", 2);
         dibujo.automatica = ajustes.getBoolean("automatica", true) && !getIntent().getBooleanExtra("prueba", false);
         if (android.os.Build.VERSION.SDK_INT >= 28)
@@ -644,10 +645,10 @@ public class MainActivity extends Activity {
 
     private void opciones() {
         String[] n = {"Limitar a la velocidad de la vía", "Frenar en semáforos en rojo", "Voz del GPS", "Sombras", "Mostrar fps",
-                "Asfalto mojado", "Lluvia", "Tráfico", "Sonido del motor", "Resolución automática", "Girar inclinando el móvil", "Ayuda para ir recto"};
+                "Asfalto mojado", "Lluvia", "Tráfico", "Sonido del motor", "Resolución automática", "Girar inclinando el móvil", "Ayuda para ir recto", "Música en las carreras"};
         boolean[] v = {juego.limitar, juego.semaforos, voz, dibujo.sombras, panel.mostrarFps, dibujo.mojado, dibujo.lluvia,
-                juego.conTrafico, sonido, dibujo.automatica, juego.inclinar, juego.ayuda};
-        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "mojado", "lluvia", "trafico", "sonido", "automatica", "inclinar", "ayuda"};
+                juego.conTrafico, sonido, dibujo.automatica, juego.inclinar, juego.ayuda, motor.musica};
+        String[] k = {"limitar", "semaforos", "voz", "sombras", "fps", "mojado", "lluvia", "trafico", "sonido", "automatica", "inclinar", "ayuda", "musica"};
         new AlertDialog.Builder(this).setTitle("Ajustes").setMultiChoiceItems(n, v, (d, i, on) -> {
             switch (i) {
                 case 0: juego.limitar = on; break;
@@ -661,7 +662,8 @@ public class MainActivity extends Activity {
                 case 8: sonido = on; if (on) motor.arrancar(); else motor.parar(); break;
                 case 9: dibujo.automatica = on; break;
                 case 10: juego.inclinar = on; sensor(on); break;
-                default: juego.ayuda = on;
+                case 11: juego.ayuda = on; break;
+                default: motor.musica = on;
             }
             ajustes.edit().putBoolean(k[i], on).apply();
         }).setPositiveButton("Hecho", null).show();

@@ -101,8 +101,7 @@ final class Panel extends View {
     @Override
     protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
-        texto(c, String.valueOf(Math.round(Math.abs(juego.vel) * 3.6f)), 14 * d, 62 * d, 46, Paint.Align.LEFT);
-        texto(c, "km/h", 16 * d, 82 * d, 14, Paint.Align.LEFT);
+        cuentavueltas(c, 58 * d, 54 * d, 44 * d);
         Carrera ca = juego.carrera;
         // depósito de nitro
         p.setStyle(Paint.Style.FILL);
@@ -138,6 +137,8 @@ final class Panel extends View {
         texto(c, "NITRO", b[4][0], b[4][1] + 5 * d, 13, Paint.Align.CENTER);
         circulo(c, b[5][0], b[5][1], b[5][2], juego.botonDerrape ? 0xccf4581c : 0x66000000);
         texto(c, "DERRAPE", b[5][0], b[5][1] + 4 * d, 11, Paint.Align.CENTER);
+        if (juego.puntos > 0) texto(c, juego.puntos + " pts", w - 14 * d, 232 * d, 17, Paint.Align.RIGHT);
+        if (juego.rotuloTiempo > 0) texto(c, juego.rotulo, w / 2, h * .42f, 22, Paint.Align.CENTER);
         String aviso = juego.mundo.estado.isEmpty() ? juego.aviso : juego.mundo.estado;
         if (!aviso.isEmpty()) {
             p.setTextSize(14 * d);
@@ -154,6 +155,23 @@ final class Panel extends View {
         if (mostrarFps) texto(c, dibujo.fps + " fps", 14 * d, h - b[0][2] * 2 - 46 * d, 11, Paint.Align.LEFT);
         texto(c, "© OpenStreetMap · PNOA y LiDAR © IGN (CC BY 4.0)", w / 2, h - 10 * d, 9, Paint.Align.CENTER);
         postInvalidateDelayed(66);
+    }
+
+    /** Velocímetro redondo con arco de revoluciones y marcha. */
+    private void cuentavueltas(Canvas c, float x, float y, float r) {
+        circulo(c, x, y, r + 6 * d, 0x99080a10);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(6 * d);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        float rpm = juego.rpm;
+        for (int i = 0; i < 27; i++) {
+            float f = i / 26f;
+            p.setColor(f <= rpm ? (f > .82f ? 0xffff3b30 : f > .6f ? 0xffffb020 : 0xff27c7ff) : 0x44ffffff);
+            c.drawArc(x - r, y - r, x + r, y + r, 135 + i * 10, 7, false, p);
+        }
+        texto(c, String.valueOf(Math.round(Math.abs(juego.vel) * 3.6f)), x, y + 7 * d, 27, Paint.Align.CENTER);
+        texto(c, "km/h", x, y + 20 * d, 9, Paint.Align.CENTER);
+        texto(c, juego.vel < -.5f ? "R" : String.valueOf(juego.marcha), x, y + 41 * d, 17, Paint.Align.CENTER);
     }
 
     private void carrera(Canvas c, Carrera ca, float w, float h) {

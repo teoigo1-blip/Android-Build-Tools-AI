@@ -4,7 +4,7 @@ import java.util.*;
 
 /** Coches que circulan por las calles cercanas, respetando semáforos. */
 final class Trafico {
-    static final class Otro { Mundo.Calle c; float s, v, x, z, y, ang; int tipo; boolean atras; }
+    static final class Otro { Mundo.Calle c; float s, v, x, z, y, ang; int tipo; boolean atras, pasado; }
 
     final List<Otro> coches = new ArrayList<>();
     private final Random azar = new Random(7);
@@ -24,7 +24,7 @@ final class Trafico {
         for (int k = 0; k < 3 && coches.size() < 14; k++) {
             Otro o = new Otro();
             o.c = cerca.get(azar.nextInt(cerca.size()));
-            o.tipo = 1 + azar.nextInt(4);
+            o.tipo = 1 + azar.nextInt(8);
             o.atras = o.c.sentido == 0 && azar.nextBoolean();
             o.s = azar.nextFloat() * largo(o.c);
             situar(j, o);

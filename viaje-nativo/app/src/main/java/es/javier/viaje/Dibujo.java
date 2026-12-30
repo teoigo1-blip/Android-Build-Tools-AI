@@ -26,7 +26,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
     private int vboPista, nPista, vboHuellas, nHuellasG, versionHuellas = -1, vboFuego, nFuego, fuegoCargado = -1;
     private Carrera pistaDe;
     private int pistaGen = -1;
-    private final int[] vboOtros = new int[5], nOtros = new int[5];
+    private final int[] vboOtros = new int[9], nOtros = new int[9];
     private final float[] tun = new float[64], tunY = new float[48], faroles = new float[48];
     private int nTun, nFarol;
     private int progBrillo, progFinal;
@@ -161,10 +161,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         cocheCargado = -1;
         subido = null;
         rivales.clear();
-        vboPista = vboHuellas = vboFuego = 0;
+        vboPista = vboHuellas = vboFuego = vboFx = 0;
         pistaDe = null;
         versionHuellas = fuegoCargado = -1;
-        for (int i = 0; i < 5; i++) vboOtros[i] = 0;
+        for (int i = 0; i < 9; i++) vboOtros[i] = 0;
         // si se recrea el contexto hay que reconstruir las zonas
         boolean habia = false;
         for (Mundo.Zona z : juego.mundo.zonas.values()) if (z.vbo != 0) habia = true;
@@ -259,6 +259,32 @@ final class Dibujo implements GLSurfaceView.Renderer {
     }
 
     private double t0;
+    private final Efectos efectos = new Efectos();
+    private int vboFx;
+    private final FloatBuffer bufferFx = ByteBuffer.allocateDirect(220 * 6 * Malla.PASO * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+
+    /** Humo y chispas, mezclados sobre la escena ya dibujada. */
+    private void particulas() {
+        efectos.construir(vista[0], vista[4], vista[8], vista[1], vista[5], vista[9]);
+        if (efectos.vertices == 0) return;
+        bufferFx.clear();
+        bufferFx.put(efectos.datos, 0, efectos.vertices * Malla.PASO).position(0);
+        if (vboFx == 0) {
+            int[] b = new int[1];
+            GLES30.glGenBuffers(1, b, 0);
+            vboFx = b[0];
+        }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboFx);
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, efectos.vertices * Malla.PASO * 4, bufferFx, GLES30.GL_STREAM_DRAW);
+        GLES30.glUniformMatrix4fv(u(progMundo, "uM"), 1, false, identidad, 0);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+        GLES30.glDepthMask(false);
+        atributos(vboFx);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, efectos.vertices);
+        GLES30.glDepthMask(true);
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
 
     /** Llamas del nitro, con el coche en la matriz "modelo". */
     private void fuego(int um, double t) {
@@ -331,6 +357,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         juego.mojado = mojado || lluvia;
         juego.actualizar(dt, t);
+        efectos.actualizar(juego, dt);
 
         for (Integer b; (b = juego.mundo.borrar.poll()) != null; ) GLES30.glDeleteBuffers(1, new int[]{b}, 0);
         for (Mundo.Zona z : juego.mundo.zonas.values())
@@ -355,9 +382,9 @@ final class Dibujo implements GLSurfaceView.Renderer {
             cocheCargado = quiero;
             subido = imp;
         }
-        for (int i = 1; i < 5; i++)
+        for (int i = 1; i < 9; i++)
             if (vboOtros[i] == 0) {
-                float[] d = Coches.crear(new int[]{6, 6, 7, 8, 2}[i]);
+                float[] d = Coches.crear(new int[]{6, 6, 7, 2, 3, 15, 11, 5, 4}[i]);
                 vboOtros[i] = subir(d);
                 nOtros[i] = d.length / Malla.PASO;
             }
@@ -420,7 +447,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         camaraPuesta = juego.listo;
         // el campo de visión se abre con la velocidad
         Matrix.perspectiveM(proj, 0, 60 + Math.min(14, Math.abs(juego.vel) * .4f) + (juego.usandoNitro ? 9 : 0), ancho / (float) alto, .6f, 1300);
-        Matrix.setLookAtM(vista, 0, cx, cy, cz, x + fx * 8, y + 1.5f, z + fz * 8, 0, 1, 0);
+        // la cámara tiembla con el nitro, a toda velocidad y en los golpes
+        float tiembla = juego.golpe * .35f + (juego.usandoNitro ? .045f : 0) + Math.max(0, Math.abs(juego.vel) - 30) * .0012f;
+        float tx = (float) Math.sin(t * 53) * tiembla, ty = (float) Math.sin(t * 71 + 1) * tiembla;
+        Matrix.setLookAtM(vista, 0, cx + tx * fz, cy + ty, cz - tx * fx, x + fx * 8, y + 1.5f, z + fz * 8, 0, 1, 0);
         Matrix.multiplyMM(vp, 0, proj, 0, vista, 0);
 
         boolean hayRef = !juego.enTunel && (calidad == 2 || (calidad == 1 && (mojado || lluvia)));
@@ -430,6 +460,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         escenaL.usar();
         mundo(sol, t2, conSombra, t, false, hayRef);
+        particulas();
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
@@ -457,6 +488,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progFinal, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uLluvia"), lluvia && !juego.enTunel ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTiempo"), (float) (t % 100));
+        float rapido = Math.max(0, Math.min(1, (Math.abs(juego.vel) - 16) / 40f));
+        GLES30.glUniform1f(u(progFinal, "uVel"), calidad == 0 ? 0 : rapido);
+        GLES30.glUniform1f(u(progFinal, "uNitro"), calidad == 0 || !juego.usandoNitro ? 0 : 1);
+        GLES30.glUniform1f(u(progFinal, "uGolpe"), juego.golpe);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
     }

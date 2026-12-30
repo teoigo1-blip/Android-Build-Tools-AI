@@ -44,6 +44,16 @@ final class Juego {
     /** Solo al llegar a una boca o estando dentro se dibujan los túneles. */
     volatile boolean verTunel;
     final Trafico trafico = new Trafico();
+    /** Golpes dados (para chispas y sonido), fuerza de la sacudida, marcha y revoluciones de 0 a 1. */
+    volatile int golpes;
+    volatile float golpe;
+    volatile int marcha = 1;
+    volatile float rpm = .12f;
+    /** Puntos por derrapar y por pasar rozando. */
+    volatile int puntos, combo;
+    volatile String rotulo = "";
+    volatile float rotuloTiempo;
+    private float esperaGolpe;
     volatile boolean pruebaTunel;
 
     static final class Paso { double lat, lon; String tipo, giro, calle; }
@@ -165,10 +175,16 @@ final class Juego {
         float fx = (float) Math.sin(ang), fz = (float) Math.cos(ang);
         float nx = x + (fx * vel + fz * vl) * dt, nz = z + (fz * vel - fx * vl) * dt, s = vel >= 0 ? 2.2f : -2.2f;
         float hx = fx * s, hz = fz * s;
-        if (enTunel || libre(nx, nz, hx, hz)) { x = nx; z = nz; }
+        float impacto = Math.abs(vel);
+        esperaGolpe -= dt;
+        boolean choque = !enTunel && !libre(nx, nz, hx, hz);
+        if (choque && impacto > 6 && esperaGolpe <= 0) chocar(impacto);
+        if (!choque) { x = nx; z = nz; }
         else if (libre(nx, z, hx, hz) && Math.abs(nx - x) > .01f) { x = nx; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
         else if (libre(x, nz, hx, hz) && Math.abs(nz - z) > .01f) { z = nz; vel *= 1 - Math.min(.5f, 2.5f * dt); vl *= .8f; }
         else { vel *= -.2f; vl = 0; }
+        marchas(dt);
+        marcador(dt);
         if (derrapando && Math.abs(vl) > 2 && !enTunel) marcar(fx, fz);
         else rueda[0] = rueda[1] = null;
         if (ca != null) correr(ca, dt);
@@ -215,6 +231,13 @@ final class Juego {
             trafico.actualizar(this, dt, t);
             if (!enTunel) for (Trafico.Otro o : trafico.coches) {
                 float al = (o.x - x) * fx + (o.z - z) * fz, lat = Math.abs((o.x - x) * fz - (o.z - z) * fx);
+                if (!o.pasado && Math.abs(al) < 2.5f && lat >= 1.9f && lat < 3.4f && Math.abs(vel) > 17) {
+                    o.pasado = true;
+                    puntos += 500;
+                    nitro = Math.min(1, nitro + .15f);
+                    rotular("¡Por poco! +500");
+                }
+                if (Math.abs(al) < 4.3f && lat < 1.9f && al * vel > 0 && Math.abs(vel) > 8 && esperaGolpe <= 0) chocar(Math.abs(vel - o.v));
                 if (Math.abs(al) < 4.3f && lat < 1.9f && al * vel > 0) vel = Math.signum(vel) * Math.min(Math.abs(vel), Math.abs(o.v) * .6f);
             }
         } else trafico.coches.clear();
@@ -229,6 +252,51 @@ final class Juego {
         }
         if (cuadro % 6 == 0) aceraMeta = sobreAcera() ? .13f : 0;
         if (cuadro % 20 == 0) guiar();
+    }
+
+    private void chocar(float fuerza) {
+        golpes++;
+        golpe = Math.min(1, fuerza / 22);
+        esperaGolpe = .5f;
+        combo = 0;
+        derrape = 0;
+    }
+
+    private void rotular(String t) {
+        rotulo = t;
+        rotuloTiempo = 1.6f;
+    }
+
+    private float derrape;
+
+    private void marcador(float dt) {
+        golpe = Math.max(0, golpe - dt * 2.2f);
+        rotuloTiempo = Math.max(0, rotuloTiempo - dt);
+        if (derrapando && Math.abs(vl) > 2.5f) {
+            derrape += Math.abs(vl) * Math.abs(vel) * dt * 1.5f;
+            combo = 1 + (int) (derrape / 600);
+            rotular("Derrape " + ((int) derrape / 10 * 10) + (combo > 1 ? "  x" + Math.min(5, combo) : ""));
+        } else if (derrape > 0) {
+            int gana = (int) derrape / 10 * 10 * Math.min(5, Math.max(1, combo));
+            if (gana > 0) {
+                puntos += gana;
+                rotular("Derrape +" + gana);
+            }
+            derrape = 0;
+            combo = 0;
+        }
+    }
+
+    /** Caja de cambios de seis marchas, para el cuentarrevoluciones y el sonido. */
+    private void marchas(float dt) {
+        float v = Math.abs(vel) * 3.6f;
+        float[] tope = {0, 38, 68, 100, 138, 185, 265};
+        int m = marcha;
+        if (m < 6 && v > tope[m]) m++;
+        else if (m > 1 && v < tope[m - 1] - 9) m--;
+        marcha = m;
+        float objetivo = v < 2 ? (gas ? .45f : .12f) : Math.max(.2f, Math.min(1, .34f + .66f * (v - tope[m - 1]) / (tope[m] - tope[m - 1])));
+        rpm += (objetivo - rpm) * Math.min(1, dt * 10);
     }
 
     /** Hay una rampa de túnel justo delante y en la misma dirección. */
@@ -333,6 +401,7 @@ final class Juego {
             // choque entre coches: se separan y pierden algo de velocidad
             float dx = x - o.x, dz = z - o.z, d = (float) Math.hypot(dx, dz);
             if (d < 2.3f && d > .01f) {
+                if (esperaGolpe <= 0 && Math.abs(vel - o.v) > 4) chocar(Math.abs(vel - o.v));
                 float empuje = (2.3f - d) * .6f;
                 x += dx / d * empuje;
                 z += dz / d * empuje;

@@ -2,9 +2,9 @@ package es.javier.viaje;
 
 /** Carrocerías genéricas propias: secciones redondeadas unidas con normales suaves. */
 final class Coches {
-    static final int TOTAL = 11;
-    static final String[] NOMBRES = {"Deportivo", "Compacto", "Berlina", "Todoterreno", "Furgoneta", "Taxi", "Utilitario 5 puertas", "Compacto 5 puertas", "Compacto GT", "Coupé", "Superdeportivo"};
-    private static final int[] COLOR = {0xf4581c, 0x2f7fd1, 0xb8bcc4, 0x3c6b3f, 0xf2f2ee, 0xf4f4f4, 0xc7202c, 0x9ea3ab, 0x1c56b0, 0xf2c21a, 0x0e7d4a};
+    static final int TOTAL = 17;
+    static final String[] NOMBRES = {"Deportivo", "Compacto", "Berlina", "Todoterreno", "Furgoneta", "Taxi", "Utilitario 5 puertas", "Compacto 5 puertas", "Compacto GT", "Coupé", "Superdeportivo", "Muscle V8", "Descapotable", "Hot hatch RS", "Berlina deportiva", "Pick-up", "Hiperdeportivo"};
+    private static final int[] COLOR = {0xf4581c, 0x2f7fd1, 0xb8bcc4, 0x3c6b3f, 0xf2f2ee, 0xf4f4f4, 0xc7202c, 0x9ea3ab, 0x1c56b0, 0xf2c21a, 0x0e7d4a, 0x14161c, 0xb00d1e, 0xd8e020, 0x1a2f6e, 0x5a6472, 0x00a4c8};
     private static final int[] LUNA = {0x2e465c, 0x1a2a3a, 0x080c11, 0x93a9bd};
     // por sección: z, semiancho, bajo, alto
     private static final float[][] CUERPO = {
@@ -102,7 +102,26 @@ final class Coches {
             .35f, .96f, .38f, 1.14f, 1.78f, .75f, .96f, .38f, 1.13f, 1.52f, 1.12f, .96f, .39f, 1.12f, 1.12f,
             1.55f, .95f, .40f, 1.06f, 1.06f, 2.0f, .92f, .42f, .96f, .96f, 2.14f, .78f, .48f, .84f, .84f};
 
+    // capó largo y zaga corta
+    private static final float[] MUSCLE = {
+            -2.30f, .78f, .46f, .88f, .88f, -2.18f, .92f, .32f, 1.0f, 1.0f, -1.75f, .97f, .26f, 1.02f, 1.04f,
+            -1.3f, .97f, .25f, 1.0f, 1.22f, -.85f, .96f, .25f, .97f, 1.37f, -.35f, .95f, .25f, .95f, 1.38f,
+            0f, .95f, .25f, .94f, 1.30f, .45f, .96f, .25f, .94f, .98f, .8f, .96f, .25f, .94f, .94f,
+            1.70f, .97f, .26f, .90f, .90f, 2.20f, .93f, .29f, .82f, .82f, 2.36f, .84f, .36f, .72f, .72f};
+    // sin techo: el parabrisas y el arco antivuelco se añaden aparte
+    private static final float[] ROADSTER = {
+            -1.98f, .70f, .44f, .76f, .76f, -1.86f, .85f, .32f, .90f, .90f, -1.45f, .91f, .25f, .94f, .94f,
+            -1.0f, .91f, .24f, .90f, .91f, -.55f, .90f, .24f, .84f, .84f, 0f, .89f, .24f, .82f, .82f,
+            .45f, .89f, .24f, .84f, .84f, .7f, .90f, .24f, .86f, .86f, 1.05f, .91f, .25f, .84f, .84f,
+            1.50f, .90f, .26f, .75f, .75f, 1.90f, .85f, .28f, .64f, .64f, 2.05f, .70f, .33f, .52f, .52f};
+    private static final float[] PICKUP = {
+            -2.45f, .86f, .60f, 1.10f, 1.10f, -2.35f, .96f, .46f, 1.18f, 1.18f, -1.6f, .98f, .42f, 1.18f, 1.18f,
+            -.75f, .98f, .42f, 1.18f, 1.19f, -.62f, .97f, .42f, 1.18f, 1.80f, 0f, .97f, .42f, 1.17f, 1.86f,
+            .5f, .97f, .42f, 1.16f, 1.82f, .95f, .97f, .42f, 1.15f, 1.50f, 1.25f, .97f, .43f, 1.14f, 1.16f,
+            1.7f, .97f, .44f, 1.10f, 1.10f, 2.2f, .94f, .47f, 1.02f, 1.02f, 2.34f, .82f, .54f, .90f, .90f};
+
     private static final class Forma {
+        float ancho = 1;
         float[] perfil = HATCH;
         float largo = 1, alto = 1, pilarC = -1.22f, radio = .34f, eje = 1.30f;
     }
@@ -112,6 +131,12 @@ final class Coches {
         if (k == 0) { f.perfil = COUPE; f.pilarC = -.62f; f.eje = 1.36f; f.radio = .37f; }
         else if (k == 9) { f.perfil = COUPE; f.largo = 1.03f; f.alto = 1.02f; f.pilarC = -.7f; f.eje = 1.36f; f.radio = .36f; }
         else if (k == 10) { f.perfil = SUPER; f.pilarC = -.38f; f.eje = 1.40f; f.radio = .37f; }
+        else if (k == 11) { f.perfil = MUSCLE; f.pilarC = -.75f; f.eje = 1.44f; f.radio = .39f; }
+        else if (k == 12) { f.perfil = ROADSTER; f.pilarC = -.6f; f.eje = 1.30f; f.radio = .36f; }
+        else if (k == 13) { f.largo = 1.03f; f.alto = .93f; f.ancho = 1.05f; f.pilarC = -1.15f; f.eje = 1.34f; f.radio = .38f; }
+        else if (k == 14) { f.perfil = SEDAN; f.alto = .93f; f.ancho = 1.05f; f.pilarC = -.82f; f.eje = 1.42f; f.radio = .38f; }
+        else if (k == 15) { f.perfil = PICKUP; f.pilarC = -.55f; f.eje = 1.55f; f.radio = .46f; }
+        else if (k == 16) { f.perfil = SUPER; f.alto = .94f; f.ancho = 1.06f; f.largo = 1.04f; f.pilarC = -.38f; f.eje = 1.42f; f.radio = .39f; }
         else if (k == 3) { f.perfil = SUV; f.pilarC = -1.3f; f.eje = 1.38f; f.radio = .43f; }
         else if (k == 2 || k == 5) { f.perfil = SEDAN; f.pilarC = -.82f; f.eje = 1.40f; f.radio = .35f; }
         else if (k == 7) { f.largo = 1.05f; f.alto = .985f; f.pilarC = -1.08f; f.eje = 1.36f; f.radio = .35f; }
@@ -136,7 +161,7 @@ final class Coches {
 
     /** Media sección (lado derecho), de los bajos al centro del techo, con el hueco de las ruedas. */
     private static float[][] anillo(Forma f, float z) {
-        float w = curva(f.perfil, z, 1), bajo = curva(f.perfil, z, 2), cintura = curva(f.perfil, z, 3) * f.alto;
+        float w = curva(f.perfil, z, 1) * f.ancho, bajo = curva(f.perfil, z, 2), cintura = curva(f.perfil, z, 3) * f.alto;
         float techo = Math.max(cintura, curva(f.perfil, z, 4) * f.alto), cab = Math.min(1, (techo - cintura) / .3f);
         float rt = w * .74f;
         float[][] r = {{0, bajo}, {w * .8f, bajo}, {w * .965f, bajo + .14f}, {w, bajo + (cintura - bajo) * .62f},
@@ -160,7 +185,7 @@ final class Coches {
         Forma f = forma(k);
         float[] p = f.perfil;
         float atras = p[0], delante = p[p.length - 5];
-        int n = detalle ? 72 : 18;
+        int n = detalle ? 104 : 18;
         float[] zs = new float[n];
         float[][][][] v = new float[2][n][PUNTOS][];
         for (int i = 0; i < n; i++) {
@@ -218,12 +243,12 @@ final class Coches {
                 }
             }
         }
-        float eje = f.eje * f.largo, r = f.radio, w = curva(p, f.eje, 1);
+        float eje = f.eje * f.largo, r = f.radio, w = curva(p, f.eje, 1) * f.ancho;
         float za = atras * f.largo, zd = delante * f.largo;
         for (int l = -1; l <= 1; l += 2)
             for (float z : new float[]{-eje, eje}) {
                 if (detalle) {
-                    paso(m, l, z, r - .005f, curva(p, z / f.largo, 1) * .975f, curva(p, z / f.largo, 3) * f.alto - .02f);
+                    paso(m, l, z, r - .005f, curva(p, z / f.largo, 1) * f.ancho * .975f, curva(p, z / f.largo, 3) * f.alto - .02f);
                     llanta(m, l * (w - .12f), r, z, r, .24f, Tuning.LLANTA[tu.v[Tuning.LLANTAS]], true);
                 } else m.caja(l * (w - .12f), r, z, .24f, r * 1.75f, r * 1.75f, 0x0e0f12, Malla.LISO);
             }
@@ -242,22 +267,74 @@ final class Coches {
         else tubo(m, .5f, .4f, za - .02f, .04f);
         // retrovisores, tiradores, juntas de puertas y antena
         for (int l = -1; l <= 1; l += 2) {
-            float cint = curva(p, .82f, 3) * f.alto, ancho = curva(p, .82f, 1);
+            float cint = curva(p, .82f, 3) * f.alto, ancho = curva(p, .82f, 1) * f.ancho;
             m.caja(l * (ancho + .04f), cint + .04f, .82f * f.largo, .14f, .035f, .06f, 0x101114, Malla.LISO);
             m.caja(l * (ancho + .13f), cint + .09f, .8f * f.largo, .16f, .11f, .1f, color, pintura);
             m.caja(l * (ancho + .13f), cint + .09f, .8f * f.largo - .053f, .13f, .085f, .008f, 0x223447, Malla.CRISTAL);
             for (float z : new float[]{.12f, -.72f})
-                m.caja(l * (curva(p, z, 1) * .98f + .008f), curva(p, z, 3) * f.alto - .13f, z * f.largo, .02f, .032f, .15f, 0x1b1d21, Malla.PINTURA);
+                m.caja(l * (curva(p, z, 1) * f.ancho * .98f + .008f), curva(p, z, 3) * f.alto - .13f, z * f.largo, .02f, .032f, .15f, 0x1b1d21, Malla.PINTURA);
             for (float z : new float[]{.86f, -.12f, -.95f}) {
                 float y1 = curva(p, z, 3) * f.alto - .03f, y0 = z < -.9f ? .7f : .4f;
-                m.caja(l * (curva(p, z, 1) * .995f), (y0 + y1) / 2, z * f.largo, .008f, y1 - y0, .012f, 0x101114, Malla.LISO);
+                m.caja(l * (curva(p, z, 1) * f.ancho * .995f), (y0 + y1) / 2, z * f.largo, .008f, y1 - y0, .012f, 0x101114, Malla.LISO);
             }
         }
         accesorios(m, k, f, tu, color, pintura, tinta);
-        float zt = (k == 2 || k == 5) ? -.55f : k == 0 || k == 9 || k == 10 ? -.45f : -1.25f;
-        float alto = curva(p, zt, 4) * f.alto;
-        m.caja(0, alto + .055f, zt * f.largo, .035f, .07f, .18f, 0x101114, Malla.PINTURA);
+        if (k != 12) {
+            float zt = (k == 2 || k == 5 || k == 14) ? -.55f : k == 15 ? -.3f : k == 0 || k == 9 || k == 10 || k == 11 || k == 16 ? -.45f : -1.25f;
+            float alto = curva(p, zt, 4) * f.alto;
+            m.caja(0, alto + .055f, zt * f.largo, .035f, .07f, .18f, 0x101114, Malla.PINTURA);
+        }
+        extras(m, k, f, color, pintura, tu.v[Tuning.ALERON] == 0);
         if (k == 5) m.caja(0, curva(p, -.2f, 4) * f.alto + .12f, -.2f, .5f, .17f, .26f, 0x33ff66, Malla.LUZ);
+    }
+
+    /** Piezas propias de cada modelo. */
+    private static void extras(Malla m, int k, Forma f, int color, int pintura, boolean sinAleron) {
+        float[] p = f.perfil;
+        float atras = p[0] * f.largo, delante = p[p.length - 5] * f.largo;
+        if (k == 11) {
+            m.caja(0, .97f, 1.35f, .52f, .1f, .8f, 0x0d0e11, Malla.PINTURA);
+            for (int l = -1; l <= 1; l += 2) m.caja(l * .2f, .958f, 1.35f, .1f, .01f, 1.9f, 0xf4f4f4, pintura);
+            for (int l = -1; l <= 1; l += 2) for (int i = 0; i < 3; i++) tubo(m, l * (.34f + i * .13f), .78f, delante + .03f, .045f);
+            if (sinAleron) m.caja(0, 1.06f, atras + .2f, 1.6f, .05f, .24f, 0x0d0e11, Malla.PINTURA);
+        }
+        if (k == 12) {
+            // parabrisas inclinado, asientos y arcos
+            plano(m, Malla.p(-.74f, .86f, .72f), Malla.p(.74f, .86f, .72f), Malla.p(.66f, 1.27f, .28f), Malla.p(-.66f, 1.27f, .28f), 0, .68f, .73f, 0x2e465c, Malla.CRISTAL);
+            m.caja(0, 1.28f, .27f, 1.36f, .045f, .05f, 0x0d0e11, Malla.PINTURA);
+            m.caja(0, .83f, -.2f, 1.3f, .05f, 1.0f, 0x17130f, Malla.MATE);
+            for (int l = -1; l <= 1; l += 2) {
+                m.caja(l * .34f, 1.02f, -.45f, .4f, .42f, .14f, 0x5a1a14, Malla.MATE);
+                m.caja(l * .34f, 1.06f, -.72f, .46f, .28f, .06f, 0x9aa0a8, Malla.CROMO);
+                m.caja(l * .34f, .96f, -.98f, .34f, .1f, .5f, color, pintura);
+            }
+        }
+        if (k == 13 || k == 14 || k == 16) {
+            float w = curva(p, f.eje, 1) * f.ancho;
+            m.caja(0, curva(p, p[p.length - 5], 2) - .05f, delante - .02f, w * 1.95f, .035f, .3f, 0x14151a, Malla.PINTURA);
+            for (int l = -1; l <= 1; l += 2) {
+                m.caja(l * (w * .99f), curva(p, 0, 2) + .02f, 0, .09f, .07f, f.eje * f.largo * 2 - f.radio * 2.4f, 0x14151a, Malla.PINTURA);
+                m.caja(l * w * .62f, .45f, delante - .03f, .3f, .14f, .06f, 0x050506, Malla.LISO);
+            }
+            for (float x = -.45f; x <= .46f; x += .3f) m.caja(x, .32f, atras + .03f, .035f, .14f, .3f, 0x14151a, Malla.LISO);
+        }
+        if (k == 13 && sinAleron) m.caja(0, 1.42f, -1.7f, 1.2f, .05f, .34f, 0x14151a, Malla.PINTURA);
+        if (k == 14 && sinAleron) m.caja(0, 1.01f, atras + .18f, 1.5f, .045f, .2f, 0x14151a, Malla.PINTURA);
+        if (k == 16) {
+            for (int l = -1; l <= 1; l += 2) {
+                m.caja(l * .62f, 1.0f, atras + .28f, .05f, .34f, .12f, 0x14151a, Malla.PINTURA);
+                m.caja(l * 1.0f, .62f, -.62f, .1f, .26f, .5f, 0x050506, Malla.LISO);
+            }
+            m.caja(0, 1.19f, atras + .26f, 1.9f, .04f, .42f, 0x14151a, Malla.PINTURA);
+        }
+        if (k == 15) {
+            for (int l = -1; l <= 1; l += 2) {
+                m.caja(l * .93f, 1.24f, -1.55f, .09f, .12f, 1.75f, 0x14151a, Malla.MATE);
+                m.caja(l * .75f, 1.45f, -.82f, .09f, .55f, .09f, 0x14151a, Malla.MATE);
+            }
+            m.caja(0, 1.72f, -.82f, 1.6f, .09f, .09f, 0x14151a, Malla.MATE);
+            for (int i = 0; i < 4; i++) m.caja(-.45f + i * .3f, 1.8f, -.82f, .2f, .09f, .09f, 0xfff2cc, Malla.LUZ);
+        }
     }
 
     private static final String[] DIGITOS = {"111101101101111", "010110010010111", "111001111100111", "111001111001111",
@@ -280,7 +357,7 @@ final class Coches {
         float atras = p[0], delante = p[p.length - 5], za = atras * f.largo, zd = delante * f.largo;
         boolean porton = f.perfil == HATCH || f.perfil == SUV;
         int aleron = tu.v[Tuning.ALERON];
-        if (aleron > 0) {
+        if (aleron > 0 && k != 12 && k != 15) {
             float z = porton ? (k == 3 ? -1.78f : -1.62f) : atras + .3f;
             float y = curva(p, z, porton ? 4 : 3) * f.alto, w = curva(p, z, 1) * (porton ? .66f : .86f), zz = z * f.largo;
             if (aleron == 1) m.caja(0, y + .045f, zz - .06f, w * 2, .035f, .22f, color, pintura);

@@ -761,27 +761,32 @@ final class Constructor {
     }
 
     private void arbol(float x, float z) {
-        float y = mundo.alt(x, z), e = .8f + azar.nextFloat() * .5f;
-        m.caja(x, y + 1.2f * e, z, .3f, 2.4f * e, .3f, 0x6b4a32, Malla.LISO);
-        copa(x, y + 3.3f * e, z, 1.75f * e, 0x5c8f3a);
-        copa(x + .7f * e, y + 4.1f * e, z - .4f * e, 1.15f * e, 0x78a845);
+        float y = mundo.alt(x, z), e = .85f + azar.nextFloat() * .5f;
+        m.caja(x, y + 1.1f * e, z, .34f, 2.2f * e, .34f, 0x5a3e2a, Malla.LISO);
+        m.caja(x + .12f, y + 2.7f * e, z - .1f, .2f, 1.4f * e, .2f, 0x654630, Malla.LISO);
+        int[] verdes = {0x4f7f2e, 0x63983a, 0x77a844, 0x88b450};
+        float cy = y + 3.8f * e, rx = 2.0f * e, ry = 1.65f * e;
+        for (int i = 0; i < 24; i++) {
+            float dx, dy, dz, l;
+            do {
+                dx = azar.nextFloat() * 2 - 1; dy = azar.nextFloat() * 2 - 1; dz = azar.nextFloat() * 2 - 1;
+                l = dx * dx + dy * dy + dz * dz;
+            } while (l > 1 || l < .08f);
+            hoja(x + dx * rx, cy + dy * ry, z + dz * rx, (.8f + azar.nextFloat() * .45f) * e, dx, dy + .35f, dz,
+                    verdes[Math.min(3, (int) ((dy + 1) * 2))], azar.nextInt(60));
+        }
     }
 
-    private static final float T = 1.618f;
-    private static final float[][] ICO = {{-1, T, 0}, {1, T, 0}, {-1, -T, 0}, {1, -T, 0}, {0, -1, T}, {0, 1, T},
-            {0, -1, -T}, {0, 1, -T}, {T, 0, -1}, {T, 0, 1}, {-T, 0, -1}, {-T, 0, 1}};
-    private static final int[] CARAS = {0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
-            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1};
-
-    /** Icosaedro irregular con normales suaves. */
-    private void copa(float x, float y, float z, float r, int color) {
-        float[][] p = new float[12][], n = new float[12][];
-        for (int i = 0; i < 12; i++) {
-            float l = (float) Math.sqrt(1 + T * T), k = r * (.8f + azar.nextFloat() * .4f);
-            n[i] = new float[]{ICO[i][0] / l, ICO[i][1] / l, ICO[i][2] / l};
-            p[i] = new float[]{x + n[i][0] * k, y + n[i][1] * k, z + n[i][2] * k};
-        }
-        for (int i : CARAS) m.v(p[i][0], p[i][1], p[i][2], n[i][0], n[i][1], n[i][2], color, 0, 0, Malla.FOLLAJE);
+    /** Racimo de hojas: un cuadro recortado por el sombreador; la normal mira hacia fuera de la copa. */
+    private void hoja(float x, float y, float z, float r, float nx, float ny, float nz, int color, int semilla) {
+        float l = (float) Math.max(.01, Math.sqrt(nx * nx + ny * ny + nz * nz));
+        nx /= l; ny /= l; nz /= l;
+        double a = azar.nextFloat() * Math.PI, b = (azar.nextFloat() - .5f) * 1.6;
+        float ux = (float) Math.cos(a) * r, uz = (float) Math.sin(a) * r;
+        float vx = (float) (-Math.sin(a) * Math.sin(b)) * r, vy = (float) Math.cos(b) * r, vz = (float) (Math.cos(a) * Math.sin(b)) * r;
+        float[][] q = {{x - ux - vx, y - vy, z - uz - vz, 0, 0}, {x + ux - vx, y - vy, z + uz - vz, 1, 0},
+                {x + ux + vx, y + vy, z + uz + vz, 1, 1}, {x - ux + vx, y + vy, z - uz + vz, 0, 1}};
+        for (int i : new int[]{0, 1, 2, 0, 2, 3}) m.v(q[i][0], q[i][1], q[i][2], nx, ny, nz, color, q[i][3] + 2 * semilla, q[i][4], Malla.HOJAS);
     }
 
     private void semaforo(float x, float z) {

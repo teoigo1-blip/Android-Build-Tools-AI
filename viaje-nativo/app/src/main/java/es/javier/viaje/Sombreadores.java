@@ -33,6 +33,12 @@ final class Sombreadores {
             + "  if(uNoche>.5 && r.y<max(m1,m2)) c=mix(vec3(.02,.025,.045),horizonte(),.35);"
             + " } return c; }\n";
 
+    static final String HOJA = "bool hueco(vec2 u){ vec2 f=vec2(fract(u.x*.5)*2.,u.y); float s=floor(u.x*.5);"
+            + " float r=length(f-.5)*2.; vec2 g=f*6.+s*vec2(3.7,1.9); vec2 i=floor(g), d=fract(g)-.5;"
+            + " float a=fract(sin(dot(i,vec2(12.9898,78.233)))*43758.5453); float b=fract(a*17.31);"
+            + " d+=vec2(a-.5,b-.5)*.5; float t=a*6.28; d=mat2(cos(t),-sin(t),sin(t),cos(t))*d;"
+            + " return r>1.||length(d*vec2(1.,1.9))>.66-r*r*.22; }\n";
+
     static final String VS = "#version 300 es\n"
             + "layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC;"
             + "layout(location=3) in vec2 aU; layout(location=4) in float aM;"
@@ -45,12 +51,23 @@ final class Sombreadores {
             + "uniform sampler2DShadow uSombra; uniform sampler2D uRef; uniform vec3 uOjo,uCoche; uniform vec2 uDir,uTam;"
             + "uniform float uConSombra,uHayRef,uMojado,uEspejo,uPlano,uTiempo,uRecorta,uEnTunel; uniform ivec2 uFase; uniform vec3 uNeon;\n"
             + "uniform vec4 uTun[16]; uniform vec3 uTunY[16]; uniform int uNTun; uniform vec3 uFarol[16]; uniform int uNFarol;\n"
-            + RUIDO + CIELO
+            + RUIDO + CIELO + HOJA
+            // entorno para la chapa y los cristales: cielo, horizonte brillante y siluetas de edificios
+            + "vec3 entorno(vec3 r){ vec3 c=cielo(r,1.); float a=atan(r.x,r.z); float alto=.05+.2*azar(vec2(floor(a*9.),3.));"
+            + " float casa=step(r.y,alto)*step(-.02,r.y); vec3 muro=mix(vec3(.16,.17,.2),vec3(.55,.5,.45),azar(vec2(floor(a*9.),8.)));"
+            + " float ven=step(.6,fract(a*60.))*step(.5,fract(r.y*55.)); muro=mix(muro,uNoche>.5?vec3(1.,.75,.4)*1.4:muro*.45,ven);"
+            + " c=mix(c,muro*(uNoche>.5?.35:1.),casa); c+=vec3(.6,.65,.7)*(1.-smoothstep(0.,.035,abs(r.y-.015)))*(uNoche>.5?.15:.55);"
+            + " if(r.y<-.02) c=mix(c,vec3(.07,.07,.08),smoothstep(-.02,-.1,r.y)); return c; }\n"
             + "float caja(vec2 p,vec2 a,vec2 b){vec2 s=step(a,p)*step(p,b); return s.x*s.y;}\n"
             + "vec3 relieve(vec3 n,float altura){ vec3 dx=dFdx(vP),dy=dFdy(vP); float hx=dFdx(altura),hy=dFdy(altura);"
             + " vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);"
             + " return normalize(abs(det)*n-sign(det)*(hx*r1+hy*r2)); }\n"
             + "void main(){ if(uEspejo>.5 && vP.y<uPlano+.3) discard;"
+            // humo y chispas
+            + " if(vMat==20){ vec2 q=vU*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=vN.x*(1.-r)*(.6+.4*ruido(vU*6.+vC.r*9.));"
+            + "  o=vec4(vC*(uNoche>.5?.3:uTarde>.5?.6:.75)*.5,a); return; }"
+            + " if(vMat==21){ o=vec4(vC*.9,vN.x); return; }"
+            + " if(vMat==19 && hueco(vU)) discard;"
             // abre el terreno donde pasa un túnel
             + " if(uRecorta>.5 && vMat!=13 && vMat!=14 && vMat!=8) for(int i=0;i<uNTun;i++){ vec2 a=uTun[i].xy,d=uTun[i].zw-a;"
             + "  float k=dot(vP.xz-a,d)/dot(d,d); if(k<0.||k>1.) continue; float y=mix(uTunY[i].x,uTunY[i].y,k);"
@@ -69,7 +86,14 @@ final class Sombreadores {
             + "  float reja=max(step(.8,fract(f.x*16.)),step(.38,f.y))*balcon*step(.13,f.y);"
             + "  c=mix(c,vec3(.08),reja); c=mix(c,vec3(.82,.79,.73),balcon*step(f.y,.13)*step(.04,f.y));"
             + "  emite*=1.-reja; ao=1.-.45*balcon*step(f.y,.04)-.3*marco*(1.-vidrio)*step(.81,f.y);"
-            + "  n=relieve(n,(-.05*marco+.08*balcon*step(f.y,.13))*cerca); }"
+            + "  n=relieve(n,(-.05*marco+.08*balcon*step(f.y,.13))*cerca);"
+            + "  float estilo=azar(floor(vC.rg*97.));"
+            + "  if(estilo>.8){ float v2=caja(f,vec2(.04,.1),vec2(.96,.92)); c=mix(vC*.55,mix(vec3(.08,.16,.24),vec3(.16,.3,.4),f.y),v2);"
+            + "   c=mix(c,vec3(.62,.65,.68),v2*(step(abs(f.x-.5),.012)+step(abs(f.y-.34),.012)));"
+            + "   brillo=v2*1.3; emite=0.; ao=1.; if(uNoche>.5 && azar(id*3.1+vC.gb)>.62){ emite=v2*.5; c=mix(c,vec3(.85,.9,1.),v2); brillo=0.; } }"
+            + "  else if(estilo<.16){ vec2 b=vU*vec2(7.,13.); b.x+=mod(floor(b.y),2.)*.5; float j=max(step(fract(b.y),.14),step(fract(b.x),.07));"
+            + "   c=mix(c,mix(vec3(.55,.27,.18)*(.8+.35*azar(floor(b))),vec3(.7,.66,.6),j),(1.-marco)*(1.-balcon)*(1.-reja)*cerca); }"
+            + "  c*=1.-.22*smoothstep(.55,.95,fbm(vec2(vU.x*5.,vU.y*.6)))*(1.-vidrio)*cerca; }"
             + " else if(vMat==2){ vec2 f=fract(vU); vec2 b=vU*vec2(5.,14.); b.x+=mod(floor(b.y),2.)*.5;"
             + "  c*=.86+.24*fbm(vU*vec2(14.,34.)); float junta=step(fract(b.y),.08)+step(fract(b.x),.04); c*=1.-.18*junta;"
             + "  float r=length((f-vec2(.5,.62))*vec2(1.,1.4));"
@@ -78,7 +102,9 @@ final class Sombreadores {
             + "  c=mix(c,c*1.18,aro); c=mix(c,vec3(.08,.1,.15),arco); brillo=arco*.6;"
             + "  ao=.6+.4*smoothstep(0.,.4,vU.y);"
             + "  n=relieve(n,(aro*.12-arco*.3-junta*.02+fbm(vU*vec2(30.,70.))*.04)*cerca); }"
-            + " else if(vMat==3){ float g=fbm(vP.xz*9.); c=vec3(.16,.165,.18)*(.7+.6*g)+.05*ruido(vP.xz*.5);"
+            + " else if(vMat==3){ float g=fbm(vP.xz*9.); c=vec3(.15,.155,.17)*(.7+.6*g)+.05*ruido(vP.xz*.5);"
+            + "  float arido=azar(floor(vP.xz*38.)); c+=(step(.9,arido)*.11-step(arido,.12)*.05)*cerca;"
+            + "  c*=.86+.28*smoothstep(.3,.7,fbm(vP.xz*.055+11.));"
             + "  float grieta=1.-smoothstep(0.,.025,abs(fbm(vP.xz*.45)-.5)); c*=1.-.35*grieta;"
             + "  float charco=smoothstep(.45,.68,fbm(vP.xz*.11+3.));"
             + "  n=relieve(n,(g*.012*(1.-charco*uMojado)-grieta*.006)*cerca);"
@@ -87,7 +113,7 @@ final class Sombreadores {
             + "  float junta=max(step(fract(g.x),.04),step(fract(g.y),.04)); c*=1.-.25*junta; n=relieve(n,-junta*.008*cerca);"
             + "  c*=1.-.25*uMojado; refl=uMojado*.18; }"
             + " else if(vMat==5){ c*=.7+.4*fbm(vP.xz*1.7)+.18*ruido(vP.xz*.13); n=relieve(n,fbm(vP.xz*6.)*.05*cerca); }"
-            + " else if(vMat==6){ brillo=1.; borde=1.; }"
+            + " else if(vMat==6){ brillo=.6; borde=.8; }"
             + " else if(vMat==7){ brillo=1.5; borde=.6; }"
             + " else if(vMat==16){ float fl=azar(gl_FragCoord.xy*.37); c*=.82+.3*fl*cerca+.18*max(dot(n,v),0.); brillo=1.8; borde=1.; }"
             + " else if(vMat==18){ brillo=.4; borde=.5; }"
@@ -100,6 +126,7 @@ final class Sombreadores {
             + "  c=mix(c,vec3(.1,.11,.13),esc*step(abs(fract(f.x*3.)-.5),.04));"
             + "  float t=caja(f,vec2(.04,.66),vec2(.96,.86)); c=mix(c,toldo*(1.+.6*step(.5,fract(f.x*7.))),t); brillo=esc*.4;"
             + "  emite*=1.-t; ao=(.55+.45*smoothstep(0.,.25,vU.y))*(1.-.4*caja(f,vec2(0.,.56),vec2(1.,.66))); }"
+            + " else if(vMat==19){ c*=.72+.55*fbm(vU*vec2(7.,9.)); sss=1.; }"
             + " else if(vMat==11){ float h=fbm(vP.xz*3.+vP.y*2.); c*=.65+.7*h; n=relieve(n,h*.25*cerca); sss=1.; }"
             + " else if(vMat==12){ float t=uTiempo*.6;"
             + "  float ola=fbm(vP.xz*.5+vec2(t,t*.4))+fbm(vP.xz*1.3-vec2(t*.7,t));"
@@ -142,7 +169,11 @@ final class Sombreadores {
             + "  if(refl<=0.) col=mix(col,cielo(r,1.),clamp(brillo*(.08+fr*.7),0.,.75));"
             + "  col+=luz*pow(max(dot(r,uSol),0.),vMat==3?30.:90.)*brillo*s; }"
             + " if(vMat==18){ vec3 r=reflect(-v,n); col=mix(col,cielo(r,1.)*(.25+c*1.35),.85); }"
-            + " if(vMat==16){ vec3 r=reflect(-v,n); col=mix(col,cielo(r,1.)*(.4+c),.22+.4*fr); }"
+            + " if(vMat==16){ vec3 r=reflect(-v,n); col=mix(col,entorno(r)*(.4+c),.3+.4*fr); }"
+            // barniz sobre la pintura
+            + " if(vMat==6||vMat==16){ vec3 r=reflect(-v,n); col=mix(col,entorno(r),.07+.55*fr); col+=luz*pow(max(dot(r,uSol),0.),500.)*2.2*s; }"
+            + " if(vMat==7){ vec3 r=reflect(-v,n); col=mix(col,entorno(r),.28+.55*fr); }"
+            + " if(vMat==18){ vec3 r=reflect(-v,n); col=mix(col,entorno(r)*(.3+c*1.3),.6); }"
             + " if(uNeon.r+uNeon.g+uNeon.b>0. && vP.y<uCoche.y+.25 && vP.y>uCoche.y-.8){ vec2 d=vP.xz-uCoche.xz; vec2 l=vec2(d.x*uDir.y-d.y*uDir.x, dot(d,uDir));"
             + "  float q=length(max(abs(l)-vec2(.7,1.6),0.)); col+=uNeon*(1.-smoothstep(0.,1.3,q))*(.45+.75*max(uNoche,uTarde*.6)); }"
             + " if(borde>0.) col+=mix(vec3(.5,.65,.9),vec3(1.,.5,.35),uTarde)*pow(1.-max(dot(n,v),0.),3.)*.55*borde;"
@@ -156,9 +187,10 @@ final class Sombreadores {
             + " col=mix(col,cn,clamp(max(niebla,smoothstep(700.,1050.,dist)),0.,1.));"
             + " o=vec4(clamp(col*.5,0.,1.),1.); }";
 
-    static final String VS_SOMBRA = "#version 300 es\nlayout(location=0) in vec3 aP; uniform mat4 uVP,uM;"
-            + "void main(){gl_Position=uVP*uM*vec4(aP,1.);}";
-    static final String FS_SOMBRA = "#version 300 es\nprecision mediump float; void main(){}";
+    static final String VS_SOMBRA = "#version 300 es\nlayout(location=0) in vec3 aP; layout(location=3) in vec2 aU; layout(location=4) in float aM; uniform mat4 uVP,uM; out vec2 vU; flat out int vMat;"
+            + "void main(){vU=aU; vMat=int(aM+.5); gl_Position=uVP*uM*vec4(aP,1.);}";
+    static final String FS_SOMBRA = "#version 300 es\nprecision highp float; in vec2 vU; flat in int vMat;\n"
+            + HOJA + "void main(){ if(vMat==19&&hueco(vU)) discard; }";
 
     static final String VS_PANTALLA = "#version 300 es\nout vec2 vU; void main(){"
             + "vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vU=p; gl_Position=vec4(p*2.-1.,.999999,1.);}";
@@ -177,7 +209,7 @@ final class Sombreadores {
             + " o=vec4(c,1.); }";
 
     /** Antialias, resplandor, tono ACES y etalonaje. */
-    static final String FS_FINAL = CAB + "in vec2 vU; out vec4 o; uniform sampler2D uT,uB; uniform vec2 uPx; uniform float uBloom,uTarde,uLluvia,uTiempo;"
+    static final String FS_FINAL = CAB + "in vec2 vU; out vec4 o; uniform sampler2D uT,uB; uniform vec2 uPx; uniform float uBloom,uTarde,uLluvia,uTiempo,uVel,uNitro,uGolpe;"
             + "float az(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}"
             + "float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}"
             + "void main(){ vec3 m=texture(uT,vU).rgb;"
@@ -185,11 +217,19 @@ final class Sombreadores {
             + " vec3 c=texture(uT,vU+vec2(-uPx.x,uPx.y)).rgb, d=texture(uT,vU+uPx).rgb;"
             + " float lm=luma(m), mn=min(lm,min(min(luma(a),luma(b)),min(luma(c),luma(d)))), mx=max(lm,max(max(luma(a),luma(b)),max(luma(c),luma(d))));"
             + " if(mx-mn>.06) m=mix(m,(a+b+c+d)*.25,.55);"
+            // desenfoque de velocidad en los bordes, el coche queda nítido
+            + " vec2 haciaC=vU-vec2(.5,.52); float lejos=smoothstep(.2,.62,length(haciaC*vec2(1.25,1.)));"
+            + " float fuerza=(uVel*.055+uNitro*.05+uGolpe*.02)*lejos;"
+            + " if(fuerza>.002){ vec3 s=vec3(0.); float j=az(vU*91.+uTiempo); for(int i=0;i<8;i++) s+=texture(uT,vU-haciaC*fuerza*(float(i)+j)/8.).rgb; m=s/8.;"
+            + "  if(uNitro>.01){ m.r=mix(m.r,texture(uT,vU-haciaC*fuerza*1.25).r,.7); m.b=mix(m.b,texture(uT,vU+haciaC*fuerza*.3).b,.7); } }"
             + " vec3 col=(m+texture(uB,vU).rgb*uBloom)*2.;"
             + " col*=.92; col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);"
             + " float l=luma(col); col=mix(vec3(l),col,1.08);"
             + " col+=uTarde*(vec3(-.01,-.005,.025)*(1.-l)+vec3(.025,.005,-.02)*l);"
-            + " vec2 q=vU-.5; col*=1.-dot(q,q)*.45;"
+            + " col=mix(col,col*col*(3.-2.*col),.22);"
+            + " float ang=atan(haciaC.y,haciaC.x); float raya=step(.9,az(vec2(floor(ang*70.),floor(uTiempo*24.))));"
+            + " col+=vec3(.75,.85,1.)*raya*smoothstep(.35,.68,length(haciaC))*(max(uVel-.45,0.)*.35+uNitro*.3);"
+            + " vec2 q=vU-.5; col*=1.-dot(q,q)*(.45+uNitro*.4);"
             + " if(uLluvia>.5) for(int i=0;i<2;i++){ float k=float(i); vec2 g=vec2((vU.x+vU.y*.08)*(90.+k*60.),vU.y*(9.+k*5.)+uTiempo*(17.+k*6.));"
             + "  vec2 id=floor(g), f=fract(g); float gota=step(.93,az(id+k*17.))*(1.-smoothstep(.04,.16,abs(f.x-.5)))*smoothstep(0.,.3,f.y)*(1.-smoothstep(.6,1.,f.y));"
             + "  col+=vec3(.55,.62,.72)*gota*.3; }"

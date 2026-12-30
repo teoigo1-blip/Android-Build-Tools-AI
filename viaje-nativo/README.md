@@ -24,3 +24,10 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Alturas de los edificios medidas con láser: modelo MDSn de edificación (2,5 m) del IGN, pedido por zonas a su servicio WCS y guardado en el móvil.
 - Perfil de los puentes a partir del modelo de superficie de 5 m; si no lo ve, se estima.
 - Datos de la primera cobertura LiDAR: lo construido después no aparece medido. Solo España.
+
+## 3.3
+- Seis coches nuevos: Muscle V8, Descapotable, Hot hatch RS, Berlina deportiva, Pick-up e Hiperdeportivo (17 en total) y más variedad en el tráfico.
+- Pintura con barniz y reflejos; árboles con hojas recortadas; fachadas de oficina y de ladrillo; asfalto con grano.
+- Desenfoque de velocidad, líneas, sacudida de cámara, humo al derrapar y chispas al chocar.
+- Cuentarrevoluciones con marcha, puntos por derrapar y por pasar rozando.
+- Sonido nuevo (motor de seis marchas, turbo, escape, ruedas, golpes, cuenta atrás) y música sintetizada en las carreras.
