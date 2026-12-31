@@ -120,12 +120,12 @@ final class Sombreadores {
             + "   c=mix(c,hoja*(.8+.4*step(.5,fract(f.y*14.))),persiana*step(vMat==23?.8:.35,azar(id*1.7+vec2(vId))));"
             // trim: banda de forjado entre plantas
             + "   float banda=step(f.y,.045); c=mix(c,piedra*.92,banda*step(1.5,float(vMat))); alto+=.05*banda;"
-            + "   { float balcon=step(f.y,.42)*step(.1,f.x)*step(f.x,.9)*step(vMat==22?.3:vMat==23?.55:.5,azar(id+vec2(vId*2.1)));"
+            + "   if(vMat==1||vMat==22||vMat==23){ float balcon=step(f.y,.42)*step(.1,f.x)*step(f.x,.9)*step(vMat==22?.3:vMat==23?.55:.5,azar(id+vec2(vId*2.1)));"
             + "    reja=max(step(.8,fract(f.x*16.)),step(.38,f.y))*balcon*step(.13,f.y); c=mix(c,vec3(.08),reja); c=mix(c,piedra*.88,balcon*step(f.y,.13)*step(.04,f.y));"
             + "    alto+=.08*balcon*step(f.y,.13); } }"
             + "  if(uTarde+uNoche>.5 && encendida>.5){ emite=vidrio*(1.-marco*step(23.5,float(vMat)))*.55*(1.-reja); c=mix(c,luzV,vidrio*(1.-reja)*.9); }"
             + "  else brillo=vidrio*(vMat==24?1.3:.9);"
-            + "  ao=1.-.3*marco*(1.-vidrio)*step(.81,f.y)-.3*reja*step(f.y,.2);"
+            + "  ao=1.-.3*marco*(1.-vidrio)*step(.81,f.y);"
             + "  n=relieve(n,(alto-.05*marco*step(float(vMat),23.5))*cerca);"
             // suciedad que escurre y humedad en la primera planta
             + "  c*=1.-.22*smoothstep(.55,.95,fbm(vec2(vU.x*5.+vId,vU.y*.6)))*(1.-vidrio)*cerca;"
