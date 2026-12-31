@@ -400,12 +400,12 @@ for i, v in enumerate(vias):
             if t.length > 1.0:
                 repartir(t, lambda c, q: celdas[c]["m"].append([tipo, round(L.project(Point(q.coords[0])), 1)] + plano(q, c)))
     # guardarraíles: autovía y pasos elevados
-    corta2 = recorte(i, 1.0) if (v["k"] <= 1 or max(v["h"]) > 0) else None
+    corta2 = recorte(i, 2.0) if (v["k"] == 0 or max(v["h"]) > 0) else None
     for lado in (-1, 1):
         q = paralela(v, lado * (s + 0.25)); tr = []
         grupos = []
         for k in range(len(q)):
-            alto = v["k"] <= 1 or v["h"][k] > 0.6
+            alto = v["k"] == 0 or v["h"][k] > 0.6
             if alto:
                 tr.append(q[k])
             if (not alto or k == len(q) - 1) and tr:
