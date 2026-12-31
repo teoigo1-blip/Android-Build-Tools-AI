@@ -85,8 +85,8 @@ final class SombreadoresCoche {
 
     /** Cuadro sin atributos: tumbado sobre el asfalto o, para los destellos, mirando a la cámara. */
     static final String VS_CALCO = "#version 300 es\n"
-            + "uniform mat4 uVP,uM; uniform vec3 uPos,uDer,uArr; uniform vec2 uTam; uniform highp int uTipo; out vec2 vQ;\n"
-            + "void main(){ int i=gl_VertexID; vec2 q=vec2((i==1||i==2||i==4)?1.:-1.,(i==2||i==4||i==5)?1.:-1.); vQ=q;\n"
+            + "layout(location=0) in vec2 aQ; uniform mat4 uVP,uM; uniform vec3 uPos,uDer,uArr; uniform vec2 uTam; uniform highp int uTipo; out vec2 vQ;\n"
+            + "void main(){ vec2 q=aQ; vQ=q;\n"
             + " vec4 w; if(uTipo==4){ w=uM*vec4(uPos,1.); w.xyz+=(uDer*q.x*uTam.x+uArr*q.y*uTam.y); }\n"
             + " else w=uM*vec4(uPos+vec3(q.x*uTam.x,0.,q.y*uTam.y),1.);\n"
             + " gl_Position=uVP*w; }";

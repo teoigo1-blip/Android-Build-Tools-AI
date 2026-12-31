@@ -95,7 +95,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         brilloB = new Lienzo(w / 5, h / 5, false);
     }
     private int texRuido;
-    private int progCoche, progEnt, progCalco, texCoche, progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
+    private int progCoche, progEnt, progCalco, vboCalco, texCoche, progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
     private static final int SOMBRA = 1024, CUBO = 128;
     private int ancho = 1, alto = 1, cuadros;
     private long antes, desdeFps;
@@ -149,6 +149,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         progEnt = programa(Sombreadores.VS_PANTALLA, SombreadoresCoche.FS_ENTORNO);
         progCalco = programa(SombreadoresCoche.VS_CALCO, SombreadoresCoche.FS_CALCO);
         texCoche = 0;
+        vboCalco = 0;
         for (int i = 0; i < 9; i++) siluetaOtros[i] = null;
         progCielo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_CIELO);
         progBrillo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_BRILLO);
@@ -401,7 +402,20 @@ final class Dibujo implements GLSurfaceView.Renderer {
     /** Sombra de contacto, neón, resplandor de freno, haces y destellos: cuadros mezclados sobre el asfalto. */
     private void calcos() {
         GLES30.glUseProgram(progCalco);
-        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        for (int i = 1; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        // un cuadro fijo en su propio búfer: dibujar sin atributos hace caer algunos controladores
+        if (vboCalco == 0) {
+            int[] b = new int[1];
+            GLES30.glGenBuffers(1, b, 0);
+            vboCalco = b[0];
+            FloatBuffer q = ByteBuffer.allocateDirect(12 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            q.put(new float[]{-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1}).position(0);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboCalco);
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 12 * 4, q, GLES30.GL_STATIC_DRAW);
+        }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboCalco);
+        GLES30.glEnableVertexAttribArray(0);
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0);
         GLES30.glUniformMatrix4fv(u(progCalco, "uVP"), 1, false, vp, 0);
         GLES30.glUniform3f(u(progCalco, "uDer"), vista[0], vista[4], vista[8]);
         GLES30.glUniform3f(u(progCalco, "uArr"), vista[1], vista[5], vista[9]);
