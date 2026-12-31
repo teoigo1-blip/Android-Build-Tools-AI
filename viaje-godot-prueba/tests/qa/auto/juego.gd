@@ -63,6 +63,7 @@ func bordillos() -> void:
 				if m.mundo.lista(m.mundo.a_absoluta(c.global_position)) and i > 100:
 					break
 			m.set_physics_process(false)
+			m.acera.bajar()      # aquí se prueba el bordillo cerrado
 			c.set_physics_process(true)
 			c.v = c.frente() * 18.0
 			for i in 150:
@@ -92,11 +93,11 @@ func acera() -> void:
 	var devueltos := [0]
 	var f := func(): devueltos[0] += 1
 	m.acera.devolver.connect(f)
-	var orden := [0.0, 0.0]      # giro y gas que manda la prueba
+	var orden := [0.0, 0.0, 0.0]      # giro, gas y freno que manda la prueba
 	m.conductor = func():
 		c.in_giro = orden[0]
 		c.in_gas = orden[1]
-		c.in_freno = 0.0
+		c.in_freno = orden[2]
 	for p in [Vector3(-420, 0, -560), Vector3(-300, 0, -1200), Vector3(-900, 0, 300), Vector3(560, 0, -150)]:
 		var q := g.cercana(p, Vector3.ZERO, 300.0)
 		var via: int = q["arista"] * 2
@@ -112,13 +113,27 @@ func acera() -> void:
 		var ant := c.rumbo
 		orden[0] = -1.0
 		var t := 0
+		var atras := 0      # si una fachada no deja seguir, marcha atrás como haría el jugador
+		var marca := 0.0
 		while absf(girado) < 2.9 and t < 60 * 12:
-			orden[1] = 1.0 if c.vel < 3.4 else 0.0
+			if t % 45 == 44 and atras == 0:
+				if absf(girado) - marca < 0.15:
+					atras = 100
+				marca = absf(girado)
+			if atras > 0:
+				atras -= 1
+				marca = absf(girado)
+			orden[0] = 1.0 if atras > 0 else -1.0
+			orden[1] = 1.0 if atras == 0 and c.vel < 3.4 else 0.0
+			orden[2] = 1.0 if atras > 0 and c.vel > -3.0 else 0.0
 			await get_tree().physics_frame
+			if t % 60 == 0 and OS.has_environment("VER"):
+				print("  giro ", m.mundo.a_absoluta(c.global_position), " v ", c.v.length(), " girado ", girado, " arriba ", m.acera.arriba, " ", g.nombres[g.nombre[q["arista"]]], " ", g.ancho[q["arista"]], " dev ", devueltos)
 			girado += wrapf(c.rumbo - ant, -PI, PI)
 			ant = c.rumbo
 			t += 1
 		n += 1
+		orden[2] = 0.0
 		vueltas += 1 if absf(girado) >= 2.9 else 0
 		t_medio += t / 60.0
 	ok("dar la vuelta subiendo a la acera", vueltas == n and devueltos[0] == 0, "%d de %d, %.1f s de media" % [vueltas, n, t_medio / n])

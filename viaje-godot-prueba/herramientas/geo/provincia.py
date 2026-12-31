@@ -568,8 +568,11 @@ def tesela(tij):
     # ---------------- edificios
     edif = []
     def cotas(q):
-        """Cota del portal: la media de las esquinas, como en el juego."""
-        l = list(q.exterior.coords)[:-1]; return max(sum(alt(*u[:2]) for u in l) / len(l), min(alt(*u[:2]) for u in l)) - 0.05
+        """Cota del portal: la media de las esquinas que dan a la calle (o de todas si ninguna da)."""
+        l = list(q.exterior.coords)[:-1]
+        if trozos:
+            d = np.unique(ah.query(shapely.points([u[:2] for u in l]), predicate="dwithin", distance=13.0)[0]); l = [l[k] for k in d] or l
+        return max(sum(alt(*u[:2]) for u in l) / len(l), min(alt(*u[:2]) for u in l)) - 0.05
 
     for i in ARB_C.query(amplia):
         p, h, ide, t, k0 = casas[i]

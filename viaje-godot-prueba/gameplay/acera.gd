@@ -29,6 +29,9 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	coche = c
 	mundo = m
 	grafo = g
+	c.choque.connect(func(contra, _p, _n, bordillo):      # tras un golpe fuerte contra el bordillo, no se sube sin más
+		if bordillo and contra > 5.0 and not coche.suelta_bordillo:
+			_lento = -0.6)
 	_rayo.collision_mask = CocheArcade.BORDILLO
 	_rayo.hit_back_faces = true
 	_rayo.hit_from_inside = false
@@ -56,7 +59,7 @@ func paso(permitido: bool, dt: float) -> void:
 		return
 	var rapidez := coche.v.length()
 	if not coche.suelta_bordillo:
-		_lento = _lento + dt if rapidez < V_SUBIR else 0.0
+		_lento = _lento + dt if rapidez < V_SUBIR else minf(_lento, 0.0)
 		if _lento > 0.30:
 			coche.suelta_bordillo = true
 			arriba = false
@@ -88,7 +91,7 @@ func paso(permitido: bool, dt: float) -> void:
 	arriba = true
 	_t += dt
 	coche.tope_acera = V_ARRIBA
-	if _antes != Vector3.INF and not _eje.is_empty() and fuera:
+	if _antes != Vector3.INF and not _eje.is_empty():
 		var g := grafo.nodos[grafo.b[_eje["arista"]]] - grafo.nodos[grafo.a[_eje["arista"]]]
 		g.y = 0.0
 		_recorre += absf((yo - _antes).dot(g.normalized()))
