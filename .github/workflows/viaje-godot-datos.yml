@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q >/dev/null; sudo apt-get install -y -q osmium-tool >/dev/null
-          curl -sSfL -o a.pbf https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf; ls -la a.pbf
+          curl -sSfL --retry 10 --retry-all-errors --retry-delay 20 -o a.pbf https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf; ls -la a.pbf
           osmium extract -b -5.65,36.28,-3.74,37.32 -s smart -S types=any a.pbf -o zona.osm.pbf
           osmium tags-filter a.pbf r/admin_level=6 -o limites.osm.pbf
           python viaje-godot-prueba/herramientas/geo/extraer.py zona.osm.pbf limites.osm.pbf provincia.pkl
