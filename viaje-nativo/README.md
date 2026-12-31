@@ -40,6 +40,8 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 
 ## 3.8
 
+**Sin verificar en marcha:** la prueba en emulador se apaga a los pocos segundos con 3.7/3.8 (3.6 sí la completó). Probar en un móvil antes de darla por buena.
+
 - Juego siempre apaisado, con HUD nuevo: minimapa compacto, posición y calle a la izquierda; velocímetro con nitro en curva abajo a la derecha; botones al 60 %.
 - Cámara: se eleva en cambios de rasante, baja bajo los puentes, se abre al derrapar; campo de visión según velocidad; desenfoque y líneas solo por encima de 160 km/h.
 - Contra el tráfico el coche resbala por el costado en lugar de clavarse.
