@@ -376,11 +376,17 @@ final class Dibujo implements GLSurfaceView.Renderer {
         }
         if (sombra) return;
         GLES30.glUseProgram(progPrevio);
-        for (Auto a : autos)
-            if (a.nitro) {
-                System.arraycopy(a.m, 0, modelo, 0, 16);
-                GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
-                fuego(um, t0 + a.id);
+    }
+
+    /** Llamaradas de escape: cuatro destellos decrecientes por salida, del naranja al color del nitro. */
+    private void llamas(Auto a, int color) {
+        float r = ((color >> 16) & 255) / 255f, g = ((color >> 8) & 255) / 255f, b = (color & 255) / 255f;
+        float vivo = .85f + .15f * (float) Math.sin(t0 * 47 + a.id);
+        for (int lado = -1; lado <= 1; lado += 2)
+            for (int i = 0; i < 4; i++) {
+                float k = i / 3f, tam = (.3f - .17f * k) * vivo;
+                calco(4, lado * .48f, .42f, a.s.atras - .08f - i * .2f * vivo, tam, tam,
+                        (1.6f - k) * (1 - k) + r * k, (.75f - .3f * k) * (1 - k) + g * k, .2f * (1 - k) + b * 1.4f * k);
             }
     }
 
@@ -418,6 +424,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 float k = hora == 2 ? .75f : hora == 1 ? .55f : .3f;
                 calco(1, 0, .02f, centro, s.medio + 1f, medioLargo + .9f, ((a.neon >> 16) & 255) / 255f * k, ((a.neon >> 8) & 255) / 255f * k, (a.neon & 255) / 255f * k);
             }
+            if (a.nitro && d < 60) {
+                GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
+                llamas(a, a.propio ? Tuning.FUEGO[Tuning.leer(tuning).v[Tuning.NITRO]] : 0x2a8cff);
+                GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL);
+            }
             if (a.freno) calco(2, 0, .025f, s.atras - .9f, s.medio + .7f, 1.5f, oscuro ? .75f : .4f, .03f, .01f);
             if (luces && d < 70) {
                 float k = oscuro ? .34f : .12f;
@@ -435,6 +446,12 @@ final class Dibujo implements GLSurfaceView.Renderer {
             }
         }
         GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
+        if (hora == 2) {
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE);
+            GLES30.glUniformMatrix4fv(u(progCalco, "uM"), 1, false, identidad, 0);
+            for (int i = 0; i < nFarol; i++)
+                calco(4, faroles[3 * i], faroles[3 * i + 1] + .2f, faroles[3 * i + 2], 1.5f, 1.5f, .5f, .33f, .19f);
+        }
         GLES30.glDepthMask(true);
         GLES30.glDisable(GLES30.GL_BLEND);
     }
@@ -604,7 +621,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
 
         // cámara de persecución, baja, que no se mete en los edificios
         float a = juego.camAng + juego.mira, fx = (float) Math.sin(a), fz = (float) Math.cos(a);
-        float lejosCam = 6.8f + Math.min(1.2f, Math.abs(juego.vel) * .02f);
+        // al derrapar la cámara se abre un poco
+        float lejosCam = 6.8f + Math.min(1.2f, Math.abs(juego.vel) * .02f) + (juego.derrapando ? Math.min(1.1f, Math.abs(juego.vl) * .12f) : 0);
         float wx = x - fx * lejosCam, wy = y + 2.9f, wz = z - fz * lejosCam;
         if (juego.enTunel) {
             // la cámara sigue el eje del tramo en el que está el coche, sin salirse del tubo
@@ -638,14 +656,17 @@ final class Dibujo implements GLSurfaceView.Renderer {
             for (Trafico.Otro o : juego.trafico.coches) wy = sobre(o.x, o.y, o.z, fx, fz, libre, wy);
             if (juego.carrera != null)
                 for (Carrera.Corredor o : juego.carrera.otros) wy = sobre(o.x, juego.mundo.piso(o.x, o.z, y), o.z, fx, fz, libre, wy);
+            wy = despejar(x, y, z, wx, wy, wz);
         }
         float s = camaraPuesta && Math.hypot(cx - wx, cz - wz) < 60 ? (float) (1 - Math.exp(-8 * dt)) : 1;
         cx += (wx - cx) * s;
         cy += (wy - cy) * s;
         cz += (wz - cz) * s;
         camaraPuesta = juego.listo;
+        // el suavizado tampoco puede dejar la cámara dentro del terreno o de un tablero
+        if (!juego.enTunel) cy = despejar(x, y, z, cx, cy, cz);
         // el campo de visión se abre con la velocidad
-        float fovQuiero = 60 + Math.min(10, Math.abs(juego.vel) * .22f) + (juego.usandoNitro ? 10 : 0);
+        float fovQuiero = 59 + Math.min(16, Math.abs(juego.vel) * .28f) + (juego.usandoNitro ? 9 : 0) + (juego.derrapando ? 3 : 0);
         fov += (fovQuiero - fov) * (float) (1 - Math.exp(-4 * dt));
         // en horizontal el ángulo vertical es menor para no deformar
         Matrix.perspectiveM(proj, 0, ancho > alto ? fov * .75f : fov, ancho / (float) alto, .6f, 1300);
@@ -686,7 +707,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progFinal, "uTarde"), t2 ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uLluvia"), lluvia && !juego.enTunel ? 1 : 0);
         GLES30.glUniform1f(u(progFinal, "uTiempo"), (float) (t % 100));
-        float rapido = Math.max(0, Math.min(1, (Math.abs(juego.vel) - 16) / 40f));
+        // líneas de velocidad y desenfoque radial solo por encima de 160 km/h
+        float rapido = Math.max(0, Math.min(1, (Math.abs(juego.vel) - 44.4f) / 12f));
         GLES30.glUniform1f(u(progFinal, "uVel"), calidad == 0 ? 0 : rapido);
         GLES30.glUniform1f(u(progFinal, "uNitro"), calidad == 0 || !juego.usandoNitro ? 0 : 1);
         GLES30.glUniform1f(u(progFinal, "uGolpe"), juego.golpe);
@@ -695,6 +717,22 @@ final class Dibujo implements GLSurfaceView.Renderer {
     }
 
     private float fov = 60;
+
+    /** Sube la cámara sobre los cambios de rasante y la baja si tiene un puente encima. */
+    private float despejar(float x, float y, float z, float camX, float camY, float camZ) {
+        float alturaCoche = y + 1.2f;
+        for (float k = .4f; k <= 1.01f; k += .2f) {
+            float px = x + (camX - x) * k, pz = z + (camZ - z) * k;
+            float suelo = juego.mundo.piso(px, pz, y);
+            float linea = alturaCoche + (camY - alturaCoche) * k;
+            if (linea < suelo + .9f) camY += (suelo + .9f - linea) / k;
+        }
+        for (float k = .4f; k <= 1.01f; k += .2f) {
+            float tablero = juego.mundo.tableroEntre(x + (camX - x) * k, z + (camZ - z) * k, y + 2f, camY + 1.5f);
+            if (!Float.isNaN(tablero)) camY = Math.min(camY, Math.max(y + 1.5f, tablero - 1.4f));
+        }
+        return camY;
+    }
 
     private float sobre(float ox, float oy, float oz, float fx, float fz, float largo, float wy) {
         float atras = (juego.x - ox) * fx + (juego.z - oz) * fz, lat = Math.abs((ox - juego.x) * fz - (oz - juego.z) * fx);

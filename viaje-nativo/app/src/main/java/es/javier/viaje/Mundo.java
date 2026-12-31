@@ -212,6 +212,21 @@ final class Mundo {
         return t.ya + (t.yb - t.ya) * k;
     }
 
+    /** Altura del tablero más bajo que pasa por encima de ese punto entre las dos cotas, o NaN. */
+    float tableroEntre(float x, float z, float desde, float hasta) {
+        float mejor = Float.NaN;
+        for (Zona zn : zonas.values())
+            for (Tunel t : zn.puentes) {
+                float dx = t.bx - t.ax, dz = t.bz - t.az, l = dx * dx + dz * dz;
+                float k = ((x - t.ax) * dx + (z - t.az) * dz) / l;
+                if (k < -.08f || k > 1.08f) continue;
+                if (Math.abs((x - t.ax) * dz - (z - t.az) * dx) / Math.sqrt(l) > t.ancho / 2 + .8f) continue;
+                float h = enTramo(t, x, z);
+                if (h > desde && h < hasta && !(h >= mejor)) mejor = h;
+            }
+        return mejor;
+    }
+
     Tunel puenteEn(float x, float z, float cota) {
         for (Zona zn : zonas.values())
             for (Tunel t : zn.puentes) {

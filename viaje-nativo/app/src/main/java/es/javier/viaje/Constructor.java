@@ -208,7 +208,7 @@ final class Constructor {
         float y = mundo.alt(x, z);
         m.caja(x, y + 3, z, .16f, 6, .16f, 0x2a2e36, Malla.LISO);
         m.caja(x + hx * .5f, y + 6, z + hz * .5f, Math.abs(hx) + .12f, .1f, Math.abs(hz) + .12f, 0x2a2e36, Malla.LISO);
-        m.caja(x + hx, y + 5.9f, z + hz, .45f, .16f, .45f, 0xffd9a0, Malla.LUZ);
+        m.caja(x + hx, y + 5.9f, z + hz, .45f, .16f, .45f, 0xffb86c, Malla.LUZ);
     }
 
     private void calle(JSONObject t, List<float[]> pts, int n) {
@@ -342,11 +342,11 @@ final class Constructor {
         for (float d = 9; d < l && farolas < 160; d += 28) {
             int primero = ((int) (d / 28)) % 2 == 0 ? 1 : -1;
             for (int s : new int[]{primero, -primero}) {
-                float o = s * (ancho / 2 + arcen + 1.1f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
+                float o = s * (ancho / 2 + arcen + 1.7f), px = a[0] + ux * d - uz * o, pz = a[1] + uz * d + ux * o;
                 if (!mio(px, pz) || enCasa(px, pz) || enCalzada(px, pz, 1.1f, -1) || hayPoste(px, pz)) continue;
-                farola(px, pz, uz * s * 1.1f, -ux * s * 1.1f);
+                farola(px, pz, uz * s * 1.5f, -ux * s * 1.5f);
                 postes.add(new float[]{px, pz});
-                zona.faroles.add(new float[]{px + uz * s * 1.1f, mundo.alt(px, pz) + 5.7f, pz - ux * s * 1.1f});
+                zona.faroles.add(new float[]{px + uz * s * 1.5f, mundo.alt(px, pz) + 5.7f, pz - ux * s * 1.5f});
                 farolas++;
                 break;
             }

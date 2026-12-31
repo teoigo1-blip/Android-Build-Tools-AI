@@ -29,7 +29,9 @@ final class Efectos {
         if (dt <= 0) return;
         float fx = (float) Math.sin(j.ang), fz = (float) Math.cos(j.ang);
         boolean humo = (j.derrapando && Math.abs(j.vl) > 2) || (j.gas && Math.abs(j.vel) < 6 && j.usandoNitro);
-        cuentaHumo += humo ? dt * 30 : 0;
+        // cuanto más ángulo de derrape, más humo
+        float angulo = (float) Math.atan2(Math.abs(j.vl), Math.max(4, Math.abs(j.vel)));
+        cuentaHumo += humo ? dt * (18 + Math.min(42, angulo * 110)) : 0;
         for (; cuentaHumo >= 1; cuentaHumo--)
             for (int l = -1; l <= 1; l += 2)
                 nueva(j.x - fx * 1.5f + fz * l * .8f, j.suelo + .35f, j.z - fz * 1.5f - fx * l * .8f,
@@ -85,8 +87,18 @@ final class Efectos {
                 if (hora == 2) { t = .035f; r = 1; g = .55f; b = .25f; alfa *= 1.4f; }
                 else if (hora == 1) { t = .06f; r = .86f; g = .5f; b = .24f; }
                 else { t = .03f; r = .93f; g = .9f; b = .8f; }
-            } else { t = .25f + edad * 1.1f; alfa = .45f * (1 - edad) * Math.min(1, edad * 8); r = .86f; g = .87f; b = .9f; }
+            } else { t = .25f + edad * 1.25f; alfa = .55f * (1 - edad) * Math.min(1, edad * 8); r = .86f; g = .87f; b = .9f; }
             float[][] e = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+            if (chispa) {
+                // trazo fino estirado en la dirección en la que vuela
+                float largo = (float) Math.sqrt(q[3] * q[3] + q[4] * q[4] + q[5] * q[5]);
+                float k = largo > .1f ? Math.min(.45f, largo * .022f) / largo : 0;
+                float dx = q[3] * k, dy = q[4] * k, dz = q[5] * k;
+                for (float[] c : e)
+                    n = v(n, q[0] + dx * c[0] + ux * c[1] * .022f, q[1] + dy * c[0] + uy * c[1] * .022f, q[2] + dz * c[0] + uz * c[1] * .022f,
+                            alfa, r, g, b, c[0] * .5f + .5f, c[1] * .5f + .5f, Malla.CHISPA);
+                continue;
+            }
             for (float[] c : e)
                 n = v(n, q[0] + (rx * c[0] + ux * c[1]) * t, q[1] + (ry * c[0] + uy * c[1]) * t, q[2] + (rz * c[0] + uz * c[1]) * t,
                         alfa, r, g, b, c[0] * .5f + .5f, c[1] * .5f + .5f, chispa || (aire && hora == 2) ? Malla.CHISPA : Malla.HUMO);

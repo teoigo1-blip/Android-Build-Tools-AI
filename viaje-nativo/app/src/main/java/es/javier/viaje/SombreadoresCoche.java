@@ -51,8 +51,8 @@ final class SombreadoresCoche {
             + " } else if(vMat==8){ col=c*1.7;\n"
             + " } else { col=c*(amb*.85+luz*ndl)+ent(r,.55)*.05+borde*F*.08; }\n"
             + " if(uEnTunel>.5 && vMat<28) col=col*vec3(1.,.82,.58)*.9+c*.12;\n"
-            + " vec3 cn=mix(mix(vec3(.74,.82,.92),vec3(.86,.56,.52),uTarde),vec3(.07,.09,.16),uNoche);\n"
-            + " float niebla=1.-exp(-max(length(uOjo-vP)-18.,0.)*mix(.0014,.0028,uTarde)*.8); if(uEnTunel>.5) niebla*=.2;\n"
+            + " vec3 cn=mix(mix(vec3(.74,.82,.92),vec3(.86,.56,.52),uTarde),vec3(.13,.1,.13),uNoche);\n"
+            + " float niebla=1.-exp(-max(length(uOjo-vP)-18.,0.)*mix(mix(.0014,.0028,uTarde),.0034,uNoche)*.8); if(uEnTunel>.5) niebla*=.2;\n"
             + " o=vec4(clamp(mix(col,cn,niebla)*.5,0.,1.),1.); }";
 
     /** Cubemap propio de los coches: ciudad con ventanas, farolas y neones, distinto según la hora. */

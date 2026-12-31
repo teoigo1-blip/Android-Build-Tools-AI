@@ -249,7 +249,13 @@ final class Juego {
                     rotular("¡Por poco! +500");
                 }
                 if (Math.abs(al) < 4.3f && lat < 1.9f && al * vel > 0 && Math.abs(vel) > 8 && esperaGolpe <= 0) chocar(Math.abs(vel - o.v));
-                if (Math.abs(al) < 4.3f && lat < 1.9f && al * vel > 0) vel = Math.signum(vel) * Math.min(Math.abs(vel), Math.abs(o.v) * .6f);
+                if (Math.abs(al) < 4.3f && lat < 1.9f) {
+                    // se resbala por el costado en vez de quedarse clavado detrás
+                    float lado = (o.x - x) * fz - (o.z - z) * fx >= 0 ? 1 : -1;
+                    float ex = x - fz * lado * 5 * dt, ez = z + fx * lado * 5 * dt;
+                    if (!choca(ex, ez)) { x = ex; z = ez; }
+                    if (al * vel > 0) vel = Math.signum(vel) * Math.min(Math.abs(vel), Math.abs(o.v) * .85f + 3);
+                }
             }
         } else trafico.coches.clear();
         if (!mirando && Math.abs(vel) > 1) mira *= (float) Math.exp(-2 * dt);

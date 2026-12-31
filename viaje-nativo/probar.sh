@@ -29,11 +29,8 @@ abrir --ei hora 0 --ef lat 36.7170 --ef lon -4.4245 --ef mira 1.2
 sleep 120; foto 10_puente
 abrir --ei hora 0 --ef lat 37.2650 --ef lon -4.4106
 sleep 120; foto 11_pueblo
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
-abrir --ei hora 1 --ei coche 9 --es tuning 1,1,2,1,2,2,3,1,1,0
-sleep 90; foto 12_horizontal
-adb shell settings put system user_rotation 0
+abrir --ei hora 2 --ei coche 9 --es tuning 1,1,2,1,2,2,3,1,1,0 --ez carrera true
+sleep 100; foto 12_carrera_noche
 adb shell dumpsys meminfo $P | grep -E "TOTAL" | head -3 > capturas/memoria.txt
 adb logcat -d | grep -E "AndroidRuntime: (FATAL|java|[[:space:]]+at )|E AndroidRuntime|Viaje|FATAL|OutOfMemory|chromium.*ERROR" | grep -v "am.Am\|commands" | tail -80 > capturas/log.txt
 true

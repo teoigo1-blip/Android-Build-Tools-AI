@@ -38,6 +38,14 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Tres capas de fondo con paralaje, sombras bajo los demás coches, polvo, hojas y pavesas, chispas que rebotan y estelas de los pilotos.
 - Micropausa en los choques, botones con textura metálica y marcador animado.
 
+## 3.8
+
+- Juego siempre apaisado, con HUD nuevo: minimapa compacto, posición y calle a la izquierda; velocímetro con nitro en curva abajo a la derecha; botones al 60 %.
+- Cámara: se eleva en cambios de rasante, baja bajo los puentes, se abre al derrapar; campo de visión según velocidad; desenfoque y líneas solo por encima de 160 km/h.
+- Contra el tráfico el coche resbala por el costado en lugar de clavarse.
+- Llamas de escape suaves, chispas como trazos finos y humo según el ángulo de derrape.
+- Farolas cálidas (#FFB86C) con halo y más separadas de la calzada; cielo nocturno degradado; más niebla de noche; flechas luminosas en las curvas de carrera (sustituyen a las balizas azules).
+
 ## 3.7
 
 Solo coches (jugador, rivales, tráfico e importados):
