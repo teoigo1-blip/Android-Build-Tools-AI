@@ -1,0 +1,2 @@
+# Labio de maletero pintado del color del coche
+labio = extrude2d(fillet2d([(-0.14,-0.03,0.01),(0.09,-0.05,0.01),(0.12,0.07,0.012),(0.09,0.075,0.01),(-0.02,0.01,0.05)], segs=4), -0.72, 0.72, plane="yz") | mat("paint", color=(0.6,0.02,0.02), metallic=0.5, roughness=0.3) | smooth(40)

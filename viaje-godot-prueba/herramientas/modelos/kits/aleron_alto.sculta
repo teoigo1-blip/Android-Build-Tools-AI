@@ -1,0 +1,4 @@
+# Alerón alto. Origen en el borde del maletero; +Y (Sculta) hacia atrás
+N = 0
+ala = extrude2d(fillet2d([(-0.13,0.012,0.01),(0.12,-0.02,0.005),(0.13,0.0,0.005),(-0.02,0.035,0.05)], segs=4), -0.80, 0.80, plane="yz") | move(0,0.02,0.20) | mat("trim", color=(0.012,0.012,0.014), metallic=0.1, roughness=0.35)
+patas = [box(0.03,0.13,0.2, at=(s*0.52,0.0,0.10)) for s in [-1,1]] + [box(0.016,0.27,0.11, at=(s*0.80,0.02,0.20)) for s in [-1,1]] | mat("trim", color=(0.012,0.012,0.014), metallic=0.1, roughness=0.35)

@@ -1,6 +1,7 @@
 """Escribe la fuente Sculta (.sculta) de un coche a partir de curvas de carrocería.
 
-Uso: python coche.py deportivo|compacto|berlina salida.sculta
+Uso: python coche.py <carrocería> salida.sculta   (las de COCHES, o compacto/berlina para tráfico)
+Todas son siluetas propias inspiradas en un arquetipo; ninguna copia un modelo comercial.
 L = largo (morro positivo). En Sculta el morro mira a -Y y Z es arriba.
 """
 import sys
@@ -9,31 +10,80 @@ from scipy.interpolate import PchipInterpolator as P
 
 # cada curva: {L: valor}. alto = capó/maletero, ancho = semiancho máximo, techo y base = habitáculo
 COCHES = {
-    "deportivo": dict(
+    # cupé japonés de los 90: capó largo, luna trasera tendida
+    "jdm_cupe": dict(
         alto={-2.20: .93, -1.95: .985, -1.3: .97, -.5: .925, .6: .90, 1.0: .875, 1.5: .80, 1.9: .69, 2.12: .59, 2.26: .47},
         bajo={-2.20: .34, -1.9: .24, -1.3: .17, 1.3: .16, 2.0: .17, 2.26: .20},
         ancho={-2.20: .80, -1.95: .90, -1.36: .965, -.5: .905, .4: .895, 1.38: .95, 1.85: .86, 2.12: .70, 2.26: .50},
         techo={1.0: .86, .8: .97, .3: 1.18, .02: 1.255, -.4: 1.295, -.8: 1.27, -1.2: 1.18, -1.6: 1.045, -1.8: .96},
-        base={1.0: .70, .5: .755, -.5: .77, -1.2: .73, -1.8: .62}, ejes=(1.38, -1.36), rueda=.335, sec=46, n=11, hebras=10,
+        base={1.0: .70, .5: .755, -.5: .77, -1.2: .73, -1.8: .62}, ejes=(1.38, -1.36), rueda=.335, n=11, hebras=10,
         puertas=[(.82, -.52)], ventanas=[[(.70, .965), (.12, 1.195), (-.42, 1.235), (-.47, .965)], [(-.55, .965), (-.50, 1.235), (-.92, 1.195), (-1.22, 1.075), (-1.28, .965)]],
-        parabrisas=(.90, .10), luneta=(-.90, -1.66), aleron=True),
-    "compacto": dict(
+        parabrisas=(.90, .10), luneta=(-.90, -1.66), faro="rasgado"),
+    # cupé cuadrado de tracción total: tres volúmenes y pasos de rueda anchos
+    "jdm_turbo": dict(
+        alto={-2.28: 1.00, -2.1: 1.045, -1.3: 1.03, -.5: .985, .7: .965, 1.05: .945, 1.6: .895, 2.05: .82, 2.22: .73, 2.30: .62},
+        bajo={-2.28: .32, -2.0: .23, -1.3: .17, 1.3: .17, 2.1: .17, 2.30: .19},
+        ancho={-2.28: .84, -2.05: .91, -1.36: .965, -.4: .90, .4: .90, 1.40: .965, 1.95: .90, 2.20: .80, 2.30: .66},
+        techo={1.05: .92, .85: 1.02, .42: 1.23, .15: 1.32, -.35: 1.36, -.85: 1.335, -1.2: 1.22, -1.55: 1.09, -1.7: 1.03},
+        base={1.05: .70, .5: .755, -.5: .77, -1.2: .74, -1.7: .67}, ejes=(1.40, -1.34), rueda=.34, n=10, hebras=6,
+        puertas=[(.84, -.50)], ventanas=[[(.74, 1.015), (.20, 1.255), (-.40, 1.30), (-.45, 1.015)], [(-.53, 1.015), (-.48, 1.30), (-.90, 1.265), (-1.22, 1.115), (-1.26, 1.015)]],
+        parabrisas=(.96, .20), luneta=(-.96, -1.56), faro="recto"),
+    # berlina deportiva japonesa
+    "jdm_berlina": dict(
+        alto={-2.22: 1.02, -2.0: 1.065, -1.3: 1.05, -.5: 1.01, .7: .985, 1.0: .965, 1.5: .90, 1.95: .79, 2.12: .68, 2.22: .56},
+        bajo={-2.22: .34, -2.0: .25, -1.3: .18, 1.3: .18, 2.0: .18, 2.22: .21},
+        ancho={-2.22: .80, -2.0: .88, -1.36: .93, 0: .89, 1.32: .93, 1.9: .86, 2.12: .72, 2.22: .56},
+        techo={1.1: .94, .9: 1.05, .42: 1.30, .12: 1.395, -.5: 1.43, -1.0: 1.385, -1.45: 1.22, -1.8: 1.07},
+        base={1.1: .69, .5: .75, -.5: .77, -1.3: .74, -1.8: .66}, ejes=(1.36, -1.30), rueda=.33, n=9, hebras=12,
+        puertas=[(.80, -.18), (-.18, -1.02)], ventanas=[[(.78, 1.045), (.16, 1.335), (-.16, 1.36), (-.18, 1.045)], [(-.26, 1.045), (-.24, 1.36), (-.85, 1.34), (-1.22, 1.19), (-1.27, 1.045)]],
+        parabrisas=(1.0, .18), luneta=(-1.06, -1.68), faro="rasgado"),
+    # muscle americano: morro alto y plano, zaga corta en fastback
+    "muscle": dict(
+        alto={-2.38: .98, -2.2: 1.045, -1.5: 1.05, -.6: .985, .5: .975, .9: .975, 1.7: .955, 2.2: .90, 2.36: .82, 2.42: .72},
+        bajo={-2.38: .40, -2.1: .29, -1.4: .20, 1.4: .20, 2.2: .22, 2.42: .27},
+        ancho={-2.38: .86, -2.1: .94, -1.42: .985, -.6: .915, .3: .905, 1.45: .965, 2.1: .92, 2.32: .86, 2.42: .78},
+        techo={.92: .95, .74: 1.05, .38: 1.23, .10: 1.315, -.35: 1.345, -.85: 1.32, -1.4: 1.215, -1.95: 1.085, -2.1: 1.04},
+        base={.92: .72, .4: .775, -.5: .78, -1.4: .74, -2.1: .66}, ejes=(1.46, -1.40), rueda=.355, n=9, hebras=5,
+        puertas=[(.70, -.62)], ventanas=[[(.60, 1.015), (.18, 1.225), (-.45, 1.285), (-.52, 1.015)], [(-.60, 1.015), (-.53, 1.285), (-.92, 1.245), (-1.12, 1.12), (-1.10, 1.015)]],
+        parabrisas=(.84, .16), luneta=(-1.00, -1.92), faro="redondo"),
+    # compacto europeo de tres puertas
+    "euro_hatch": dict(
         alto={-1.95: 1.0, -1.7: 1.02, -.5: .985, .6: .97, .9: .955, 1.3: .89, 1.65: .78, 1.85: .66, 1.95: .55},
-        bajo={-1.95: .34, -1.7: .25, -1.2: .19, 1.2: .19, 1.8: .20, 1.95: .24},
-        ancho={-1.95: .74, -1.75: .84, -1.2: .88, 0: .86, 1.2: .88, 1.6: .82, 1.85: .68, 1.95: .52},
-        techo={1.05: .93, .85: 1.06, .4: 1.33, .1: 1.43, -.5: 1.465, -1.1: 1.44, -1.5: 1.36, -1.75: 1.15, -1.9: .98},
-        base={1.05: .68, .5: .74, -.5: .76, -1.3: .73, -1.9: .66}, ejes=(1.22, -1.22), rueda=.305, sec=22, n=7, hebras=6,
-        puertas=[(.78, -.15), (-.15, -1.0)], ventanas=[[(.74, 1.04), (.18, 1.36), (-.12, 1.39), (-.14, 1.04)], [(-.22, 1.04), (-.20, 1.395), (-.95, 1.385), (-1.12, 1.04)]],
-        parabrisas=(.95, .20), luneta=(-1.52, -1.84), aleron=False),
-    "berlina": dict(
-        alto={-2.25: .98, -2.0: 1.03, -1.3: 1.02, -.5: .985, .7: .96, 1.0: .94, 1.5: .87, 1.95: .75, 2.15: .64, 2.25: .53},
-        bajo={-2.25: .36, -2.0: .27, -1.3: .19, 1.3: .19, 2.0: .20, 2.25: .24},
-        ancho={-2.25: .78, -2.0: .87, -1.4: .91, 0: .89, 1.4: .91, 1.9: .84, 2.15: .70, 2.25: .54},
-        techo={1.1: .92, .9: 1.03, .4: 1.29, .1: 1.38, -.5: 1.42, -1.0: 1.38, -1.5: 1.21, -1.85: 1.03},
-        base={1.1: .69, .5: .75, -.5: .77, -1.3: .74, -1.85: .66}, ejes=(1.40, -1.38), rueda=.32, sec=22, n=7, hebras=6,
-        puertas=[(.80, -.18), (-.18, -1.05)], ventanas=[[(.78, 1.03), (.16, 1.32), (-.16, 1.345), (-.18, 1.03)], [(-.26, 1.03), (-.24, 1.345), (-.85, 1.33), (-1.25, 1.18), (-1.3, 1.03)]],
-        parabrisas=(1.0, .18), luneta=(-1.08, -1.72), aleron=False),
+        bajo={-1.95: .34, -1.7: .25, -1.2: .17, 1.2: .17, 1.8: .18, 1.95: .22},
+        ancho={-1.95: .74, -1.75: .84, -1.2: .905, 0: .86, 1.2: .905, 1.6: .82, 1.85: .68, 1.95: .52},
+        techo={1.05: .93, .85: 1.06, .4: 1.31, .1: 1.40, -.5: 1.435, -1.1: 1.41, -1.5: 1.33, -1.75: 1.13, -1.9: .98},
+        base={1.05: .68, .5: .74, -.5: .76, -1.3: .73, -1.9: .66}, ejes=(1.24, -1.24), rueda=.325, n=9, hebras=9,
+        puertas=[(.78, -.45)], ventanas=[[(.74, 1.04), (.18, 1.33), (-.40, 1.375), (-.44, 1.04)], [(-.52, 1.04), (-.48, 1.375), (-1.00, 1.345), (-1.16, 1.04)]],
+        parabrisas=(.95, .20), luneta=(-1.52, -1.84), faro="redondo"),
+    # cupé europeo de motor trasero: morro bajo y techo que cae hasta la zaga
+    "euro_cupe": dict(
+        alto={-2.18: .80, -2.0: .90, -1.5: 1.0, -.6: .965, .4: .93, .9: .885, 1.4: .82, 1.8: .73, 2.05: .62, 2.17: .48},
+        bajo={-2.18: .36, -1.9: .25, -1.2: .16, 1.2: .16, 1.95: .17, 2.17: .22},
+        ancho={-2.18: .74, -1.95: .88, -1.22: .985, -.3: .895, .5: .885, 1.24: .935, 1.8: .82, 2.05: .66, 2.17: .46},
+        techo={1.0: .87, .82: .98, .4: 1.17, .1: 1.265, -.3: 1.295, -.75: 1.265, -1.25: 1.15, -1.7: 1.00, -1.95: .89},
+        base={1.0: .69, .5: .745, -.4: .76, -1.2: .72, -1.95: .56}, ejes=(1.22, -1.22), rueda=.345, n=11, hebras=5,
+        puertas=[(.78, -.48)], ventanas=[[(.72, .985), (.18, 1.185), (-.40, 1.235), (-.44, .985)], [(-.52, .985), (-.48, 1.235), (-.90, 1.165), (-1.18, 1.05), (-1.12, .985)]],
+        parabrisas=(.92, .16), luneta=(-.92, -1.72), faro="oval"),
+    # superdeportivo en cuña, motor central
+    "super_cuna": dict(
+        alto={-2.24: .88, -2.0: .94, -1.3: .97, -.6: .93, .3: .885, .9: .845, 1.33: .825, 1.62: .745, 1.95: .60, 2.15: .48, 2.28: .37},
+        bajo={-2.24: .32, -1.9: .20, -1.2: .13, 1.2: .13, 2.0: .13, 2.28: .16},
+        ancho={-2.24: .88, -1.95: .975, -1.32: 1.01, -.6: .94, .3: .925, 1.32: .985, 1.9: .92, 2.15: .80, 2.28: .62},
+        techo={1.24: .80, 1.05: .87, .55: 1.03, .20: 1.12, -.15: 1.155, -.6: 1.125, -1.1: 1.04, -1.6: .955, -1.8: .93},
+        base={1.24: .66, .7: .74, -.3: .76, -1.0: .72, -1.8: .60}, ejes=(1.33, -1.32), rueda=.345, n=10, hebras=5,
+        puertas=[(.95, -.30)], ventanas=[[(.80, .915), (.36, 1.045), (-.22, 1.095), (-.36, .915)], [(-.44, .925), (-.32, 1.085), (-.60, 1.055), (-.86, .94)]],
+        parabrisas=(1.12, .26), luneta=(-.70, -1.55), faro="rasgado"),
+    # gran turismo de motor delantero
+    "super_gt": dict(
+        alto={-2.26: .89, -2.0: .965, -1.4: 1.0, -.7: .95, .2: .915, .7: .90, 1.3: .86, 1.85: .76, 2.15: .63, 2.32: .46},
+        bajo={-2.26: .33, -1.9: .22, -1.3: .14, 1.4: .14, 2.1: .15, 2.32: .19},
+        ancho={-2.26: .80, -2.0: .92, -1.36: 1.005, -.6: .915, .3: .90, 1.45: .97, 2.0: .87, 2.2: .71, 2.32: .50},
+        techo={.62: .89, .45: .99, .08: 1.16, -.18: 1.225, -.55: 1.25, -.95: 1.22, -1.4: 1.12, -1.85: .985, -2.0: .93},
+        base={.62: .71, .2: .765, -.6: .775, -1.3: .73, -2.0: .60}, ejes=(1.45, -1.32), rueda=.35, n=11, hebras=10,
+        puertas=[(.45, -.80)], ventanas=[[(.36, .975), (-.06, 1.145), (-.62, 1.195), (-.70, .975)], [(-.78, .975), (-.70, 1.19), (-1.05, 1.14), (-1.32, 1.03), (-1.28, .975)]],
+        parabrisas=(.55, -.06), luneta=(-1.05, -1.82), faro="oval"),
 }
+TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina"}
 
 
 def f(d):
@@ -58,9 +108,9 @@ def lista(s):
 
 
 def hacer(nombre):
-    c = COCHES[nombre]; alto, bajo, ancho, techo, base = (f(c[k]) for k in ("alto", "bajo", "ancho", "techo", "base"))
-    L0, L1 = min(c["alto"]), max(c["alto"]); hi = nombre == "deportivo"
-    u = np.linspace(0, 1, c["sec"]); Ls = L0 + (L1 - L0) * (0.5 - 0.5 * np.cos(np.pi * u)) * .55 + (L1 - L0) * u * .45
+    bajo_pol = nombre in TRAFICO; c = COCHES[TRAFICO.get(nombre, nombre)]; alto, bajo, ancho, techo, base = (f(c[k]) for k in ("alto", "bajo", "ancho", "techo", "base"))
+    L0, L1 = min(c["alto"]), max(c["alto"]); hi = not bajo_pol; sec = 40 if hi else 22; nar = c["n"] if hi else 7
+    u = np.linspace(0, 1, sec); Ls = L0 + (L1 - L0) * (0.5 - 0.5 * np.cos(np.pi * u)) * .55 + (L1 - L0) * u * .45
     cuerpo = []
     for l in Ls:
         w, h, b = float(ancho(l)), float(alto(l)), float(bajo(l))
@@ -68,7 +118,7 @@ def hacer(nombre):
             w += .028 * np.exp(-((l - e) / .36) ** 2)
         m = b + (h - b) * .52
         ab = suaviza([(w * .80, b), (w * .945, b + .05), (w * .985, (b + m) / 2), (w, m)], 5 if hi else 3)
-        ar = suaviza([(w, m), (w * .975, m + (h - m) * .52), (w * .90, m + (h - m) * .84), (w * .72, h - .022), (w * .38, h - .004), (0, h)], c["n"])
+        ar = suaviza([(w, m), (w * .975, m + (h - m) * .52), (w * .90, m + (h - m) * .84), (w * .72, h - .022), (w * .38, h - .004), (0, h)], nar)
         cuerpo.append((l, seccion([(0, b)] + list(ab) + list(ar[1:]))))
     G0, G1 = min(c["techo"]), max(c["techo"])
 
@@ -93,8 +143,12 @@ def hacer(nombre):
     o.append("_arcos2 = union([cyl(%g, 0.64, segs=%d, axis=x, at=(s*0.92, y, %g)) for s in [-1,1] for y in [%g,%g]])" % (R + .068, 40 if hi else 20, R + .01, -ej[0], -ej[1]))
     zf = float(alto(L1 - .16)) - .035
     # faros y pilotos: trozos de la propia chapa, enrasados
-    o.append("_faro = union([extrude2d([%s], %g, %g, plane=\"xz\") for s in [-1,1]])" % (
-        ",".join("(s*%g,%g)" % q for q in ([(.34, zf - .005), (.60, zf + .035), (.82, zf + .095), (.86, zf + .035), (.66, zf - .055), (.36, zf - .065)])), -(L1 + .1), -(L1 - .62)))
+    xm = float(ancho(L1 - .16))
+    FORMAS = {"rasgado": [(.34, zf - .005), (.60, zf + .035), (.82, zf + .095), (.86, zf + .035), (.66, zf - .055), (.36, zf - .065)],
+              "recto": [(.40, zf - .01), (.80, zf + .01), (.86, zf + .0), (.86, zf - .10), (.80, zf - .11), (.40, zf - .11)],
+              "redondo": [(.60 + .125 * np.cos(t), zf - .055 + .095 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)[:-1]],
+              "oval": [(.60 + .155 * np.cos(t), zf - .02 + .105 * np.sin(t) + .05 * np.cos(t)) for t in np.linspace(0, 2 * np.pi, 13)[:-1]]}
+    o.append("_faro = union([extrude2d([%s], %g, %g, plane=\"xz\") for s in [-1,1]])" % (",".join("(s*%g,%g)" % q for q in FORMAS[c["faro"]]), -(L1 + .1), -(L1 - .62)))
     zt = float(alto(L0)) - .10
     o.append("_piloto = union([extrude2d([(s*0.34,%g),(s*0.86,%g),(s*0.86,%g),(s*0.36,%g)], %g, %g, plane=\"xz\") for s in [-1,1]])" % (zt + .045, zt + .055, zt - .055, zt - .04, -L0 - .22, -L0 + .1))
     o.append("_banda = box(0.70, 0.30, 0.10, at=(0, %g, %g))" % (-L0, zt + .002))
@@ -139,7 +193,7 @@ def hacer(nombre):
     xe = .52 if hi else .45
     o.append("escapes = union([pipe(0.058,0.046,0.16, segs=%d, at=(s*x,%g,0.285), rot=(90,0,0)) for s in [-1,1] for x in [%s]]) | mat(\"chrome\", color=(0.75,0.77,0.8), metallic=1.0, roughness=0.12)" % (24 if hi else 10, -L0 + .03, "%g,%g" % (xe - .065, xe + .065) if hi else "%g" % xe))
     zn = zf + .012
-    LL = [(.50, zn - .008), (.68, zn + .02)] if hi else [(.58, zn)]
+    LL = {"rasgado": [(.50, zn - .008), (.68, zn + .02)], "recto": [(.52, zn - .07), (.70, zn - .07)], "redondo": [(.60, zn - .07)], "oval": [(.60, zn - .03)]}[c["faro"]] if hi else [(.58, zn)]
     # el núcleo del faro sobresale un poco de la lente
     ns = []
     for x, z in LL:
@@ -151,10 +205,6 @@ def hacer(nombre):
             l -= .01
         ns.append("ellipsoid(0.052,0.03,0.038, segs=%d, at=(s*%g,%g,%g))" % (16 if hi else 8, x, -(l - .012), z))
     o.append("nucleos = union([%s for s in [-1,1]]) | mat(\"head\", color=(1,1,1), roughness=0.1, emissive=(0.85,0.93,1.0))" % " for s in [-1,1]] + [".join(ns))
-    if c["aleron"]:
-        za = float(alto(L0 + .2))
-        o.append("aleron = extrude2d(fillet2d([(-0.13,0.012,0.01),(0.12,-0.02,0.005),(0.13,0.0,0.005),(-0.02,0.035,0.05)], segs=4), -0.80, 0.80, plane=\"yz\") | move(0,%g,%g) | add(box(0.03,0.13,0.2, at=(-0.52,%g,%g))) | add(box(0.03,0.13,0.2, at=(0.52,%g,%g))) | add(box(0.016,0.27,0.11, at=(0.80,%g,%g))) | add(box(0.016,0.27,0.11, at=(-0.80,%g,%g))) | mat(\"trim\", color=(0.012,0.012,0.014), metallic=0.1, roughness=0.35)" % (
-            (-L0 - .10, za + .19) + (-L0 - .11, za + .09) * 2 + (-L0 - .10, za + .19) * 2))
     # rueda suelta, centrada en el origen; +X es la cara exterior
     s = 36 if hi else 18; ri = R * .73
     o.append("rueda_goma = pipe(%g,%g,0.235, segs=%d) | bevel(outer_rim, 0.03, segs=2) | rot(0,90,0) | mat(\"tyre\", color=(0.012,0.012,0.013), roughness=0.9) | smooth(42)" % (R, ri, s))
@@ -169,4 +219,8 @@ def hacer(nombre):
 
 
 if __name__ == "__main__":
-    open(sys.argv[2], "w").write(hacer(sys.argv[1]))
+    if sys.argv[1] == "ejes":
+        c = COCHES[TRAFICO.get(sys.argv[2], sys.argv[2])]
+        print(c["ejes"][0], c["ejes"][1], c["rueda"], round(float(f(c["ancho"])(c["ejes"][0])) - .115, 3))
+    else:
+        open(sys.argv[2], "w").write(hacer(sys.argv[1]))

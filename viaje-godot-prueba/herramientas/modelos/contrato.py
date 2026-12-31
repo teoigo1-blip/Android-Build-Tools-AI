@@ -1,7 +1,7 @@
 """Reagrupa el .glb de Sculta en los nodos del contrato del coche.
 
 Uso: python contrato.py entrada.glb salida.glb eje_delantero eje_trasero radio via
-Salida: Body_Mesh, Glass_Mesh, Trim_Mesh, Lights_Mesh, Spoiler_Mesh, Wheel_FL/FR/RL/RR, Caliper_*,
+Salida: Body_Mesh, Glass, Trim_Mesh, Headlight, Taillight, Wheel_FL/FR/RL/RR, Caliper_*,
         Exhaust_L/R, Headlight_L/R, Taillight_L/R, Neon_Anchor, Spoiler_Socket. +Z = morro, +Y = arriba.
 """
 import json, struct, sys
@@ -31,9 +31,9 @@ for nodo in g["nodes"]:
         idx = leer(p["indices"]) if "indices" in p else np.arange(len(pos))
         out.append((p["material"], pos.astype("f4"), nor.astype("f4"), idx.astype("u4")))
     piezas[nodo["name"]] = out
-GRUPOS = {"Body_Mesh": ["carroceria", "techo", "espejos"], "Glass_Mesh": ["cristal"], "Spoiler_Mesh": ["aleron"],
+GRUPOS = {"Body_Mesh": ["carroceria", "techo", "espejos"], "Glass": ["cristal"],
           "Trim_Mesh": ["pasos", "banda", "junta", "fondo", "lamas", "faldon", "labio", "difusor", "soportes", "escapes", "matricula"],
-          "Lights_Mesh": ["faros", "nucleos", "pilotos"]}
+          "Headlight": ["faros", "nucleos"], "Taillight": ["pilotos"]}
 nodos, mallas, acc, vistas, bufs = [], [], [], [], []
 
 

@@ -64,19 +64,27 @@ def lineas(g):
     return [p for h in getattr(g, "geoms", []) for p in lineas(h)]
 
 
+def recortar(g, a, b, c, d):
+    """clip_by_rect es rápido pero falla con anillos degenerados; entonces se usa la intersección normal."""
+    try:
+        return shapely.clip_by_rect(g, a, b, c, d)
+    except shapely.errors.GEOSException:
+        return shapely.make_valid(g).intersection(box(a, b, c, d))
+
+
 def zona_de(x, z):
     lon, lat = x / KX + LON0, LAT0 - z / KZ
-    if -4.60 <= lon <= -4.33 and lat < 36.80:
+    if -4.53 <= lon <= -4.34 and lat < 36.765:
         return "capital"
-    if lon > -4.33 and lat < 36.98:
+    if lon > -4.44 and lat < 36.98:
         return "axarquia"
     if lon < -4.60 and lat < 36.62 + (lon + 4.6) * 0.22 + 0.03:
         return "costa"
     if lon < -4.95 and lat < 36.93:
         return "ronda"
-    if lon < -4.60 and lat < 36.93:
+    if lon <= -4.44 and lat < 36.93:
         return "guadalhorce"
-    return "norte" if lat >= 36.80 else "guadalhorce"
+    return "norte" if lat >= 36.93 else "guadalhorce"
 
 
 # ================================================================ lectura
@@ -242,7 +250,7 @@ for trozo in polygonize(unary_union([unary_union(costa).intersection(caja), caja
         x0, z0, x1, z1 = trozo.bounds
         for i in range(math.floor(x0 / 4000), math.floor(x1 / 4000) + 1):
             for j in range(math.floor(z0 / 4000), math.floor(z1 / 4000) + 1):
-                capas["w"] += [u for u in poligonos(shapely.clip_by_rect(trozo, i * 4000, j * 4000, (i + 1) * 4000, (j + 1) * 4000))]
+                capas["w"] += [u for u in poligonos(recortar(trozo, i * 4000, j * 4000, (i + 1) * 4000, (j + 1) * 4000))]
 ARB_K = {c: STRtree(l or [Point(9e9, 9e9)]) for c, l in capas.items()}
 log("capas", {c: len(l) for c, l in capas.items()})
 ends = None
@@ -282,7 +290,7 @@ def tesela(tij):
         if q.area > 4e5:
             agua |= shapely.contains_xy(q, X, Z)
     if idx:
-        d, j = KD.query(np.column_stack([X.ravel(), Z.ravel()]), k=6, distance_upper_bound=75)
+        d, j = KD.query(np.column_stack([X.ravel(), Z.ravel()]), k=12, distance_upper_bound=75)
         ok = np.isfinite(d); j = np.where(ok, j, 0); e = np.where(ok, d - mr[j], 1e9)
         # pesos muy dominados por la calle más próxima, para fundir dos rasantes vecinas sin escalón
         w = np.where(ok, 1 / np.maximum(e, 0.5) ** 4, 0); sw = w.sum(1); zc = np.where(sw > 0, (w * mz[j]).sum(1) / np.maximum(sw, 1e-12), 0)
@@ -344,7 +352,7 @@ def tesela(tij):
         else:
             for i in range(TESELA + 2):
                 for j in range(TESELA + 2):
-                    a, b = ox + (i - 1) * CELDA, oz + (j - 1) * CELDA; trozos += poligonos(shapely.clip_by_rect(p, a, b, a + CELDA, b + CELDA))
+                    a, b = ox + (i - 1) * CELDA, oz + (j - 1) * CELDA; trozos += poligonos(recortar(p, a, b, a + CELDA, b + CELDA))
     ah = STRtree(trozos or [Point(9e9, 9e9)])
     # tableros con hueco debajo y bocas de túnel
     tab = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 0.5, cap_style="square") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) > 1.5]
@@ -609,6 +617,10 @@ def tesela(tij):
         if mio(c):
             calle = 1 if trozos and len(ah.query(p, predicate="dwithin", distance=28)) else 0
             cel[c]["b"].append([h, sem, calle] + [round(w, 1) for a in list(p.exterior.coords)[:-1] for w in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA)])
+    # última criba: nada sobre la calzada
+    for c in cel:
+        cel[c]["l"] = [l for l in cel[c]["l"] if libre(l[0] + c[0] * CELDA, l[1] + c[1] * CELDA, MARGEN_FAROLA - .02)]
+        cel[c]["t"] = [t for t in cel[c]["t"] if libre(t[0] + c[0] * CELDA, t[1] + c[1] * CELDA, MARGEN_ARBOL - .02)]
     # ---------------- escritura
     acera = unary_union(urbana).buffer(2.4, quad_segs=3).difference(huella.buffer(0.01)).simplify(0.08) if urbana else Polygon()
     if edif and not acera.is_empty:
@@ -628,7 +640,7 @@ def tesela(tij):
     TRI = np.array(tri)
 
     def triangular(g, r):
-        g = shapely.clip_by_rect(g, *r)
+        g = recortar(g, *r)
         if g.is_empty:
             return [], []
         t = shapely.polygons(TRI + np.array([r[0], r[1]])); shapely.prepare(g); v, ix = {}, []
@@ -668,7 +680,7 @@ def tesela(tij):
         verde = np.where(urb, 0, 205).astype("u1"); parque = np.asarray(pinta(capa("g") + capa("b"))); verde = np.maximum(verde, parque)
         arena = np.asarray(pinta(capa("a"))); w = pinta(capa("w"))
         if firme is not None:
-            w = pinta(poligonos(shapely.clip_by_rect(firme, *cj_.bounds)), 0, w, False)
+            w = pinta(poligonos(recortar(firme, *cj_.bounds)), 0, w, False)
         e = np.linspace(0, CELDA, TEX); X, Z = np.meshgrid(e + x0, e + z0); luz = np.zeros((TEX, TEX))
         for i in af.query(box(x0 - 20, z0 - 20, x0 + CELDA + 20, z0 + CELDA + 20)):
             fx, fz, dx, dz = faro[i]; d = np.hypot(X - fx - dx * 1.6, Z - fz - dz * 1.6) / 19; luz += np.where(d < 1, (1 - d) ** 2, 0) * 0.95
@@ -682,7 +694,7 @@ def tesela(tij):
                 if c not in cel:
                     continue
             d = dict(cel[c]); d["v"], d["i"] = triangular(calzada, r) if not calzada.is_empty else ([], []); d["av"], d["ai"] = triangular(acera, r) if not acera.is_empty else ([], [])
-            d["bo"] = [[round(w, 2) for a in l.coords for w in (a[0] - r[0], a[1] - r[1])] for l in lineas(shapely.clip_by_rect(bord, *r)) if l.length > 0.05] if bord is not None else []
+            d["bo"] = [[round(w, 2) for a in l.coords for w in (a[0] - r[0], a[1] - r[1])] for l in lineas(recortar(bord, *r)) if l.length > 0.05] if bord is not None else []
             i0, j0 = round((r[0] - gx[0]) / G), round((r[1] - gz[0]) / G); h = H[j0:j0 + NG + 1, i0:i0 + NG + 1]
             d["h"] = (h * 100).round().astype(int).ravel().tolist()
             if boca is not None and boca.intersects(q):
