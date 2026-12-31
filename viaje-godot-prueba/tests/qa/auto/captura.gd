@@ -70,6 +70,13 @@ func _process(dt: float) -> bool:
 			match v[0]:
 				"menu":
 					m.abrir_menu(v[1])
+				"puntos":
+					m.abrir_menu("editor")
+					m.menu._paradas = []
+					m.menu._circuito = true
+					for pt in [Vector3(-150, 0, 60), Vector3(330, 0, -110), Vector3(600, 0, 100), Vector3(330, 0, -700)]:
+						m.menu._poner_parada(pt)
+					m.menu._mapa.encuadrar(m.menu._mapa.ruta)
 				"cierra":
 					m.menu.cerrar()
 					m.garaje.visible = false
