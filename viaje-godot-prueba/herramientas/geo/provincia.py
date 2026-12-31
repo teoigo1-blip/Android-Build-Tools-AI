@@ -99,6 +99,22 @@ def mdt(x, z):
     return ndimage.map_coordinates(ALT, [f, c], order=1, mode="nearest")
 
 
+def tajo_de_ronda():
+    """El MDT de 25 m redondea el Tajo y hunde los dos lados del Puente Nuevo: se rehacen las mesetas y el corte."""
+    cx, cz = xz((-5.16588, 36.74072)); ux, uz = -.518, -.855
+    nivel = float(max(mdt([cx + ux * 120], [cz + uz * 120])[0], mdt([cx - ux * 120], [cz - uz * 120])[0]))
+    f0 = int((36.74072 - S0) / PZ); c0 = int((-5.16588 - O0) / PZ)
+    for f in range(f0 - 8, f0 + 9):
+        for c in range(c0 - 8, c0 + 9):
+            x, z = ((c + .5) * PZ + O0 - LON0) * KX, (LAT0 - (f + .5) * PZ - S0) * KZ; a, b = (x - cx) * ux + (z - cz) * uz, abs((x - cx) * -uz + (z - cz) * ux)
+            if abs(a) < 26 and b < 90:
+                ALT[f, c] = min(ALT[f, c], nivel - 88)
+            elif abs(a) < 130 and b < 34:
+                ALT[f, c] = max(ALT[f, c], nivel - 1.5)
+    log("Tajo de Ronda: meseta a", round(nivel, 1))
+
+
+tajo_de_ronda()
 limite = transform(lambda x, y: ((np.asarray(x) - LON0) * KX, (LAT0 - np.asarray(y)) * KZ), D["limite"]).buffer(0)
 if SOLO:
     # recorte rápido para pruebas
