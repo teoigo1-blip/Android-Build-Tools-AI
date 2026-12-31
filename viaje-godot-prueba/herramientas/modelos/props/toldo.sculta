@@ -1,0 +1,2 @@
+# Toldo de escaparate: pared en Y=0, sale hacia -Y
+lona = extrude2d([(0,3.25),(0,3.20),(-1.15,2.72),(-1.18,2.45),(-1.21,2.45),(-1.18,2.76)], -1.75, 1.75, plane="yz") | mat("lona", color=(0.8,0.8,0.8), roughness=0.9)

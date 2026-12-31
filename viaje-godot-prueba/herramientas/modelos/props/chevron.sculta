@@ -1,0 +1,4 @@
+# Panel de curva; la cara mira a -Y y la flecha apunta a +X
+poste = cyl(0.04,1.0, segs=6, z0=0) | mat("hierro", color=(0.05,0.05,0.055), roughness=0.6)
+panel = box(1.0,0.05,1.0, at=(0,0,1.4)) | mat("panel", color=(0.02,0.02,0.025), roughness=0.5)
+flecha = [extrude2d([(x-0.18,0.95),(x+0.02,0.95),(x+0.22,1.4),(x+0.02,1.85),(x-0.18,1.85),(x+0.02,1.4)], -0.045, -0.026, plane="xz") for x in [-0.22,0.2]] | mat("luz", color=(1.0,0.42,0.05), emissive=(1.0,0.42,0.05))

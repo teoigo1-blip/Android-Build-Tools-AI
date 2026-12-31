@@ -338,7 +338,7 @@ def paralela(v, d):
     return out
 
 
-celdas = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": []})
+celdas = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": []})
 
 
 def clave(x, z):
@@ -429,7 +429,18 @@ for i, v in enumerate(vias):
             puente = 1 if v["puente"] or min(v["h"][k], v["h"][k + 1]) > 4.0 else 0
             f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
             celdas[c]["e"].append([puente, v["h"][k], v["h"][k + 1]] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]))
-log("marcas y guardarraíles")
+# pilares de los tableros, fuera de las calzadas de abajo
+npil = 0
+for v, L in zip(vias, lin):
+    if max(v["h"]) < 3.5:
+        continue
+    ac = np.cumsum([0] + [math.dist(a, b) for a, b in zip(v["p"], v["p"][1:])]); s = 6.0
+    while s < L.length:
+        h = float(np.interp(s, ac, v["h"])); p = L.interpolate(s)
+        if h > 3.5 and calzada.distance(p) > 1.2:
+            c = clave(p.x, p.y); celdas[c]["p"].append([round(p.x - c[0] * CELDA, 2), round(p.y - c[1] * CELDA, 2), round(h, 2)]); npil += 1; s += 16
+        s += 4
+log("marcas y guardarraíles; pilares", npil)
 
 # pasos de cebra
 for (q, ide) in pasos:
