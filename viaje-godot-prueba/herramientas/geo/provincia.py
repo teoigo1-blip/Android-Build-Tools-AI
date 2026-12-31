@@ -709,6 +709,9 @@ def tesela(tij):
     if not calzada.is_empty:
         rampas = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 0.6, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1)
                   if (off[i][k] != 0 or off[i][k + 1] != 0) and min(abs(off[i][k]), abs(off[i][k + 1])) < 1.5 and v["p"][k] != v["p"][k + 1]]
+        # donde un tablero se une a la calle con algo de ángulo quedaría una cuña de borde cruzada en el carril
+        rampas += [Point(v["p"][q]).buffer(max(0.5, v["a"] / 2 - 0.3)) for i, v in vs.items() for k in range(len(v["p"]) - 1)
+                   if (off[i][k] != 0 or off[i][k + 1] != 0) and min(abs(off[i][k]), abs(off[i][k + 1])) < 1.5 for q in (k, k + 1) if abs(off[i][q]) < 1.5]
         bq = calzada.simplify(0.12).boundary
         if rampas:
             bq = bq.difference(unary_union(rampas))
