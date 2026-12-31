@@ -21,7 +21,7 @@ var _mat_halo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
 var _reloj := 0.0
-const ALCANCE := {"farola": 430.0, "arbol": 380.0, "palmera": 380.0, "chevron": 300.0, "toldo": 170.0, "balcon": 120.0}
+const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0}
 
 func preparar(celdas: Array) -> void:
 	for c in celdas:
@@ -152,22 +152,27 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		_malla(nodo, d["suelo"], d["mats"][0]))
 	if d["hay"]["via"]:
 		_cola.append(func(): _malla(nodo, d["via"], d["mats"][1]))
+	if d["hay"]["detalle"]:
+		_cola.append(func(): _malla(nodo, d["detalle"], d["mats"][0], 190.0))
 	if d["hay"]["muro"]:
 		_cola.append(func(): _malla(nodo, d["muro"], d["mats"][2]))
 	_cola.append(func(): _solido(nodo, d["piso"], 1))
 	_cola.append(func(): _solido(nodo, d["pared"], 2))
+	_cola.append(func(): _solido(nodo, d["poste"], 16))
 	_cola.append(func(): _objetos(nodo, d["objetos"], ["farola", "chevron", "arbol"]); _luces(nodo, d["objetos"]["farola"]))
 	_cola.append(func():
 		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon"])
 		vivas[id]["completa"] = true
 		Eventos.celda_cargada.emit(id))
 
-func _malla(nodo: Node3D, arrays: Array, mat: Material) -> void:
+func _malla(nodo: Node3D, arrays: Array, mat: Material, alcance := 0.0) -> void:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = mat
+	if alcance > 0.0:
+		mi.visibility_range_end = alcance + 100.0
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	nodo.add_child(mi)
 
@@ -193,20 +198,24 @@ func _luces(nodo: Node3D, farolas: Array) -> void:
 	var cabezas := []
 	for f in farolas:
 		cabezas.append([Transform3D(Basis(), (f[0] as Transform3D) * Vector3(0, 7.85, 1.75)), Color.WHITE])
-	_repetir(nodo, _quad, _mat_halo, cabezas, 480.0)
-	_repetir(nodo, _quad, _mat_estela, cabezas, 260.0)
+	_repetir(nodo, _quad, _mat_halo, cabezas, 420.0)
+	_repetir(nodo, _quad, _mat_estela, cabezas, 150.0)
 
 func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: float) -> void:
 	if donde.is_empty():
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	# con datos propios hay que activar también el color: si no, COLOR llega a cero y los objetos salen negros
+	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = malla
 	mm.instance_count = donde.size()
 	for k in donde.size():
 		mm.set_instance_transform(k, donde[k][0])
-		mm.set_instance_custom_data(k, donde[k][1])
+		var d: Color = donde[k][1]
+		mm.set_instance_custom_data(k, Color(d.r, 0, 0, 0))
+		mm.set_instance_color(k, Color(d.g, d.b, d.a, 1.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = mat

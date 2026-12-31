@@ -26,7 +26,7 @@ func _process(dt: float) -> void:
 	_t -= dt
 	if _t > 0 or coche == null:
 		return
-	_t = 0.05
+	_t = 0.08
 	var p := mundo.a_absoluta(coche.global_position)
 	var g := Transform2D(coche.rumbo + PI, Vector2.ZERO)
 	var e := R / ALCANCE

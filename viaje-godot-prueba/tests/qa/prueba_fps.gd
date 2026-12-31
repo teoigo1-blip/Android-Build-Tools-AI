@@ -43,14 +43,14 @@ static func calcular(ms: PackedFloat32Array, dib: int, tri: int) -> Dictionary:
 	var lentos := 0
 	for q in o:
 		suma += q
-		if q > 1000.0 / 45.0:
+		if q > 1000.0 / 50.0:
 			lentos += 1
 	var cola := maxi(1, o.size() / 100)
 	var peor := 0.0
 	for q in cola:
 		peor += o[o.size() - 1 - q]
 	return {"fps_media": 1000.0 * o.size() / suma, "fps_1_por_ciento": 1000.0 * cola / peor, "peor_ms": o[o.size() - 1],
-		"bajo_45_por_ciento": 100.0 * lentos / o.size(), "dibujos_max": dib, "triangulos_max": tri}
+		"bajo_50_por_ciento": 100.0 * lentos / o.size(), "dibujos_max": dib, "triangulos_max": tri}
 
 func _mostrar() -> void:
 	var p := PanelContainer.new()
@@ -59,10 +59,10 @@ func _mostrar() -> void:
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var l := Label.new()
 	var r := resultado
-	var ok: bool = r["fps_media"] >= 45.0 and r["fps_1_por_ciento"] >= 30.0
-	l.text = "PRUEBA DE FPS · %s\n\nMedia: %.1f fps\n1 %% peor: %.1f fps\nFotograma más lento: %.0f ms\nPor debajo de 45 fps: %.1f %%\nDibujos: %d   Triángulos: %d mil\n%s\n\n%s\nToca para cerrar" % [
-		ProjectSettings.get_setting("application/config/version", ""), r["fps_media"], r["fps_1_por_ciento"], r["peor_ms"], r["bajo_45_por_ciento"], r["dibujos_max"], r["triangulos_max"] / 1000,
-		RenderingServer.get_video_adapter_name(), "CUMPLE el objetivo de 45-60" if ok else "NO CUMPLE el objetivo de 45-60"]
+	var ok: bool = r["fps_media"] >= 50.0 and r["fps_1_por_ciento"] >= 30.0
+	l.text = "PRUEBA DE FPS · %s\n\nMedia: %.1f fps\n1 %% peor: %.1f fps\nFotograma más lento: %.0f ms\nPor debajo de 50 fps: %.1f %%\nDibujos: %d   Triángulos: %d mil\n%s\n\n%s\nToca para cerrar" % [
+		ProjectSettings.get_setting("application/config/version", ""), r["fps_media"], r["fps_1_por_ciento"], r["peor_ms"], r["bajo_50_por_ciento"], r["dibujos_max"], r["triangulos_max"] / 1000,
+		"%s · resolución 3D %dp" % [RenderingServer.get_video_adapter_name(), int(get_window().size.y * get_viewport().scaling_3d_scale)], "CUMPLE el objetivo de 50-60" if ok else "NO CUMPLE el objetivo de 50-60"]
 	l.add_theme_font_size_override("font_size", 20)
 	p.add_child(l)
 	add_child(p)

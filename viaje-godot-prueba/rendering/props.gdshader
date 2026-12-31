@@ -1,19 +1,25 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled;
 #include "res://rendering/comun.gdshaderinc"
 // Un solo material para farolas, árboles, toldos, balcones y paneles.
-// COLOR.a = 0 emite. INSTANCE_CUSTOM: x = luz de farola en ese punto, yzw = tinte.
-varying vec4 dato;
+// COLOR = color del vértice x tinte de la instancia; su alfa 0 indica que emite. INSTANCE_CUSTOM.x = luz de farola.
+varying float farola;
 varying float alto;
-void vertex() { dato = INSTANCE_CUSTOM; alto = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+varying vec3 mun;
+varying vec3 nor;
+void vertex() {
+	farola = INSTANCE_CUSTOM.x;
+	alto = VERTEX.y;
+	mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	nor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
 void fragment() {
-	// se desvanece en trama lo que queda pegado a la cámara
+	// lo pegado a la cámara se desvanece con una trama fina y una rampa larga
 	float cerca = -VERTEX.z;
-	if (cerca < 4.5 && azar(floor(FRAGCOORD.xy * 0.5)) > (cerca - 1.2) / 3.3) discard;
-	vec3 c = COLOR.rgb * dato.yzw * (COLOR.g > COLOR.r * 1.4 ? 2.1 : 1.35);
-	float luz = COLOR.a < 0.02 ? 1.0 : 0.0;
-	vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
-	EMISSION = c * luz * 2.4 + (1.0 - luz) * c * SODIO * (dato.x * 2.2 + 0.30) * (0.65 + 0.35 * n.y) * clamp(1.2 - alto / 12.0, 0.15, 1.0);
+	if (cerca < 6.0 && trama(FRAGCOORD.xy) > smoothstep(1.0, 6.0, cerca)) discard;
+	vec3 n = FRONT_FACING ? nor : -nor;
+	float emite = step(COLOR.a, 0.02);
+	vec3 c = COLOR.rgb;
+	vec3 l = ambiente(n) * 2.3 + SODIO * farola * 2.6 * (0.6 + 0.4 * n.y) * clamp(1.2 - alto / 12.0, 0.2, 1.0) + faros(mun, n);
+	ALBEDO = c * mix(l, vec3(2.4), emite);
 }

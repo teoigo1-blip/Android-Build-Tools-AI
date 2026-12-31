@@ -16,6 +16,7 @@ var trafico := Trafico.new()
 var garaje := Garaje.new()
 var piloto := Piloto.new()
 var prueba := PruebaFps.new()
+var calidad := Calidad.new()
 var listo := false
 var automatico := true
 var destino := -1
@@ -35,7 +36,10 @@ func _ready() -> void:
 	var capa := CanvasLayer.new()
 	capa.add_child(_carga)
 	add_child(capa)
-	add_child(Noche.new())
+	var noche := Noche.new()
+	add_child(noche)
+	add_child(calidad)
+	calidad.preparar(noche.e)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var tarea := WorkerThreadPool.add_task(grafo.cargar.bind("res://datos/celdas/grafo.json"))
@@ -65,6 +69,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.preparar(coche, grafo, mundo)
 	hud.pulsado.connect(_al_pulsar)
+	hud.calidad = calidad
 	add_child(trafico)
 	trafico.preparar(coche, mundo, grafo)
 	Eventos.tuning_cambiado.connect(visual.aplicar)
@@ -151,7 +156,7 @@ func reaparecer(motivo: String) -> void:
 	var caja := BoxShape3D.new()
 	caja.size = Vector3(2.0, 1.2, 4.8)
 	q.shape = caja
-	q.collision_mask = 2 | 8
+	q.collision_mask = 2 | 8 | 16
 	var esp := get_world_3d().direct_space_state
 	var elegido := grafo.punto_carril(via, 0, s)
 	for d in [0.0, 5.0, -5.0, 10.0, -10.0, 16.0, -16.0, 24.0, -24.0]:

@@ -14,7 +14,11 @@ var credito := ""
 var ver_fps := true
 var bloqueado := false          # con el garaje abierto no se conduce
 var tocado := false             # el jugador ya ha tocado algún mando
-var _lienzo := Control.new()
+var calidad: Calidad
+var _lienzo := Control.new()       # lo que cambia cada fotograma
+var _fijo := Control.new()         # lo que casi nunca cambia: se redibuja solo si cambia su firma
+var _firma := ""
+var _donde: Control
 var _lineas := ColorRect.new()
 var _mat_lineas: ShaderMaterial
 var _dedos := {}
@@ -40,6 +44,10 @@ func preparar(c: CocheArcade, g: Grafo, m: GestorCeldas) -> void:
 	mapa = Minimapa.new()
 	mapa.preparar(c, g, m)
 	add_child(mapa)
+	_fijo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fijo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fijo.draw.connect(_dibujar_fijo)
+	add_child(_fijo)
 	_lienzo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_lienzo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lienzo.draw.connect(_dibujar)
@@ -118,27 +126,39 @@ func _process(dt: float) -> void:
 	if _lineas.visible:
 		_mat_lineas.set_shader_parameter("fuerza", f)
 	_lienzo.queue_redraw()
+	var f2 := "%s|%d|%s|%d|%s|%s|%d|%s" % [calle, limite, destino, int(falta / 100.0), aviso if _aviso_t > 0 else "", _botones.keys().map(func(b): return activo(b)), Engine.get_frames_per_second() if ver_fps else 0, _seguro]
+	if f2 != _firma:
+		_firma = f2
+		_fijo.queue_redraw()
 
 func _texto(p: Vector2, t: String, tam: int, col: Color, centro := true, inclina := 0.0) -> void:
 	var w := _fuente.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var o := p - Vector2(w / 2 if centro else 0.0, 0)
 	if inclina != 0.0:
-		_lienzo.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-inclina, 1), o))
+		_donde.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-inclina, 1), o))
 		o = Vector2.ZERO
-	_lienzo.draw_string_outline(_fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 6, Color(0, 0, 0, 0.55))
-	_lienzo.draw_string(_fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, col)
+	_donde.draw_string_outline(_fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 6, Color(0, 0, 0, 0.55))
+	_donde.draw_string(_fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, col)
 	if inclina != 0.0:
-		_lienzo.draw_set_transform_matrix(Transform2D())
+		_donde.draw_set_transform_matrix(Transform2D())
+
+func _centro_taco() -> Vector2:
+	return Vector2(_seguro.end.x - 96, _seguro.position.y + 96)
 
 func _dibujar() -> void:
 	if coche == null:
 		return
-	_tacometro(Vector2(_seguro.end.x - 96, _seguro.position.y + 96), 84.0)
+	_donde = _lienzo
+	_tacometro(_centro_taco(), 84.0)
+
+func _dibujar_fijo() -> void:
+	_donde = _fijo
+	_esfera(_centro_taco(), 84.0)
 	for n in _botones:
 		_boton(n)
 	for n in _pildoras:
 		var r: Rect2 = _pildoras[n]
-		_lienzo.draw_style_box(_caja(Color(0.02, 0.03, 0.06, 0.45), Color(1, 1, 1, 0.22)), r)
+		_donde.draw_style_box(_caja(Color(0.02, 0.03, 0.06, 0.45), Color(1, 1, 1, 0.22)), r)
 		_texto(r.get_center() + Vector2(0, 6), n.to_upper(), 16, Color(1, 1, 1, 0.85))
 	var x := _seguro.position.x
 	var y := _seguro.position.y + 200
@@ -146,16 +166,16 @@ func _dibujar() -> void:
 		_texto(Vector2(x + 4, y), calle.left(26), 15, Color(1, 1, 1, 0.9), false)
 	if limite > 0:
 		var c := mapa.centro + Vector2(80, 70)
-		_lienzo.draw_circle(c, 17, Color(0.95, 0.95, 0.95))
-		_lienzo.draw_arc(c, 15.5, 0, TAU, 28, Color(0.85, 0.05, 0.05), 4.0, true)
+		_donde.draw_circle(c, 17, Color(0.95, 0.95, 0.95))
+		_donde.draw_arc(c, 15.5, 0, TAU, 28, Color(0.85, 0.05, 0.05), 4.0, true)
 		_texto(c + Vector2(0, 5), str(limite), 13, Color(0.05, 0.05, 0.05))
 	if destino != "":
 		_texto(Vector2(x + 4, y + 20), "%s  %.1f km" % [destino, falta / 1000.0], 15, AMBAR, false)
 	if ver_fps:
-		_texto(Vector2(_seguro.get_center().x + 130, _seguro.position.y + 18), "%d fps" % Engine.get_frames_per_second(), 14, Color(1, 1, 1, 0.55))
+		_texto(Vector2(_seguro.get_center().x + 130, _seguro.position.y + 18), "%d fps  %dp" % [Engine.get_frames_per_second(), int(calidad.escala() * get_window().size.y) if calidad else 0], 14, Color(1, 1, 1, 0.55))
 	_texto(Vector2(_seguro.get_center().x, _seguro.end.y), credito, 11, Color(1, 1, 1, 0.4))
 	if _aviso_t > 0:
-		_texto(Vector2(_seguro.get_center().x, _seguro.position.y + 92), aviso, 24, Color(1, 1, 1, clampf(_aviso_t * 2, 0, 1)), true, 0.18)
+		_texto(Vector2(_seguro.get_center().x, _seguro.position.y + 92), aviso, 24, Color.WHITE, true, 0.18)
 
 func _caja(f: Color, b: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -170,41 +190,43 @@ func _boton(n: String) -> void:
 	var r: float = _botones[n][1]
 	var on := activo(n)
 	var tono := CIAN if n == "nitro" else Color.WHITE
-	_lienzo.draw_circle(c, r, Color(tono.r, tono.g, tono.b, 0.30) if on else Color(0.02, 0.03, 0.06, 0.26))
-	_lienzo.draw_arc(c, r, 0, TAU, 40, Color(tono.r, tono.g, tono.b, 0.75 if on else 0.32), 2.0, true)
+	_donde.draw_circle(c, r, Color(tono.r, tono.g, tono.b, 0.30) if on else Color(0.02, 0.03, 0.06, 0.26))
+	_donde.draw_arc(c, r, 0, TAU, 40, Color(tono.r, tono.g, tono.b, 0.75 if on else 0.32), 2.0, true)
 	var k := Color(tono.r, tono.g, tono.b, 0.95 if on else 0.60)
 	var s := r * 0.42
 	match n:
-		"izq": _lienzo.draw_colored_polygon([c + Vector2(-s, 0), c + Vector2(s * 0.6, -s), c + Vector2(s * 0.6, s)], k)
-		"der": _lienzo.draw_colored_polygon([c + Vector2(s, 0), c + Vector2(-s * 0.6, s), c + Vector2(-s * 0.6, -s)], k)
+		"izq": _donde.draw_colored_polygon([c + Vector2(-s, 0), c + Vector2(s * 0.6, -s), c + Vector2(s * 0.6, s)], k)
+		"der": _donde.draw_colored_polygon([c + Vector2(s, 0), c + Vector2(-s * 0.6, s), c + Vector2(-s * 0.6, -s)], k)
 		"gas":
 			for i in 4:
-				_lienzo.draw_line(c + Vector2(-s * 0.7, -s + i * s * 0.66), c + Vector2(s * 0.7, -s + i * s * 0.66), k, 4.0)
+				_donde.draw_line(c + Vector2(-s * 0.7, -s + i * s * 0.66), c + Vector2(s * 0.7, -s + i * s * 0.66), k, 4.0)
 		"freno":
 			for i in 3:
-				_lienzo.draw_line(c + Vector2(-s, -s * 0.6 + i * s * 0.6), c + Vector2(s, -s * 0.6 + i * s * 0.6), k, 4.0)
+				_donde.draw_line(c + Vector2(-s, -s * 0.6 + i * s * 0.6), c + Vector2(s, -s * 0.6 + i * s * 0.6), k, 4.0)
 		"nitro": _texto(c + Vector2(0, 8), "N2O", 20, k, true, 0.15)
+
+func _esfera(c: Vector2, r: float) -> void:
+	var a0 := deg_to_rad(140.0)
+	var a1 := deg_to_rad(400.0)
+	_donde.draw_circle(c, r + 8, Color(0.01, 0.015, 0.035, 0.50))
+	_donde.draw_arc(c, r, a0, a1, 48, Color(1, 1, 1, 0.16), 7.0, true)
+	_donde.draw_arc(c, r, lerpf(a0, a1, 7.0 / 8.0), a1, 12, Color(1, 0.12, 0.1, 0.55), 7.0, true)
+	_donde.draw_arc(c, r + 13, a0, a1, 48, Color(1, 1, 1, 0.12), 5.0, true)
+	for i in 9:
+		var d := Vector2.from_angle(lerpf(a0, a1, i / 8.0))
+		_donde.draw_line(c + d * (r - 14), c + d * (r - 6), Color(1, 1, 1, 0.8), 2.0)
+		_texto(c + d * (r - 25) + Vector2(0, 5), str(i), 12, Color(1, 1, 1, 0.65))
+	_texto(c + Vector2(0, 28), "km/h", 12, Color(1, 1, 1, 0.7))
 
 func _tacometro(c: Vector2, r: float) -> void:
 	var a0 := deg_to_rad(140.0)
 	var a1 := deg_to_rad(400.0)
 	var u := clampf(coche.caja.rpm / 8000.0, 0, 1)
-	_lienzo.draw_circle(c, r + 8, Color(0.01, 0.015, 0.035, 0.50))
-	_lienzo.draw_arc(c, r, a0, a1, 48, Color(1, 1, 1, 0.16), 7.0, true)
-	var rojo := lerpf(a0, a1, 7000.0 / 8000.0)
-	_lienzo.draw_arc(c, r, rojo, a1, 12, Color(1, 0.12, 0.1, 0.55), 7.0, true)
 	var col := AMBAR if u < 0.87 else Color(1, 0.2, 0.12)
-	_lienzo.draw_arc(c, r, a0, lerpf(a0, a1, u), 48, col, 7.0, true)
-	for i in 9:
-		var d := Vector2.from_angle(lerpf(a0, a1, i / 8.0))
-		_lienzo.draw_line(c + d * (r - 14), c + d * (r - 6), Color(1, 1, 1, 0.8), 2.0)
-		_texto(c + d * (r - 25) + Vector2(0, 5), str(i), 12, Color(1, 1, 1, 0.65))
+	_donde.draw_arc(c, r, a0, lerpf(a0, a1, u), 32, col, 7.0)
 	var g := Vector2.from_angle(lerpf(a0, a1, u))
-	_lienzo.draw_line(c + g * 34, c + g * (r - 4), Color(1, 0.35, 0.15), 3.0, true)
-	# nitro: arco exterior
-	_lienzo.draw_arc(c, r + 13, a0, a1, 48, Color(1, 1, 1, 0.12), 5.0, true)
+	_donde.draw_line(c + g * 34, c + g * (r - 4), Color(1, 0.35, 0.15), 3.0)
 	if coche.nitro > 0.01:
-		_lienzo.draw_arc(c, r + 13, a0, lerpf(a0, a1, coche.nitro), 48, CIAN, 5.0, true)
+		_donde.draw_arc(c, r + 13, a0, lerpf(a0, a1, coche.nitro), 32, CIAN, 5.0)
 	_texto(c + Vector2(0, 12), str(int(absf(coche.vel) * 3.6 + 0.5)), 40, Color.WHITE, true, 0.15)
-	_texto(c + Vector2(0, 28), "km/h", 12, Color(1, 1, 1, 0.7))
 	_texto(c + Vector2(0, 62), "R" if coche.caja.marcha < 0 else str(coche.caja.marcha), 28, col, true, 0.15)

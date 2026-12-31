@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://da8inekv2kct0"
-path="res://.godot/imported/entorno.png-41403e7aff1718c94480c65f7d25182b.ctex"
+uid="uid://cs42r143m6kbe"
+path="res://.godot/imported/cubo.png-9e24b23373a247666e616de4ffff48b9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://rendering/texturas/entorno.png"
-dest_files=["res://.godot/imported/entorno.png-41403e7aff1718c94480c65f7d25182b.ctex"]
+source_file="res://rendering/texturas/cubo.png"
+dest_files=["res://.godot/imported/cubo.png-9e24b23373a247666e616de4ffff48b9.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

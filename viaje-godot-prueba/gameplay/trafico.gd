@@ -37,7 +37,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	coche = c
 	mundo = m
 	grafo = g
-	var mat := Materiales.crear("coche_trafico", {"entorno": Materiales.tex("entorno")})
+	var mat := Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
 	var mallas := [Materiales.malla_de("res://assets/3d/trafico_compacto.glb"), Materiales.malla_de("res://assets/3d/trafico_berlina.glb")]
 	var sombra := Materiales.mancha(Color(0, 0, 0, 0.9), Materiales.radial(1.0, 0.8), false)
 	var faros := Materiales.mancha(Color(1.0, 0.95, 0.85, 0.13), Materiales.radial(0.9, 0.35), true)

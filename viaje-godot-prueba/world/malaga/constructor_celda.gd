@@ -37,6 +37,8 @@ static func construir(ruta: String) -> Dictionary:
 	var muro := Lote.new()
 	var piso := PackedVector3Array()
 	var pared := PackedVector3Array()
+	var poste := PackedVector3Array()
+	var detalle := Lote.new()
 	var arriba := Vector3.UP
 	suelo.cuadro(Vector3(0, -0.05, 0), Vector3(L, -0.05, 0), Vector3(L, -0.05, L), Vector3(0, -0.05, L), arriba, Color(0.24, 0.22, 0.21, 1.0))
 	# aceras y bordillos
@@ -119,16 +121,18 @@ static func construir(ruta: String) -> Dictionary:
 	var toldos := []
 	var balcones := []
 	for e in d["b"]:
-		_edificio(e, muro, suelo, pared, toldos, balcones, tex)
+		_edificio(e, muro, suelo, detalle, pared, toldos, balcones, tex)
 	# objetos repetidos
 	var farolas := []
 	var arboles := []
 	var palmeras := []
 	var chevrones := []
 	for q in d["l"]:
+		_tronco(poste, q[0], q[1], 0.10)
 		farolas.append([Transform3D(Basis(arriba, atan2(q[2], q[3])), Vector3(q[0], 0.0, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
 	for q in d["t"]:
 		var k := hash(Vector2(q[0], q[1]))
+		_tronco(poste, q[0], q[1], 0.20)
 		var t := Transform3D(Basis(arriba, azar(k) * TAU).scaled(Vector3.ONE * q[3]), Vector3(q[0], 0, q[1]))
 		var f := 0.8 + 0.4 * azar(k + 1)
 		(palmeras if int(q[2]) == 1 else arboles).append([t, Color(luz(tex, q[0], q[1]), f, f, f)])
@@ -137,11 +141,20 @@ static func construir(ruta: String) -> Dictionary:
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
-	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "piso": piso, "pared": pared, "tex": tex,
+	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "piso": piso, "pared": pared, "tex": tex,
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones},
-		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0}}
+		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0}}
 
-static func _edificio(e: Array, muro: Lote, suelo: Lote, pared: PackedVector3Array, toldos: Array, balcones: Array, tex: PackedByteArray) -> void:
+# Prisma de choque para farolas y troncos.
+static func _tronco(p: PackedVector3Array, x: float, z: float, r: float) -> void:
+	var e := [Vector3(x - r, 0, z - r), Vector3(x + r, 0, z - r), Vector3(x + r, 0, z + r), Vector3(x - r, 0, z + r)]
+	var y := Vector3(0, 2.4, 0)
+	for k in 4:
+		var a: Vector3 = e[k]
+		var b: Vector3 = e[(k + 1) % 4]
+		p.append_array([a, b, b + y, a, b + y, a + y])
+
+static func _edificio(e: Array, muro: Lote, suelo: Lote, detalle: Lote, pared: PackedVector3Array, toldos: Array, balcones: Array, tex: PackedByteArray) -> void:
 	var sem := int(e[1])
 	var calle := int(e[2]) == 1
 	var plantas := maxi(1, roundi((float(e[0]) - 0.4) / 3.2))
@@ -177,9 +190,9 @@ static func _edificio(e: Array, muro: Lote, suelo: Lote, pared: PackedVector3Arr
 		if not calle or largo < 1.0:
 			continue
 		# cornisas: rompen la rejilla de ventanas y dan sombra
-		_franja(suelo, a0, b0, fuera, alto - 0.35, alto + 0.12, 0.30, Color(col.r, col.g, col.b, 0.0) * 1.15)
+		_franja(detalle, a0, b0, fuera, alto - 0.35, alto + 0.12, 0.30, Color(col.r, col.g, col.b, 0.0) * 1.15)
 		if plantas > 1:
-			_franja(suelo, a0, b0, fuera, 3.42, 3.62, 0.14, Color(col.r, col.g, col.b, 0.0) * 1.1)
+			_franja(detalle, a0, b0, fuera, 3.42, 3.62, 0.14, Color(col.r, col.g, col.b, 0.0) * 1.1)
 		if huecos == 0:
 			continue
 		var ancho := largo / huecos

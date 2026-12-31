@@ -10,6 +10,7 @@ static func capas_fachada() -> Texture2DArray:
 		var im := tex("fachadas").get_image()
 		if im.is_compressed():
 			im.decompress()
+		im.clear_mipmaps()
 		im.convert(Image.FORMAT_RGBA8)
 		var l: Array[Image] = []
 		for i in 12:
@@ -21,6 +22,23 @@ static func capas_fachada() -> Texture2DArray:
 		_cache["capas"] = t
 	return _cache["capas"]
 
+static func cubo() -> Cubemap:
+	if not _cache.has("cubo"):
+		var im := tex("cubo").get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.clear_mipmaps()
+		im.convert(Image.FORMAT_RGBA8)
+		var l: Array[Image] = []
+		for i in 6:
+			var r := im.get_region(Rect2i(0, i * 256, 256, 256))
+			r.generate_mipmaps()
+			l.append(r)
+		var c := Cubemap.new()
+		c.create_from_images(l)
+		_cache["cubo"] = c
+	return _cache["cubo"]
+
 static func crear(shader: String, datos := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://rendering/%s.gdshader" % shader)
@@ -29,7 +47,7 @@ static func crear(shader: String, datos := {}) -> ShaderMaterial:
 	return m
 
 static func de_celda(celda: Texture2D) -> Array:
-	var d := {"celda": celda, "ruido": tex("ruido"), "entorno": tex("entorno")}
+	var d := {"celda": celda, "ruido": tex("ruido"), "cubo": cubo()}
 	var f := d.duplicate()
 	f["capas"] = capas_fachada()
 	return [crear("suelo", d), crear("asfalto", d), crear("fachada", f)]

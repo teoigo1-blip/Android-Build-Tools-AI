@@ -21,7 +21,6 @@ var _rueda := 0.0
 var _freno := 0.0
 var _luz := 0.4
 var _faros_suelo: MeshInstance3D
-var _foco: SpotLight3D
 
 func montar(c: CocheArcade, m: GestorCeldas) -> void:
 	coche = c
@@ -35,12 +34,12 @@ func montar(c: CocheArcade, m: GestorCeldas) -> void:
 			nodos[n] = x
 		elif n in CONTRATO:
 			push_error("Contrato del coche: falta el nodo " + n)
-	var ent := Materiales.tex("entorno")
-	_pintura = Materiales.crear("pintura", {"entorno": ent})
-	_llanta = Materiales.crear("pintura", {"entorno": ent, "color": Color(0.55, 0.57, 0.62), "metal": 0.8, "rugoso": 0.25, "barniz": 0.6, "escamas": 0.0})
-	_cristal = Materiales.crear("pintura", {"entorno": ent, "color": Color(0.012, 0.016, 0.022), "metal": 0.0, "rugoso": 0.05, "escamas": 0.0, "barniz": 1.0})
-	var negro := Materiales.crear("pintura", {"entorno": ent, "color": Color(0.012, 0.012, 0.014), "metal": 0.0, "rugoso": 0.55, "barniz": 0.35, "escamas": 0.0})
-	var cromo := Materiales.crear("pintura", {"entorno": ent, "color": Color(0.8, 0.82, 0.86), "metal": 1.0, "rugoso": 0.12, "barniz": 1.0, "escamas": 0.0})
+	var ent := Materiales.cubo()
+	_pintura = Materiales.crear("pintura", {"cubo": ent})
+	_llanta = Materiales.crear("pintura", {"cubo": ent, "color": Color(0.55, 0.57, 0.62), "metal": 0.8, "rugoso": 0.25, "barniz": 0.6, "escamas": 0.0})
+	_cristal = Materiales.crear("pintura", {"cubo": ent, "color": Color(0.012, 0.016, 0.022), "metal": 0.0, "rugoso": 0.05, "escamas": 0.0, "barniz": 1.0})
+	var negro := Materiales.crear("pintura", {"cubo": ent, "color": Color(0.012, 0.012, 0.014), "metal": 0.0, "rugoso": 0.55, "barniz": 0.35, "escamas": 0.0})
+	var cromo := Materiales.crear("pintura", {"cubo": ent, "color": Color(0.8, 0.82, 0.86), "metal": 1.0, "rugoso": 0.12, "barniz": 1.0, "escamas": 0.0})
 	_piloto = StandardMaterial3D.new()
 	_piloto.albedo_color = Color(0.25, 0.0, 0.0)
 	_piloto.emission_enabled = true
@@ -62,14 +61,6 @@ func montar(c: CocheArcade, m: GestorCeldas) -> void:
 	_faros_suelo = _plano(Vector2(7.0, 17.0), Materiales.mancha(Color(0.95, 0.97, 1.0, 0.20), Materiales.radial(0.9, 0.35), true), Vector3(0, 0.045, 9.6))
 	_neon_mat = Materiales.crear("neon")
 	_neon_suelo = _plano(Vector2(3.3, 5.9), _neon_mat, Vector3(0, 0.052, 0))
-	_foco = SpotLight3D.new()
-	_foco.position = Vector3(0, 0.75, 2.1)
-	_foco.rotation = Vector3(-0.10, PI, 0)
-	_foco.spot_range = 34.0
-	_foco.spot_angle = 34.0
-	_foco.light_energy = 11.0
-	_foco.light_color = Color(0.92, 0.96, 1.0)
-	add_child(_foco)
 	# relleno que solo ilumina el coche (capa 2)
 	for d in [[Vector3(2.4, 3.2, -3.4), Color(0.55, 0.68, 1.0), 2.6], [Vector3(-2.6, 2.6, 1.6), Color(1.0, 0.74, 0.48), 2.2]]:
 		var o := OmniLight3D.new()
@@ -111,6 +102,8 @@ func aplicar(t: Dictionary) -> void:
 	_llanta.set_shader_parameter("color", Color(t["llantas"]))
 	var hay: bool = t["neon"] != ""
 	_neon_suelo.visible = hay
+	var nc := Color(t["neon"]).srgb_to_linear() if hay else Color.BLACK
+	RenderingServer.global_shader_parameter_set("neon_color", Vector3(nc.r, nc.g, nc.b))
 	if hay:
 		_neon_mat.set_shader_parameter("color", Color(t["neon"]))
 	nodos["Spoiler_Mesh"].visible = t["aleron"]
@@ -138,6 +131,9 @@ func _physics_process(dt: float) -> void:
 			nodos["Caliper_" + n].basis = y
 			nodos["Caliper_" + n].position.y = r.position.y
 		k += 1
+	var t := coche.global_transform
+	RenderingServer.global_shader_parameter_set("faro_pos", t * Vector3(0, 0.8, 1.6))
+	RenderingServer.global_shader_parameter_set("faro_dir", (t.basis * Vector3(0, -0.085, 1.0)).normalized())
 	var frena := coche.in_freno > 0.1 and coche.vel > 0.5
 	_freno = move_toward(_freno, 1.0 if frena else 0.0, dt * 9.0)
 	_piloto.emission_energy_multiplier = lerpf(1.5, 6.0, _freno)

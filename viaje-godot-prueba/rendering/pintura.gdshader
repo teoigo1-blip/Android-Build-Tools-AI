@@ -1,30 +1,50 @@
 shader_type spatial;
+render_mode shadows_disabled;
 #include "res://rendering/comun.gdshaderinc"
-// Pintura de coche: base metálica con escamas, barniz con Fresnel y panorámica nocturna.
+// Pintura de coche: base metálica con escamas, barniz con Fresnel marcado y cubemap nocturno.
+// vinilo: 0 ninguno, 1 doble franja, 2 franja lateral, 3 dos tonos, 4 cuña.
 uniform vec3 color : source_color = vec3(0.6, 0.02, 0.02);
+uniform vec3 color2 : source_color = vec3(0.9, 0.9, 0.9);
+uniform int vinilo = 0;
 uniform float metal = 0.55;
 uniform float rugoso = 0.32;
 uniform float barniz = 1.0;
 uniform float escamas = 1.0;
 uniform float luz_calle = 0.4;
-uniform sampler2D entorno : source_color, filter_linear_mipmap, repeat_enable;
+uniform samplerCube cubo : source_color, filter_linear_mipmap;
 varying vec3 loc;
-void vertex() { loc = VERTEX; }
+varying vec3 nl;
+void vertex() { loc = VERTEX; nl = NORMAL; }
 void fragment() {
 	vec3 v = (INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz;
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 base = color;
+	if (vinilo > 0) {
+		float a = 0.0;
+		if (vinilo == 1) a = step(abs(abs(loc.x) - 0.21), 0.12) * step(0.25, nl.y + abs(nl.z) * 0.8);
+		else if (vinilo == 2) a = step(0.5, abs(nl.x)) * (step(abs(loc.y - 0.40 - loc.z * 0.03), 0.045) + step(abs(loc.y - 0.53 - loc.z * 0.03), 0.015));
+		else if (vinilo == 3) a = step(loc.y + 0.05 * loc.z, 0.60);
+		else a = step(0.5, abs(nl.x)) * step(loc.z * 0.55 + 0.35, loc.y) * step(0.35, loc.y);
+		base = mix(color, color2, clamp(a, 0.0, 1.0));
+	}
 	float cosv = clamp(dot(-v, n), 0.0, 1.0);
-	float f = 0.05 + 0.95 * pow(1.0 - cosv, 5.0);
+	float x = 1.0 - cosv;
+	float f = 0.055 + 0.945 * x * x * x * x * x;
 	vec3 r = reflect(v, n);
-	vec3 nitido = panorama(entorno, r, 0.5);
-	vec3 difuso = panorama(entorno, r, 4.5);
+	vec3 nitido = textureLod(cubo, r, 0.0).rgb;
+	vec3 difuso = textureLod(cubo, r, 4.5).rgb;
 	float brilla = azar(floor(loc.xy * 420.0) + floor(loc.z * 420.0)) * smoothstep(7.0, 2.0, -VERTEX.z) * escamas;
-	ALBEDO = color * (0.85 + 0.3 * brilla);
+	// el borde se oscurece hacia el tono complementario: da volumen al color plano (amarillos, blancos)
+	vec3 tono = base * mix(0.42, 1.0, pow(cosv, 0.7)) * (0.85 + 0.3 * brilla);
+	ALBEDO = tono;
 	METALLIC = metal;
 	ROUGHNESS = rugoso;
 	SPECULAR = 0.6;
 	CLEARCOAT = barniz;
 	CLEARCOAT_ROUGHNESS = 0.05;
 	float cenital = clamp(n.y * 0.7 + 0.3, 0.0, 1.0);
-	EMISSION = nitido * f * barniz * 1.35 + difuso * color * metal * 1.6 + color * SODIO * luz_calle * cenital * 0.55;
+	// filo de cielo en los cantos y rebote del neón en los bajos
+	vec3 filo = vec3(0.16, 0.20, 0.34) * x * x * x * barniz;
+	vec3 bajo = neon_color * clamp(-n.y * 0.8 + 0.1, 0.0, 1.0) * smoothstep(0.75, 0.12, loc.y) * 0.8;
+	EMISSION = nitido * f * barniz * 1.8 + difuso * tono * metal * 1.6 + tono * SODIO * luz_calle * cenital * 0.60 + filo + bajo * (tono + 0.08);
 }

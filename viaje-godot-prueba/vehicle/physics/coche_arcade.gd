@@ -54,7 +54,7 @@ var _rayo := PhysicsRayQueryParameters3D.new()
 func _init() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	collision_layer = 4
-	collision_mask = 2 | 8
+	collision_mask = 2 | 8 | 16
 	var c := CapsuleShape3D.new()
 	c.radius = 0.92
 	c.height = 4.45
@@ -191,11 +191,15 @@ func _mover(dt: float) -> void:
 		var c := move_and_collide(resto, false, 0.03)
 		if c == null:
 			break
+		var otro := c.get_collider()
+		if otro is StaticBody3D and otro.collision_layer == 16:
+			_apartar(c)
+			resto = c.get_remainder() * 0.8
+			continue
 		var n := c.get_normal()
 		n.y = 0.0
 		# canto bajo (bordillo alto, talud): la normal es casi vertical y se toma la dirección de avance
 		n = n.normalized() if n.length_squared() > 0.02 else -resto.normalized()
-		var otro := c.get_collider()
 		var contra := -v.dot(n)
 		if contra > 0.0:
 			var rapidez := maxf(v.length(), 0.01)
@@ -218,6 +222,17 @@ func _mover(dt: float) -> void:
 	# encajado entre dos muros: la velocidad no puede quedarse acumulada
 	if pedido > 0.02 and global_position.distance_to(salida) < pedido * 0.04:
 		v *= 0.8
+
+# Farola o árbol: el coche lo esquiva de lado y pierde velocidad, pero nunca se clava.
+func _apartar(c: KinematicCollision3D) -> void:
+	var d := derecha()
+	var lado := -1.0 if (c.get_position() - global_position).dot(d) > 0.0 else 1.0
+	if v.length() > 4.0 and _choque < 0.3:
+		Eventos.impacto.emit(c.get_position(), c.get_normal(), v.length() * 0.4)
+		_choque = 0.6
+		v *= 0.72
+	global_position += d * lado * 0.22
+	v += d * lado * 1.2
 
 # Gira el morro hacia la tangente del muro para que el coche siempre salga de él.
 func _alinear(n: Vector3, dt: float) -> void:
@@ -251,6 +266,12 @@ func _suspension(dt: float) -> void:
 		if not r.is_empty():
 			toca += 1
 		suma += h[k]
+	# costura entre celdas: si una sola rueda no encuentra suelo donde las demás sí, se ignora su lectura
+	for k in 4:
+		var resto := (suma - h[k]) / 3.0
+		if resto - h[k] > 0.9 and absf(resto - p.y) < 0.6:
+			suma += resto - h[k]
+			h[k] = resto
 	var suelo := suma / 4.0
 	var hueco := p.y - suelo
 	if hueco <= 0.10 or (en_suelo and hueco < 0.28 and _vy <= 0.6):
