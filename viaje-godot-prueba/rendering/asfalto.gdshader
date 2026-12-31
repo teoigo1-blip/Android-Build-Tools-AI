@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled;
 #include "res://rendering/comun.gdshaderinc"
 // Asfalto mojado: máscara de charcos + cubemap precalculado (sin planar ni SSR). COLOR: r = marca vial, g = discontinua, b = doble.
+global uniform float lluvia;
 uniform sampler2D celda : filter_linear, repeat_disable;
 uniform sampler2D ruido : filter_linear_mipmap, repeat_enable;
 uniform samplerCube cubo : source_color, filter_linear_mipmap;
@@ -13,7 +14,7 @@ void fragment() {
 	float luz = texture(celda, (0.5 + loc.xz * 0.635) / 128.0).r;
 	float grano = texture(ruido, loc.xz * 0.345).r;
 	float grande = texture(ruido, loc.xz * 0.02).r;
-	float charco = smoothstep(0.50, 0.62, grande + (grano - 0.5) * 0.10);
+	float charco = smoothstep(0.50 - 0.13 * lluvia, 0.62 - 0.13 * lluvia, grande + (grano - 0.5) * 0.10);
 	vec3 c = vec3(0.115, 0.118, 0.132) * (0.55 + 0.9 * grano) * (0.75 + 0.5 * grande) * mix(1.0, 0.40, charco);
 	if (COLOR.r > 0.5) {
 		float a = 1.0;
@@ -27,6 +28,17 @@ void fragment() {
 	// el grano rompe el reflejo en el asfalto húmedo; el charco queda casi como un espejo
 	float ondas = mix(0.20, 0.014, charco);
 	vec3 n = normalize(nor + vec3((grano - 0.5) * ondas, 0.0, (grande - 0.5) * ondas));
+	if (lluvia > 0.05) {
+		// anillos de las gotas en los charcos, solo cerca
+		vec2 q = loc.xz * 2.2;
+		vec2 c0 = floor(q);
+		float z = azar(c0);
+		float t = fract(TIME * 1.3 + z);
+		vec2 d = fract(q) - 0.5 - (vec2(azar(c0 + 3.1), azar(c0 + 7.7)) - 0.5) * 0.4;
+		float l = length(d);
+		float o = sin((l - t * 0.45) * 48.0) * smoothstep(0.10, 0.0, abs(l - t * 0.45)) * (1.0 - t) * step(z, lluvia);
+		n = normalize(n + vec3(d.x, 0.0, d.y) / max(l, 0.05) * o * 0.10 * smoothstep(28.0, 10.0, -VERTEX.z));
+	}
 	vec3 r = reflect(v, n);
 	r.y = abs(r.y);
 	float cosv = 1.0 - clamp(dot(-v, n), 0.0, 1.0);

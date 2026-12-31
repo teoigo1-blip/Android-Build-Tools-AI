@@ -186,6 +186,23 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 				suelo.cuadro(a - o + y, b - o + y, b + o + y, a + o + y, arriba, Color(0.5, 0.5, 0.5, 0.0))
 				var t := Vector3(0, 2.0, 0)
 				pared.append_array([a, b, b + t, a, b + t, a + t])
+	# borde de la calzada: una pared invisible que solo ven los coches de carreras y el del jugador
+	var borde := PackedVector3Array()
+	for m in d.get("q", []):
+		for k in range(0, m.size() - 3, 3):
+			var c := PackedVector2Array([Vector2(m[k], m[k + 1]), Vector2(m[k + 3], m[k + 4])])
+			var propia: bool = m[k + 2] > -9000.0
+			if not propia:
+				c = partir(c[0], c[1])
+			for q in c.size() - 1:
+				var a := Vector3(c[q].x, m[k + 2] if propia else altura(h, c[q].x, c[q].y), c[q].y)
+				var b := Vector3(c[q + 1].x, m[k + 5] if propia else altura(h, c[q + 1].x, c[q + 1].y), c[q + 1].y)
+				# en un tablero la pared nace por encima de él: por debajo puede pasar otra calle
+				var pie := 0.4 if propia else -0.8
+				a.y += pie
+				b.y += pie
+				var t := Vector3(0, 1.8 - pie, 0)
+				borde.append_array([a, b, b + t, a, b + t, a + t])
 	# edificios
 	var toldos := []
 	var balcones := []
@@ -212,7 +229,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], altura(h, q[0], q[1]) + 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
-	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
+	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "borde": borde, "paseo": d.get("pe", []), "piso": piso, "pared": pared, "tex": tex, "alturas": h,
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0}}
 

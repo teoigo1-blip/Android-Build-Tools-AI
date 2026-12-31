@@ -4,6 +4,7 @@ extends CanvasLayer
 signal cerrado
 signal destino(nombre: String, x: float, z: float)
 signal quitar(id: String)
+signal cercano(tipo: String)
 
 var almacen: Almacen
 var descargas: Descargas
@@ -63,6 +64,8 @@ func _construir() -> void:
 	g.columns = 3
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(g)
+	for q in [["Taller cercano", "t"], ["Concesionario cercano", "c"], ["Gasolinera cercana", "g"]]:
+		_boton(g, q[0], func(): cerrar(); cercano.emit(q[1])).modulate = Tema.AMBAR
 	for f in fijos:
 		_boton(g, f[0], func(): destino.emit(f[0], f[1], f[2]); cerrar())
 	for l in almacen.info["lugares"]:

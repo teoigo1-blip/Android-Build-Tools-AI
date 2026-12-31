@@ -1,0 +1,6 @@
+# Barrera de carrera de 3 m: bloque de hormigón y panel con flechas luminosas hacia +X. La cara buena mira a -Y
+bloque = extrude2d([(-0.30,0),(0.30,0),(0.30,0.10),(0.11,0.42),(0.08,0.86),(-0.08,0.86),(-0.11,0.42),(-0.30,0.10)], -1.5, 1.5, plane="yz") | mat("hormigon", color=(0.42,0.41,0.40), roughness=0.9)
+rojo = [box(0.5,0.02,0.22, at=(x,-0.105,0.62), rot=(-5,0,0)) for x in [-1.0,0.0,1.0]] | mat("rojo", color=(0.75,0.03,0.03), roughness=0.6)
+postes = [box(0.05,0.05,0.9, at=(x,0,1.2)) for x in [-1.3,1.3]] | mat("hierro", color=(0.05,0.05,0.055))
+panel = box(2.9,0.05,0.74, at=(0,0,1.42)) | mat("panel", color=(0.02,0.02,0.03), roughness=0.5)
+flechas = [extrude2d([(x-0.24,1.12),(x+0.02,1.12),(x+0.26,1.42),(x+0.02,1.72),(x-0.24,1.72),(x,1.42)], s*0.04-0.012, s*0.04+0.012, plane="xz") for x in [-0.95,-0.32,0.31,0.94] for s in [-1,1]] | mat("luz", color=(1.0,0.10,0.45), emissive=(1.0,0.10,0.45))

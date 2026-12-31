@@ -1,0 +1,10 @@
+# Faro del puerto (La Farola), versión propia y simplificada: 38 m
+def cal(m) = m | mat("cal", color=(0.80,0.78,0.73), roughness=0.8)
+casa = cal([cyl(10.5,5, segs=28, z0=0), cyl(8.2,4, segs=28, z0=5)])
+faja = [cyl(10.8,0.45, segs=28, z0=4.8), cyl(8.5,0.4, segs=28, z0=8.8), cyl(3.6,0.4, segs=20, z0=20)] | mat("faja", color=(0.45,0.36,0.26), roughness=0.8)
+vent = box(0.1,0.1,0.1, at=(0,0,1)) | mat("sombra", color=(0.05,0.05,0.06))
+ventanas = [box(1.1,0.3,1.7, at=(10.45*sin(a),-10.45*cos(a),2.7), rot=(0,0,a)) for a in [0,30,60,90,120,150,180,210,240,270,300,330]] | mat("luz", color=(1.0,0.7,0.36), emissive=(1.0,0.7,0.36))
+fuste = cal(revolve([(0,9),(4.6,9),(3.4,20),(2.7,31),(0,31)], segs=24)) | smooth(40)
+balcon = [cyl(3.9,0.5, segs=20, z0=31), pipe(3.9,3.7,1.0, segs=20, at=(0,0,32))] | mat("hierro", color=(0.10,0.11,0.13))
+linterna = cyl(2.0,3.4, segs=12, z0=31.5) | mat("luz", color=(1.0,0.95,0.8), emissive=(1.0,0.95,0.8))
+copete = [cone(2.5,0.3,2.3, segs=12, at=(0,0,36.05)), cyl(0.12,2, segs=6, z0=37)] | mat("hierro", color=(0.10,0.11,0.13))

@@ -16,9 +16,23 @@ uniform float barniz = 1.0;
 uniform float escamas = 1.0;
 uniform float luz_calle = 0.4;
 uniform samplerCube cubo : source_color, filter_linear_mipmap;
+uniform vec4 golpes[8];          // abolladuras: posición en el coche y hondura
+uniform int n_golpes = 0;
+varying float roto;
 varying vec3 loc;
 varying vec3 nl;
-void vertex() { loc = VERTEX; nl = NORMAL; }
+void vertex() {
+	loc = VERTEX;
+	nl = NORMAL;
+	roto = 0.0;
+	for (int i = 0; i < n_golpes; i++) {
+		vec3 d = loc - golpes[i].xyz;
+		float k = smoothstep(0.85, 0.0, length(d));
+		// la chapa se hunde hacia el centro, con arrugas
+		VERTEX += normalize(vec3(-golpes[i].x, -0.1, -golpes[i].z * 0.45)) * golpes[i].w * k * (0.8 + 0.5 * sin(loc.y * 31.0 + loc.z * 23.0));
+		roto = max(roto, k * min(1.0, golpes[i].w * 7.0));
+	}
+}
 void fragment() {
 	vec3 v = (INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz;
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -48,6 +62,13 @@ void fragment() {
 		vec2 g = floor(vec2(loc.x, loc.z + loc.y) * 90.0);
 		float cerca = smoothstep(7.0, 2.5, -VERTEX.z);
 		base *= 1.0 + carbono * cerca * (step(2.0, mod(g.x + g.y, 4.0)) * 2.0 - 1.0);
+	}
+	if (roto > 0.02) {
+		// arañazos: rayas finas, casi horizontales, que se abren hacia el centro del golpe
+		float y = loc.y * 90.0 + sin(loc.z * 5.0 + loc.x * 4.0) * 2.2;
+		float r = azar(vec2(floor(y), floor(loc.z * 2.3 + loc.x * 1.7 + azar(vec2(floor(y), 3.0)) * 5.0)));
+		float raya = step(1.0 - roto * 0.42, r) * smoothstep(0.5, 0.15, abs(fract(y) - 0.5));
+		base = mix(base * (1.0 - 0.35 * roto), vec3(0.30, 0.29, 0.28), raya * 0.8);
 	}
 	float cosv = clamp(dot(-v, n), 0.0, 1.0);
 	float x = 1.0 - cosv;

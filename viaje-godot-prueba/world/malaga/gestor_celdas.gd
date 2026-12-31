@@ -151,7 +151,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		return
 	var nodo := Node3D.new()
 	nodo.name = "Celda_%d_%d" % [id.x, id.y]
-	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"]}
+	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"], "paseo": d["paseo"]}
 	_cola.append(func():
 		nodo.position = Vector3(id.x * L, 0, id.y * L) - origen
 		add_child(nodo)
@@ -166,7 +166,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 	if d["hay"]["muro"]:
 		_cola.append(func(): _malla(nodo, d["muro"], d["mats"][2]))
 	# las colisiones se trocean: construir una malla de choque grande de una vez es lo que más frena un fotograma
-	for q in [["piso", 1], ["pared", 2], ["poste", 16]]:
+	for q in [["piso", 1], ["pared", 2], ["poste", 16], ["borde", 32]]:
 		var caras: PackedVector3Array = d[q[0]]
 		for k in range(0, caras.size(), CARAS_POR_ETAPA * 3):
 			_cola.append(_solido.bind(nodo, caras.slice(k, k + CARAS_POR_ETAPA * 3), q[1]))

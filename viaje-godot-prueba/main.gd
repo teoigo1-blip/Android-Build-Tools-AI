@@ -34,10 +34,28 @@ var _t_calle := 0.0
 var _t_ruta := 0.0
 var _seguro := Vector3.ZERO
 var _carga: Label
+var carrera := Carrera.new()
+var lugares := Lugares.new()
+var policia := Policia.new()
+var peatones := Peatones.new()
+var semaforos := Semaforos.new()
+var clima := Clima.new()
+var hitos := Hitos.new()
+var sonido := Sonido.new()
+var red := Red.new()
+var menu := Menu.new()
+var guia := Guia.new()
+var ayuda := Ayuda.new()
+var extras := {}
+var conductor := Callable()      # las pruebas automáticas conducen por aquí
+var _ultima := []                # [definición, opciones] de la última carrera
+var _fuera_t := 0.0
+var _tope_t := 0.0
 var _ancla := Vector3.INF
 var _t_ancla := 0.0
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	_carga = Label.new()
 	_carga.text = "Cargando Málaga…"
 	_carga.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -51,7 +69,7 @@ func _ready() -> void:
 	calidad.preparar(noche.e)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var tarea := WorkerThreadPool.add_task(func(): almacen.preparar(); grafo.cargar(almacen))
+	var tarea := WorkerThreadPool.add_task(func(): almacen.preparar(); grafo.cargar(almacen); _leer_extras(); menu.predefinidas = _predefinidas())
 	while not WorkerThreadPool.is_task_completed(tarea):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(tarea)
@@ -61,6 +79,7 @@ func _ready() -> void:
 	horizonte.preparar()
 	add_child(descargas)
 	descargas.almacen = almacen
+	descargas.process_mode = Node.PROCESS_MODE_ALWAYS
 	var s := _punto_salida()
 	mundo.recentrar_en(s[0])
 	add_child(camara)
@@ -85,12 +104,43 @@ func _ready() -> void:
 	hud.preparar(coche, grafo, mundo)
 	hud.pulsado.connect(_al_pulsar)
 	hud.calidad = calidad
+	hud.guia = guia
+	hud.carrera = carrera
+	hud.policia = policia
 	add_child(trafico)
 	trafico.preparar(coche, mundo, grafo)
+	trafico.semaforos = semaforos
+	add_child(semaforos)
+	semaforos.preparar(mundo, extras.get("semaforos", []))
+	add_child(peatones)
+	peatones.preparar(mundo, coche)
+	add_child(hitos)
+	hitos.preparar(mundo, extras.get("hitos", []))
+	add_child(clima)
+	clima.preparar(noche.e)
+	add_child(lugares)
+	lugares.preparar(mundo, grafo, coche, extras)
+	add_child(policia)
+	policia.preparar(coche, mundo, grafo)
+	add_child(sonido)
+	sonido.preparar(coche)
 	add_child(garaje)
 	garaje.preparar(coche, visual)
-	garaje.cerrado.connect(func(): hud.bloqueado = false)
-	garaje.probar_fps.connect(empezar_prueba)
+	garaje.cerrado.connect(func(): hud.bloqueado = false; _al_cambiar_coche())
+	garaje.llevar.connect(_llevar)
+	garaje.comprado.connect(func(): sonido.golpe("dinero"))
+	add_child(carrera)
+	carrera.preparar(coche, mundo, grafo, garaje.catalogo)
+	red.name = "Red"
+	add_child(red)
+	red.preparar(coche, mundo, garaje.catalogo, carrera)
+	red.mi_ficha = func(): return [garaje.actual, garaje.datos()]
+	add_child(menu)
+	menu.grafo = grafo
+	menu.lugares = lugares
+	menu.red = red
+	menu.sonido = sonido
+	_conectar_juego()
 	garaje.aviso.connect(func(t): hud.avisar(t, 3.5))
 	add_child(mapa_ui)
 	for d in DESTINOS:
@@ -101,21 +151,29 @@ func _ready() -> void:
 	mapa_ui.cerrado.connect(func(): hud.bloqueado = false)
 	mapa_ui.destino.connect(_ir_a)
 	mapa_ui.quitar.connect(_quitar_zona)
+	mapa_ui.cercano.connect(func(t): _llevar(t, false))
 	descargas.terminada.connect(func(id, e):
 		hud.avisar(e if e != "" else almacen.ficha(id)["nombre"] + " lista", 4.0)
 		if e == "":
 			_rehacer_grafo())
 	add_child(prueba)
 	prueba.acabada.connect(func(): automatico = false)
+	guia.grafo = grafo
+	ayuda.grafo = grafo
+	ayuda.mundo = mundo
 	piloto.grafo = grafo
 	piloto.mundo = mundo
 	piloto.nueva(ruta_a(1, true))
 	_seguro = s[0]
 	coche.set_physics_process(true)
 	capa.queue_free()
-	hud.avisar("Toca la pantalla para conducir", 6.0)
+	_al_cambiar_coche()
+	_aplicar_ajustes()
 	hud.credito = "Mapa © OpenStreetMap · Relieve © IGN"
 	listo = true
+	hud.visible = false
+	sonido.callado = true
+	abrir_menu("inicio")
 
 func _punto_salida() -> Array:
 	# tramo más largo de la Alameda, por el carril de la derecha
@@ -144,28 +202,250 @@ func empezar_prueba() -> void:
 	piloto.nueva(ruta_a(1, true))
 	piloto.tope = 24.0
 	automatico = true
+	_jugar()
+	automatico = true
+	policia.retirar()
 	hud.tocado = false
 	hud.avisar("Midiendo 60 segundos: no toques la pantalla", 5.0)
 	prueba.empezar()
 
 func _al_pulsar(a: String) -> void:
 	match a:
-		"garaje":
-			if garaje.visible:
-				garaje.cerrar()
-			else:
-				hud.soltar()
-				hud.bloqueado = true
-				garaje.abrir()
+		"menú":
+			abrir_menu("inicio")
+		"entrar":
+			_entrar()
 		"volver":
-			reaparecer("boton")
+			if carrera.corriendo():
+				carrera.volver()
+			elif not carrera.activa():
+				reaparecer("boton")
 		"mapa":
 			hud.soltar()
 			hud.bloqueado = true
 			mapa_ui.abrir()
 
+# ---------------------------------------------------------------- partida
+func _leer_extras() -> void:
+	var r := "res://datos/zonas/extras.json"
+	if FileAccess.file_exists(r):
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(r))
+		if d is Dictionary:
+			extras = d
+
+# Recorridos de serie, por calles reales de la capital.
+const SERIE := [["Alameda y Parque", false, [["Alameda Principal", -400, 60], ["Alameda Principal", 0, 0], ["Paseo del Parque", 330, -130], ["Paseo de Reding", 1000, -330]]],
+	["Vuelta al centro", true, [["Alameda Principal", -150, 40], ["Paseo del Parque", 350, -130], ["Calle Victoria", 330, -700], ["Calle Carretería", -150, -500]]],
+	["Litoral este", false, [["Paseo de la Farola", 640, 100], ["Paseo Marítimo Pablo Ruiz Picasso", 1500, -150], ["Paseo Marítimo Pablo Ruiz Picasso", 2600, -300]]],
+	["Vuelta a La Malagueta", true, [["Paseo de la Farola", 620, 0], ["Paseo Marítimo Ciudad de Melilla", 900, 60], ["Paseo de Reding", 1000, -330]]],
+	["Recta de Andalucía", false, [["Avenida de Andalucía", -600, 0], ["Avenida de Andalucía", -1300, 0], ["Avenida de Andalucía", -2300, 200]]],
+	["Subida a la ronda", false, [["Alameda Principal", -150, 40], ["Alameda de Capuchinos", 0, -1300], ["Autovía del Mediterráneo", 0, -3500]]],
+	["Gran circuito de Málaga", true, [["Alameda Principal", -150, 40], ["Paseo Marítimo Pablo Ruiz Picasso", 2300, -300], ["Autovía del Mediterráneo", 1500, -3000], ["Avenida de Valle-Inclán", -900, -2300]]]]
+
+func _predefinidas() -> Array:
+	var r := []
+	for k in SERIE.size():
+		var l := []
+		for q in SERIE[k][2]:
+			var n := grafo.nodo_de_calle(q[0], Vector3(q[1], 8.0, q[2]))
+			if n < 0 or grafo.nodos[n].distance_to(Vector3(q[1], 8.0, q[2])) > 900.0:
+				n = -1
+				var c := grafo.cercana(Vector3(q[1], 8.0, q[2]), Vector3.ZERO, 260.0)
+				if not c.is_empty():
+					n = grafo.a[c["arista"]]
+			if n >= 0 and (l.is_empty() or l[-1] != grafo.nodos[n]):
+				l.append(grafo.nodos[n])
+		if l.size() < 2:
+			continue
+		var x := Recorrido.crear(grafo, l, SERIE[k][1], false)
+		if x:
+			r.append({"id": "s%d" % k, "nombre": SERIE[k][0], "circuito": SERIE[k][1], "km": snappedf(x.largo / 1000.0, 0.1), "puntos": l.map(func(p): return [p.x, p.y, p.z])})
+	return r
+
+func _conectar_juego() -> void:
+	menu.cerrado.connect(_al_cerrar_menu)
+	menu.accion.connect(_al_elegir)
+	carrera.cuenta.connect(func(n):
+		hud.grande(str(n) if n > 0 else "¡YA!", 0.95 if n > 0 else 1.2)
+		sonido.golpe("cuenta" if n > 0 else "salida"))
+	carrera.control_pasado.connect(func(k, t): sonido.golpe("control"); hud.avisar("Punto %d de %d" % [k, t], 1.4))
+	carrera.fuera.connect(func(): hud.avisar("Vuelves al recorrido", 2.0))
+	carrera.terminada.connect(_al_terminar)
+	carrera.preparada.connect(func(): red.listo())
+	coche.choque.connect(func(f, p, _n, borde):
+		if borde and f < 6.0:
+			return
+		if Partida.ajustes["vibracion"] and not automatico:
+			Input.vibrate_handheld(clampi(int(f * 6.0), 15, 140), clampf(f / 20.0, 0.15, 1.0))
+		if not borde:
+			carrera.golpe()
+			if Partida.ajustes["danos"]:
+				visual.abollar(p, f))
+	coche.golpe_a_coche.connect(func(f):
+		if f > 5.0 and not carrera.activa():
+			policia.choque_trafico())
+	lugares.en_lugar.connect(func(t, s):
+		hud.lugar = t if t in ["t", "c"] and not automatico else ""
+		hud._distribuir()
+		if hud.lugar != "":
+			hud.avisar(("Taller" if t == "t" else "Concesionario") + (" · " + s["calle"] if s.get("calle", "") != "" else ""), 3.0))
+	lugares.repostado.connect(func(): sonido.golpe("control"); hud.avisar("Nitro lleno", 1.6))
+	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la policía!", 3.0))
+	policia.escapado.connect(func(p): sonido.golpe("victoria", -4.0); hud.avisar("¡Te has escapado!  +" + Partida.euros(p), 4.0))
+	policia.atrapado.connect(func(p): sonido.golpe("derrota", -4.0); hud.avisar("Te han pillado  -" + Partida.euros(p), 4.0))
+	Partida.ajustes_cambiados.connect(_aplicar_ajustes)
+	red.cambio.connect(menu.refrescar_red)
+	red.aviso.connect(func(t): hud.avisar(t, 3.0))
+	red.carrera_pedida.connect(func(d, o):
+		if not en_juego():
+			_jugar()
+		_correr(d, o))
+
+func en_juego() -> bool:
+	return menu.en_juego
+
+func _jugar() -> void:
+	menu.en_juego = true
+	hud.visible = true
+	sonido.callado = false
+	if automatico and not prueba.activa:
+		automatico = false
+	hud.tocado = false
+
+func abrir_menu(p: String, dato: Variant = null) -> void:
+	hud.soltar()
+	var q := mundo.a_absoluta(coche.global_position)
+	menu.yo = q
+	menu.rumbo = coche.rumbo
+	menu.en_carrera = carrera.activa()
+	hud.visible = false
+	menu.abrir(p, dato)
+	# en red o con el paseo de fondo del inicio, el mundo sigue
+	get_tree().paused = menu.en_juego and not red.activa()
+
+func _al_cerrar_menu() -> void:
+	get_tree().paused = false
+	_jugar()
+
+func _al_elegir(que: String, dato: Variant) -> void:
+	menu.visible = false
+	get_tree().paused = false
+	_jugar()
+	match que:
+		"garaje":
+			hud.bloqueado = true
+			garaje.abrir("mis")
+		"mapa":
+			hud.bloqueado = true
+			mapa_ui.abrir()
+		"fps":
+			empezar_prueba()
+		"empezar":
+			if red.soy_anfitrion() and not red.jugadores.is_empty():
+				red.lanzar(dato[0], dato[1])
+			else:
+				_correr(dato[0], dato[1])
+		"reiniciar":
+			if _ultima.size() == 2 and not red.activa():
+				_correr(_ultima[0], _ultima[1])
+			else:
+				_dejar_carrera()
+		"abandonar":
+			_dejar_carrera()
+
+func _correr(def: Dictionary, op: Dictionary) -> void:
+	automatico = false
+	garaje.visible = false
+	hud.bloqueado = false
+	menu.visible = false
+	get_tree().paused = false
+	policia.retirar()
+	trafico.retirar_todos()
+	trafico.activo = false
+	lugares.visibles = false
+	destino = -1
+	_ruta_gps()
+	carrera.en_red = red.activa()
+	var e := carrera.empezar(def, op)
+	if e != "":
+		hud.avisar(e, 4.0)
+		_dejar_carrera()
+		return
+	_ultima = [def, op]
+	camara.reiniciar()
+	hud.mapa.ruta = carrera.recorrido.linea
+	hud.avisar(def.get("nombre", "Carrera"), 3.0)
+	_aplicar_ajustes()
+
+func _dejar_carrera() -> void:
+	carrera.abandonar()
+	hud.mapa.ruta = PackedVector3Array()
+	lugares.visibles = true
+	_aplicar_ajustes()
+
+func _al_terminar(d: Dictionary) -> void:
+	red.he_acabado(d["tiempo"])
+	sonido.golpe("victoria" if d["puesto"] == 1 else "derrota")
+	hud.soltar()
+	hud.grande("META", 1.6)
+	await get_tree().create_timer(2.2).timeout
+	if carrera.estado == Carrera.FIN:
+		abrir_menu("resultado", d)
+
+func _entrar() -> void:
+	var l := lugares.actual
+	if l.is_empty():
+		return
+	hud.soltar()
+	hud.bloqueado = true
+	hud.lugar = ""
+	hud._distribuir()
+	sonido.golpe("control")
+	garaje.abrir("taller" if l["tipo"] == "t" else "tienda", l)
+
+# GPS o grúa hasta el taller o concesionario más cercano.
+func _llevar(tipo: String, ya: bool) -> void:
+	var l := lugares.cercano(tipo, mundo.a_absoluta(coche.global_position))
+	if l.is_empty():
+		hud.avisar("No hay ninguno en las zonas descargadas", 4.0)
+		return
+	var n: String = {"t": "Taller", "c": "Concesionario", "g": "Gasolinera"}[tipo]
+	if not ya:
+		_ir_a(n, l["p"].x, l["p"].z)
+	elif policia.nivel > 0:
+		hud.avisar("Con la policía detrás no viene la grúa", 3.0)
+	elif Partida.pagar(200, "Grúa"):
+		var g: Vector3 = l["dir"]
+		reaparecer_en(l["p"], atan2(g.x, g.z), "grua")
+	else:
+		hud.avisar("No te llega para la grúa", 3.0)
+
+func _al_cambiar_coche() -> void:
+	var f: Dictionary = garaje.catalogo.fichas[garaje.catalogo.indice(garaje.actual)]
+	sonido.poner_motor(f["arquetipo"])
+	red.anunciar()
+
+func _aplicar_ajustes() -> void:
+	var a := Partida.ajustes
+	coche.con_bordillo = a["bordillos"]
+	ayuda.nivel = a["ayuda"]
+	hud.ver_fps = a["ver_fps"]
+	calidad.modo(a["calidad"])
+	var corre := carrera.activa()
+	trafico.maximo = [0, 9, Trafico.N][a["trafico"]]
+	trafico.activo = not corre and a["trafico"] > 0
+	if not trafico.activo:
+		trafico.retirar_todos()
+	semaforos.activos = a["semaforos"]
+	peatones.activos = a["peatones"]
+	policia.activa = a["policia"] and not corre and not red.activa()
+	if not a["danos"]:
+		visual.reparar()
+	hud._distribuir()
+
 func _ir_a(nombre: String, x: float, z: float) -> void:
 	destino_nombre = nombre
+	guia.nueva()
 	destino_punto = Vector3(x, 0, z)
 	destino = grafo.nodo_cercano(destino_punto + Vector3(0, mundo.a_absoluta(coche.global_position).y, 0)) if nombre != "" else -1
 	_ruta_gps()
@@ -179,6 +459,7 @@ func _ir_a(nombre: String, x: float, z: float) -> void:
 func _ruta_gps() -> void:
 	hud.mapa.ruta = grafo.ruta(mundo.a_absoluta(coche.global_position), coche.frente(), destino) if destino >= 0 else PackedVector3Array()
 	hud.destino = destino_nombre if destino >= 0 else ""
+	guia.ruta = hud.mapa.ruta
 
 func _quitar_zona(id: String) -> void:
 	if Almacen.zona_de(mundo.a_absoluta(coche.global_position)) == id:
@@ -201,6 +482,7 @@ func _adoptar_grafo() -> void:
 	_hilo_grafo = -1
 	trafico.retirar_todos()
 	grafo.adoptar(_grafo_nuevo)
+	lugares.olvidar()
 	_grafo_nuevo = null
 	if automatico:
 		piloto.nueva(ruta_a(1, true))
@@ -216,6 +498,10 @@ func reaparecer(motivo: String) -> void:
 	if c.is_empty():
 		return
 	var via: int = c["arista"] * 2 + c["sentido"]
+	# en un callejón sin salida, mirando hacia la salida
+	if grafo.unico[c["arista"]] == 0 and grafo.incidentes(grafo.extremo(via, true)).size() < 2:
+		via ^= 1
+		c["sentido"] = 1 - int(c["sentido"])
 	var l := grafo.largo(via)
 	var s: float = l * (c["t"] if c["sentido"] == 0 else 1.0 - c["t"])
 	var g := grafo.direccion(via)
@@ -264,31 +550,41 @@ func _physics_process(dt: float) -> void:
 		coche.set_physics_process(firme)
 	if not firme:
 		return
-	if hud.tocado and automatico and not prueba.activa:
-		automatico = false
+	policia.limite = hud.limite
+	coche.agarre_suelo = 1.0 - 0.17 * clima.fuerza
+	sonido.lluvia = clima.fuerza
+	for r in carrera.rivales:
+		r.agarre_suelo = coche.agarre_suelo
 	if automatico:
 		piloto.manda(coche, dt)
 		if encadena and piloto.terminado():
 			piloto.nueva(ruta_a(randi() % DESTINOS.size(), true))
-	elif hud.bloqueado:
+	elif conductor.is_valid():
+		conductor.call()
+	elif hud.bloqueado or carrera.estado == Carrera.FIN:
 		coche.in_giro = 0.0
 		coche.in_gas = 0.0
 		coche.in_nitro = false
 		coche.in_freno = 1.0 if coche.vel > 0.5 else 0.0
 	else:
 		hud.mandar(coche)
+		if not coche.bloqueado:
+			ayuda.aplicar(coche, carrera.recorrido if carrera.corriendo() else null, carrera.s, dt)
 	# si la celda siguiente aún no está montada, no se deja al coche entrar a ciegas
 	if not mundo.lista(p + coche.v * 0.6):
 		coche.v *= exp(-3.0 * dt)
 	# rescate: pide avanzar y lleva 2,5 s sin moverse (cuña entre dos guardarraíles, por ejemplo)
-	if p.distance_to(_ancla) > 1.5 or maxf(coche.in_gas, coche.in_freno) < 0.1 or (coche.in_freno > 0.1 and coche.in_gas < 0.1 and not coche.marcha_atras):
+	if coche.bloqueado or carrera.estado == Carrera.FIN or p.distance_to(_ancla) > 1.5 or maxf(coche.in_gas, coche.in_freno) < 0.1 or (coche.in_freno > 0.1 and coche.in_gas < 0.1 and not coche.marcha_atras):
 		_ancla = p
 		_t_ancla = 0.0
 	else:
 		_t_ancla += dt
 		if _t_ancla > 2.5:
 			_t_ancla = 0.0
-			reaparecer("atasco")
+			if carrera.corriendo():
+				carrera.volver()
+			else:
+				reaparecer("atasco")
 			if automatico:
 				piloto.reenganchar(mundo.a_absoluta(coche.global_position))
 	_t_calle -= dt
@@ -300,6 +596,14 @@ func _physics_process(dt: float) -> void:
 			hud.limite = grafo.limite[c["arista"]]
 			if coche.en_suelo:
 				_seguro = c["punto"]
+		# con bordillos activos nadie debería acabar fuera; si un golpe raro lo saca, vuelve solo
+		var semi: float = grafo.ancho[c["arista"]] / 2.0 if not c.is_empty() else 0.0
+		_fuera_t = _fuera_t + 0.35 if coche.con_bordillo and not carrera.activa() and (c.is_empty() or c["distancia"] > semi + 9.0) else 0.0
+		if _fuera_t > 1.6:
+			_fuera_t = 0.0
+			reaparecer("fuera")
+		guia.paso(p)
+		_iconos(p)
 		hud.mapa.otros = trafico.moviles.filter(func(x): return x.via >= 0).map(func(x): return mundo.a_absoluta(x.position))
 		if coche.en_suelo and mundo.en_agua(p) and absf(p.y - mundo.altura(p)) < 0.6:
 			reaparecer("agua")
@@ -319,6 +623,24 @@ func _physics_process(dt: float) -> void:
 			destino = -1
 			_ruta_gps()
 
+func _iconos(p: Vector3) -> void:
+	var l := []
+	if carrera.activa():
+		for k in carrera.recorrido.controles.size():
+			l.append([carrera.recorrido.punto(carrera.recorrido.controles[k]), Tema.AMBAR if k == carrera.recorrido.controles.size() - 1 else Tema.CIAN])
+		for r in carrera.rivales:
+			l.append([r.abs_pos(), Color(1, 0.35, 0.3)])
+	else:
+		for q in lugares.lista():
+			if q.has("p") and Vector2(q["x"] - p.x, q["z"] - p.z).length() < 420.0:
+				l.append([q["p"], Lugares.TIPOS[q["tipo"]][1]])
+		for q in policia.patrullas:
+			l.append([mundo.a_absoluta(q.global_position), Color(0.3, 0.45, 1.0)])
+	for id in red.jugadores:
+		if red.jugadores[id].meta_p != Vector3.INF:
+			l.append([red.jugadores[id].meta_p, Color(0.4, 1.0, 0.5)])
+	hud.mapa.iconos = l
+
 # Avisa antes de llegar al borde de una zona sin descargar.
 func _vigilar_limite(p: Vector3) -> void:
 	_aviso_zona -= 0.35
@@ -331,6 +653,23 @@ func _vigilar_limite(p: Vector3) -> void:
 		var f := almacen.ficha(z)
 		if not f.is_empty():
 			hud.avisar("%s no está descargada: MAPA → Descargar" % f["nombre"], 5.0)
+
+func _notification(que: int) -> void:
+	if not listo:
+		return
+	if que == NOTIFICATION_WM_GO_BACK_REQUEST:      # botón atrás del móvil
+		if garaje.visible:
+			garaje.cerrar()
+		elif mapa_ui.visible:
+			mapa_ui.cerrar()
+		elif not menu.visible:
+			abrir_menu("inicio")
+		elif menu.pagina != "inicio" and menu.pagina != "resultado":
+			menu.abrir("inicio")
+		elif menu.en_juego and menu.pagina == "inicio":
+			menu.cerrar()
+	elif que == NOTIFICATION_APPLICATION_PAUSED and menu.en_juego and not menu.visible and not garaje.visible and not red.activa() and not prueba.activa:
+		abrir_menu("inicio")
 
 func _exit_tree() -> void:
 	if _hilo_grafo >= 0:

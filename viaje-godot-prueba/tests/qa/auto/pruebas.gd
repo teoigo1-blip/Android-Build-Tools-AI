@@ -32,6 +32,13 @@ func pasos(n: int) -> void:
 func _todo() -> void:
 	while not m.listo:
 		await get_tree().process_frame
+	m._al_cerrar_menu()
+	m.automatico = true
+	Partida.ruta = "user://partida_prueba.json"      # no toca la partida de verdad
+	Partida.cargar()
+	Partida.ajustes["policia"] = false
+	Partida.ajustes["clima"] = "seco"
+	m._aplicar_ajustes()
 	m.trafico.activo = false
 	m.trafico._rng.seed = 11
 	m.set_physics_process(false)

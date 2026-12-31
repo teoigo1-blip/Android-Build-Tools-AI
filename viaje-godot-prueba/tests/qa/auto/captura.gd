@@ -22,6 +22,9 @@ func _process(dt: float) -> bool:
 		return false
 	if t < 0:
 		t = 0.0
+		m.menu.cerrar()
+		m.automatico = true
+		m.hud.aviso = ""
 		print("listo; celdas ", m.mundo.vivas.size())
 	t += dt
 	if plan.is_empty():
@@ -62,10 +65,59 @@ func _process(dt: float) -> bool:
 			m.camara.position = g2.origin + g2.basis * (Vector3(-3.6, 1.5, 4.0) if int(q[0]) % 2 else Vector3(3.4, 1.7, -4.4))
 			m.camara.look_at(g2.origin + Vector3(0, 0.55, 0))
 			m.camara.fov = 46
+		if espera == 1:
+			var v := modo.split("_")
+			match v[0]:
+				"menu":
+					m.abrir_menu(v[1])
+				"cierra":
+					m.menu.cerrar()
+					m.garaje.visible = false
+					m.hud.bloqueado = false
+				"ajuste":      # ajuste_clave_valor
+					m.get_node("/root/Partida").ajustes[v[1]] = str_to_var(v[2]) if v[2].is_valid_int() or v[2] in ["true", "false"] else v[2]
+					m._aplicar_ajustes()
+				"carrera":
+					m._correr(m.menu.predefinidas[int(v[1])], {"modo": v[2] if v.size() > 2 else "carrera", "vueltas": 2, "rivales": 4, "dificultad": 1})
+					m.conductor = _conduce
+				"deja":
+					m.conductor = Callable()
+					m._al_elegir("abandonar", null)
+				"lugar":
+					m._llevar(v[1], true)
+					m.automatico = false
+				"entra":
+					m._entrar()
+				"policia":
+					m.policia._empezar()
+				"mis":
+					m._al_elegir("garaje", null)
+				"pestana":
+					m.garaje._pestana = int(v[1])
+					m.garaje._construir()
+				"fin":
+					m.abrir_menu("resultado", {"puesto": 1, "de": 4, "tiempo": 83.4, "premio": 1480, "record": true, "modo": "carrera", "puntos": 0, "nombre": "Vuelta al centro"})
+				"golpes":
+					for k in 6:
+						m.visual.abollar(m.coche.global_position + m.coche.frente() * [2.2, 1.6, -2.0, 0.2, 2.2, -1.0][k] + m.coche.derecha() * [0.3, 0.9, 0.5, 0.95, -0.6, 0.9][k] + Vector3(0, 0.6, 0), 22.0)
+		if modo.begins_with("lugar") or modo.begins_with("menu") or modo.begins_with("entra") or modo.begins_with("mis") or modo.begins_with("pestana"):
+			m.automatico = false
 		if modo == "mapa" and espera == 1:
 			m._al_pulsar("mapa")
 		if modo == "garaje" and espera == 1:
 			m._al_pulsar("garaje")
+		if modo == "patrulla" and m.policia.patrullas.size() > 0:
+			m.camara.set_process(false)
+			var g3: Transform3D = m.policia.patrullas[0].get_global_transform_interpolated()
+			m.camara.position = g3.origin + g3.basis * Vector3(-3.6, 1.6, 4.4)
+			m.camara.look_at(g3.origin + Vector3(0, 0.6, 0))
+		if modo.begins_with("mira_"):      # mira_x_y_z_dx_dy_dz: cámara fija en un punto, mirando a otro
+			var w := modo.split("_")
+			m.camara.set_process(false)
+			m.camara.position = m.mundo.a_local(Vector3(float(w[1]), float(w[2]), float(w[3])))
+			m.camara.look_at(m.mundo.a_local(Vector3(float(w[4]), float(w[5]), float(w[6]))))
+			m.camara.fov = 55
+			m.hud.visible = false
 		if modo == "cerca" or modo == "trasera" or modo == "alto":
 			m.camara.set_process(false)
 			var o := {"cerca": Vector3(-3.4, 1.35, 4.4), "trasera": Vector3(-2.6, 1.5, -4.6), "alto": Vector3(-40, 60, -60)}[modo] as Vector3
@@ -77,10 +129,24 @@ func _process(dt: float) -> bool:
 			root.get_texture().get_image().save_png("%s/%s.png" % [dir, q[1]])
 			print(q[1], " dibujos ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " triangulos ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " calle ", m.hud.calle, " km/h ", int(m.coche.vel * 3.6))
 			m.camara.set_process(true)
-			m.automatico = true
+			m.automatico = not m.conductor.is_valid() and not modo.begins_with("lugar") and not m.garaje.visible and not m.menu.visible
 			m.piloto.reenganchar(m.mundo.a_absoluta(m.coche.global_position))
 			m.set_physics_process(true)
 			espera = 0
 			plan.pop_front()
 			RenderingServer.render_loop_enabled = false
 	return false
+
+func _conduce() -> void:
+	var ca: Node = m.carrera
+	if not ca.corriendo():
+		return
+	var c: Node = m.coche
+	var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+	var d: Vector3 = ca.recorrido.punto(ca.s + 7.0 + c.vel * 0.42) - p
+	var falta := wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI)
+	var tope: float = ca.recorrido.velocidad(ca.s + c.vel * 0.12) * 0.8
+	c.in_giro = clampf(-falta * 2.9, -1, 1)
+	c.in_gas = 1.0 if c.vel < tope else 0.0
+	c.in_freno = 0.6 if c.vel > tope + 2.0 else 0.0
+	c.in_nitro = false

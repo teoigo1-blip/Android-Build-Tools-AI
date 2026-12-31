@@ -187,3 +187,40 @@ func nodo_de_calle(texto: String, cerca_de: Vector3) -> int:
 			d = nodos[a[k]].distance_squared_to(cerca_de)
 			mejor = a[k]
 	return mejor
+
+# Todas las aristas que tocan un nodo, también las de sentido único que llegan a él.
+func incidentes(n: int) -> PackedInt32Array:
+	var r := PackedInt32Array()
+	var p := nodos[n]
+	for k in _cuadros.get(Vector2i(floori(p.x / CUADRO), floori(p.z / CUADRO)), PackedInt32Array()):
+		if a[k] == n or b[k] == n:
+			r.push_back(k)
+	return r
+
+func otro(k: int, n: int) -> int:
+	return b[k] if a[k] == n else a[k]
+
+# Red sin sentidos únicos alrededor de unos puntos: las carreras van con las calles cerradas al tráfico.
+func red_libre(paradas: Array, margen := 1500.0) -> AStar3D:
+	var caja := AABB(paradas[0], Vector3.ZERO)
+	for p in paradas:
+		caja = caja.expand(p)
+	var r := AStar3D.new()
+	for x in range(floori((caja.position.x - margen) / CUADRO), floori((caja.end.x + margen) / CUADRO) + 1):
+		for z in range(floori((caja.position.z - margen) / CUADRO), floori((caja.end.z + margen) / CUADRO) + 1):
+			for k in _cuadros.get(Vector2i(x, z), PackedInt32Array()):
+				var u := a[k]
+				var v := b[k]
+				if r.has_point(u) and r.has_point(v) and r.are_points_connected(u, v):
+					continue
+				for n in [u, v]:
+					if not r.has_point(n):
+						r.add_point(n, nodos[n], [1.0, 1.0, 1.0, 1.0, 1.0, 1.25, 2.2][clase[k]])
+				r.connect_points(u, v)
+	return r
+
+func arista_entre(u: int, v: int) -> int:
+	for k in incidentes(u):
+		if otro(k, u) == v:
+			return k
+	return -1

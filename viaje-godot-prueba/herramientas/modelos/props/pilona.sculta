@@ -1,0 +1,4 @@
+# Pilona luminosa de punto de control, 5 m
+base = cyl(0.42,0.35, segs=10, z0=0) | mat("hierro", color=(0.05,0.05,0.055))
+cuerpo = cyl(0.16,5.0, segs=8, z0=0.3) | mat("hierro", color=(0.08,0.08,0.09))
+aros = [cyl(0.24,0.42, segs=10, z0=z) for z in [0.8,1.7,2.6,3.5,4.4]] | mat("luz", color=(1,1,1), emissive=(1,1,1))

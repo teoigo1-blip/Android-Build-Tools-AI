@@ -1,0 +1,221 @@
+extends Node
+# Prueba del juego: carreras con rivales, calles cerradas, bordillos, dinero, taller, policía. godot --headless --path . --fixed-fps 60 res://tests/qa/auto/juego.tscn
+var m: Node
+var fallos := 0
+
+func ok(n: String, bien: bool, dato := "") -> void:
+	print("%s  %s  %s" % ["BIEN " if bien else "FALLO", n, dato])
+	fallos += 0 if bien else 1
+
+func _ready() -> void:
+	Partida.ruta = "user://partida_prueba.json"
+	DirAccess.remove_absolute(Partida.ruta)
+	Partida.cargar()
+	m = load("res://main.tscn").instantiate()
+	add_child(m)
+	while not m.listo:
+		await get_tree().process_frame
+	seed(7)
+	m.garaje.ruta_guardado = "user://garaje_prueba.json"
+	Partida.comprados = {m.garaje.actual: true}
+	ok("menú de inicio", m.menu.visible and m.menu.pagina == "inicio" and not get_tree().paused)
+	m._al_cerrar_menu()
+	Partida.ajustes["policia"] = false
+	Partida.ajustes["clima"] = "seco"
+	m._aplicar_ajustes()
+	var solo := OS.get_environment("SOLO")
+	if solo == "" or solo.contains("bordillo"):
+		await bordillos()
+	if solo == "" or solo.contains("carrera"):
+		await carreras()
+	if solo == "" or solo.contains("tienda"):
+		await tienda()
+	if solo == "" or solo.contains("policia"):
+		await policia()
+	print("RESULTADO: ", "TODO BIEN" if fallos == 0 else "%d FALLOS" % fallos)
+	get_tree().quit(1 if fallos else 0)
+
+func pasos(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+# El coche se lanza a fondo contra los bordes de calles de verdad: no debe acabar fuera de la calzada.
+func bordillos() -> void:
+	var c: CocheArcade = m.coche
+	var g: Grafo = m.grafo
+	m.set_physics_process(true)
+	var salidas := 0
+	var n := 0
+	var peor := 0.0
+	for p in [Vector3(-150, 0, 60), Vector3(560, 0, -150), Vector3(-420, 0, -560), Vector3(-900, 0, 300), Vector3(1100, 0, -200), Vector3(-1500, 0, 0), Vector3(-300, 0, -1200), Vector3(2300, 0, -300)]:
+		for giro in [-0.6, 0.6]:
+			var q := g.cercana(p, Vector3.ZERO, 300.0)
+			if q.is_empty():
+				continue
+			var via: int = q["arista"] * 2
+			var d := g.direccion(via)
+			m.reaparecer_en(g.punto_carril(via, 0, g.largo(via) * 0.5), atan2(d.x, d.z), "prueba")
+			m.hud.bloqueado = false
+			for i in 240:
+				await get_tree().physics_frame
+				if m.mundo.lista(m.mundo.a_absoluta(c.global_position)) and i > 100:
+					break
+			m.set_physics_process(false)
+			c.set_physics_process(true)
+			c.v = c.frente() * 18.0
+			for i in 150:
+				c.in_gas = 1.0
+				c.in_freno = 0.0
+				c.in_giro = giro if i < 45 else 0.0
+				await get_tree().physics_frame
+				var e: Dictionary = g.cercana(m.mundo.a_absoluta(c.global_position), Vector3.ZERO, 60.0)
+				var w: Vector3 = m.mundo.a_absoluta(c.global_position)
+				var f: float = Vector2(e["punto"].x - w.x, e["punto"].z - w.z).length() - g.ancho[e["arista"]] / 2.0 if not e.is_empty() else 99.0
+				peor = maxf(peor, f)
+				if f > 5.0:
+					salidas += 1
+					print("   fuera en ", m.mundo.a_absoluta(c.global_position), " ", g.nombres[g.nombre[e["arista"]]] if not e.is_empty() else "")
+					break
+			m.set_physics_process(true)
+			n += 1
+	ok("los bordillos no dejan salir de la calle", salidas == 0, "%d intentos, %d salidas, máximo %.1f m más allá del borde" % [n, salidas, peor])
+
+func carreras() -> void:
+	ok("carreras de serie", m.menu.predefinidas.size() >= 6, str(m.menu.predefinidas.map(func(c): return "%s %.1f km" % [c["nombre"], c["km"]])))
+	var cual := OS.get_environment("CARRERA")
+	for k in ([int(cual)] if cual != "" else range(m.menu.predefinidas.size())):
+		var d: Dictionary = m.menu.predefinidas[k]
+		await una(d, {"modo": "carrera", "vueltas": 1, "rivales": 3, "dificultad": 1})
+	# una carrera creada tocando el mapa
+	m.abrir_menu("editor")
+	await get_tree().process_frame
+	m.menu._paradas = []
+	m.menu._circuito = false
+	for p in [Vector3(-150, 0, 60), Vector3(330, 0, -110), Vector3(640, 0, -130)]:
+		m.menu._poner_parada(p)
+	m.menu._guardar()
+	ok("crear una carrera en el mapa", Partida.carreras.size() == 1 and m.menu.pagina == "carreras" and get_tree().paused, "%s, %.1f km" % [Partida.carreras[0]["nombre"], Partida.carreras[0]["km"]] if Partida.carreras.size() else m.menu._info.text)
+	m._al_cerrar_menu()
+	if Partida.carreras.size():
+		await una(Partida.carreras[0], {"modo": "crono", "vueltas": 1})
+
+func una(d: Dictionary, op: Dictionary) -> void:
+	if OS.has_environment("VER"):
+		print(JSON.stringify({"p": d["puntos"].map(func(q): return [q[0], q[2], q[1]]), "c": d["circuito"]}))
+	var antes: int = Partida.dinero
+	m._correr(d, op)
+	var ca: Carrera = m.carrera
+	if not ca.activa():
+		ok("carrera " + d["nombre"], false, m.hud.aviso)
+		return
+	# al jugador lo lleva la misma inteligencia que a un rival
+	var yo := Rival.new()
+	yo.recorrido = ca.recorrido
+	yo.mundo = m.mundo
+	var fin := [{}]
+	var f := func(x): fin[0] = x
+	ca.terminada.connect(f)
+	var fueras := [0]
+	var g := func():
+		fueras[0] += 1
+		print("   fuera en s=%d %s" % [ca.s, m.mundo.a_absoluta(m.coche.global_position)])
+	ca.fuera.connect(g)
+	var t := 0
+	var pasa := 0
+	m.conductor = func():
+		if ca.corriendo():
+			_conducir(ca, m.coche)
+	var maxlat := 0.0
+	var coste := 0.0
+	var cuenta := 0
+	var rec := 0
+	while fin[0].is_empty() and t < 60 * 900:
+		await get_tree().physics_frame
+		t += 1
+		if ca.corriendo():
+			if cuenta == 0:
+				coste = -Time.get_ticks_usec() / 1000.0
+			cuenta += 1
+			var q := ca.recorrido.proyectar(m.mundo.a_absoluta(m.coche.global_position), ca.s)
+			maxlat = maxf(maxlat, absf(q[1]) - ca.recorrido.ancho_en(ca.s))
+			if m.coche.vel < 1.0:
+				pasa += 1
+				if pasa % 200 == 0:
+					print("   parado en s=%d de %d %s" % [ca.s, ca.recorrido.largo, m.mundo.a_absoluta(m.coche.global_position)])
+					ca.volver()
+					rec += 1
+					if rec > 3:
+						break
+	ca.terminada.disconnect(f)
+	ca.fuera.disconnect(g)
+	yo.free()
+	m.conductor = Callable()
+	var r := ca.rivales.map(func(x): return "%s %s" % [x.apodo, ("%.0f s" % x.fin) if x.fin >= 0 else "%d m" % int(x.s)])
+	ok("carrera %s (%s)" % [d["nombre"], op["modo"]], not fin[0].is_empty() and fueras[0] == 0 and rec == 0, "%.1f km, %d vallas, %.0f s, puesto %s, premio %d, atascos %d, fuera %d, lateral máx %.1f, %.2f ms por fotograma, rivales %s" % [ca.recorrido.largo / 1000.0, ca.recorrido.cortes.size(), ca.tiempo, fin[0].get("puesto"), Partida.dinero - antes, rec, fueras[0], maxlat, (coste + Time.get_ticks_usec() / 1000.0) / maxi(cuenta, 1), r])
+	await pasos(150)
+	m._al_elegir("abandonar", null)
+	await pasos(5)
+
+func _conducir(ca: Carrera, c: CocheArcade) -> void:
+	var s := ca.s
+	var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+	var mira := 7.0 + c.vel * 0.42
+	var d := ca.recorrido.punto(s + mira) - p
+	var falta := wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI)
+	var tope := ca.recorrido.velocidad(s + c.vel * 0.12) * 0.85
+	c.in_giro = clampf(-falta * 2.9, -1, 1)
+	c.in_gas = 1.0 if c.vel < tope else 0.0
+	c.in_freno = 0.6 if c.vel > tope + 2.0 else 0.0
+	c.in_nitro = false
+
+func tienda() -> void:
+	var g: Garaje = m.garaje
+	Partida.dinero = 100000
+	var precios := g.catalogo.fichas.map(func(f): return Garaje.precio(f))
+	ok("precios", precios.min() >= 3000 and precios.max() <= 70000, "de %d a %d" % [precios.min(), precios.max()])
+	for t in ["t", "c"]:
+		m._llevar(t, true)
+		for i in 400:
+			await get_tree().physics_frame
+			if m.hud.lugar == t:
+				break
+		ok("grúa hasta " + ("el taller" if t == "t" else "el concesionario"), m.hud.lugar == t, str(m.lugares.actual.get("calle", "")))
+		m._entrar()
+		if t == "t":
+			var antes: int = Partida.dinero
+			g._poner("pintura", "#0a4fc4" if g.datos()["pintura"] != "#0a4fc4" else "#a30a0a")
+			g._poner("motor", 2)
+			var c := g.coste()
+			g._pagar_taller()
+			ok("pagar en el taller", c == 200 + 1200 + 3000 and Partida.dinero == antes - c and g.coste() == 0, str(c))
+			g._poner("neon", "#ff1f8f")
+			g.cerrar()
+			ok("salir sin pagar lo deja como estaba", g.datos()["neon"] != "#ff1f8f")
+			m.visual.abollar(m.coche.global_position + m.coche.frente() * 2.0 + Vector3(0, 0.6, 0), 20.0)
+			ok("abolladura", m.visual.danio > 0.05)
+		else:
+			g._cambiar(1)
+			var id: String = g._probando
+			g._comprar()
+			ok("comprar un coche", Partida.comprados.has(id) and g.actual == id, "%s, quedan %d" % [id, Partida.dinero])
+			g.cerrar()
+
+func policia() -> void:
+	Partida.ajustes["policia"] = true
+	m._aplicar_ajustes()
+	m.reaparecer_en(m._punto_salida()[0], m._punto_salida()[1], "prueba")
+	await pasos(60)
+	m.policia._empezar()
+	var cerca := INF
+	var pillado := [0]
+	m.policia.atrapado.connect(func(x): pillado[0] = x)
+	for i in 60 * 40:
+		await get_tree().physics_frame
+		m.coche.in_gas = 0.0
+		if OS.has_environment("VER") and i % 120 == 0:
+			print("  ", m.policia.nivel, m.policia.patrullas.map(func(x): return [int(x.global_position.distance_to(m.coche.global_position)), snappedf(x.vel, 0.1), x.persigue, x.piloto.ruta.size(), x.piloto.i, x.in_gas, x.in_freno, m.mundo.a_absoluta(x.global_position)]))
+		for p in m.policia.patrullas:
+			cerca = minf(cerca, p.global_position.distance_to(m.coche.global_position))
+		if pillado[0] > 0:
+			break
+	ok("la patrulla llega y detiene a un coche parado", pillado[0] > 0, "mínimo %.1f m, multa %d" % [cerca, pillado[0]])

@@ -10,3 +10,4 @@ for n in jdm_cupe jdm_turbo jdm_berlina muscle euro_hatch euro_cupe super_cuna s
 for n in compacto berlina; do python3 coche.py $n $T/$n.sculta; sc $n $T/$n.sculta; python3 fundir.py $T/$n.glb $D/trafico_$n.glb $(python3 coche.py ejes $n); done
 for f in props/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/$n.glb; done
 for f in kits/*.sculta; do n=$(basename $f .sculta); sc $n $f; cp $T/$n.glb $C/$n.glb; done
+for f in hitos/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/hito_$n.glb; done

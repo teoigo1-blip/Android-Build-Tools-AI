@@ -16,12 +16,21 @@ const V_DERRAPE := 11.0
 const GASTO_NITRO := 0.24
 const RECARGA_NITRO := 0.035
 const CAIDA := 22.0
+const BORDILLO := 32             # capa del borde de la calzada
 
 # entradas: las escribe quien conduce (interfaz, autopiloto o prueba)
 var in_giro := 0.0               # +1 = derecha
 var in_gas := 0.0
 var in_freno := 0.0
 var in_nitro := false
+
+# quién es: solo el coche del jugador avisa a la cámara, al sonido y a los efectos
+var propio := true
+var agarre_suelo := 1.0          # lluvia
+var con_bordillo := true: set = _poner_bordillo
+var bloqueado := false           # parrilla de salida
+signal golpe_a_coche(contra: float)
+signal choque(contra: float, punto: Vector3, normal: Vector3, bordillo: bool)
 
 # estado de solo lectura
 var rumbo := 0.0
@@ -61,7 +70,7 @@ var _rayo := PhysicsRayQueryParameters3D.new()
 func _init() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	collision_layer = 4
-	collision_mask = 2 | 8 | 16
+	collision_mask = 2 | 8 | 16 | BORDILLO
 	var c := CapsuleShape3D.new()
 	c.radius = 0.92
 	c.height = 4.45
@@ -72,6 +81,14 @@ func _init() -> void:
 	add_child(f)
 	_rayo.collision_mask = 1
 	_rayo.hit_back_faces = true
+
+func _poner_bordillo(x: bool) -> void:
+	con_bordillo = x
+	collision_mask = (collision_mask | BORDILLO) if x else (collision_mask & ~BORDILLO)
+
+# Otro coche nos empuja.
+func golpear(impulso: Vector3) -> void:
+	v += impulso.limit_length(9.0) * 0.45 / f_peso
 
 func poner_ficha(s: Dictionary) -> void:
 	f_motor = s["motor"]
@@ -108,15 +125,22 @@ func colocar(p: Vector3, nuevo_rumbo: float, motivo := "") -> void:
 	caja.reiniciar()
 	rotation = Vector3(0, rumbo, 0)
 	reset_physics_interpolation()
-	if motivo != "":
+	if motivo != "" and propio:
 		Eventos.reaparecido.emit(motivo)
 
 func _physics_process(dt: float) -> void:
+	if bloqueado:
+		v = Vector3.ZERO
+		vel = 0.0
+		_suspension(dt)
+		rotation = Vector3(0, rumbo, 0)
+		caja.rpm = lerpf(caja.rpm, CajaCambios.RALENTI + 5200.0 * in_gas, 1.0 - exp(-7.0 * dt))
+		return
 	_conducir(dt)
 	_mover(dt)
 	_suspension(dt)
 	rotation = Vector3(0, rumbo, 0)
-	if caja.paso(vel, in_gas > 0.1, marcha_atras, dt):
+	if caja.paso(vel, in_gas > 0.1, marcha_atras, dt) and propio:
 		Eventos.marcha_cambiada.emit(caja.marcha)
 
 func _conducir(dt: float) -> void:
@@ -143,7 +167,8 @@ func _conducir(dt: float) -> void:
 	var pide := in_nitro and nitro > 0.02 and vel > 5.0 and not marcha_atras
 	if pide != con_nitro:
 		con_nitro = pide
-		Eventos.nitro.emit(pide)
+		if propio:
+			Eventos.nitro.emit(pide)
 	nitro = clampf(nitro + (-GASTO_NITRO / (1.0 + mejora_nitro) if con_nitro else RECARGA_NITRO * (2.6 if derrapando else 1.0)) * dt, 0, 1)
 
 	# derrape: un toque de freno girando lo inicia; se mantiene mientras haya giro o deslizamiento
@@ -154,7 +179,7 @@ func _conducir(dt: float) -> void:
 		v += derecha() * -signf(giro_suave) * minf(vel * 0.16, 4.5)
 	elif derrapando and (vel < V_DERRAPE * 0.55 or not en_suelo or (absf(giro_suave) < 0.15 and angulo < 0.10)):
 		derrapando = false
-	if antes != derrapando:
+	if antes != derrapando and propio:
 		Eventos.derrape.emit(derrapando)
 
 	# empuje y freno a lo largo del coche
@@ -173,7 +198,7 @@ func _conducir(dt: float) -> void:
 		if vel > tope:
 			a = -5.0
 		if in_freno > 0.05 and vel > 0.0:
-			a = -minf((5.0 if derrapando else FRENO) * in_freno, vel / dt)
+			a = -minf((5.0 if derrapando else FRENO * lerpf(1.0, agarre_suelo, 0.6)) * in_freno, vel / dt)
 	if vel < 0.0 and not marcha_atras and in_gas < 0.05:
 		a = minf(FRENO, -vel / dt)
 	if en_suelo:
@@ -193,7 +218,7 @@ func _conducir(dt: float) -> void:
 	var d := derecha()
 	var lon := v.dot(f)
 	var lat := v.dot(d)
-	var g := (AGARRE_DERRAPE / f_derrape if derrapando else AGARRE * f_agarre * (1.0 + 0.35 * mejora_agarre)) if en_suelo else 0.3
+	var g := ((AGARRE_DERRAPE / f_derrape if derrapando else AGARRE * f_agarre * (1.0 + 0.35 * mejora_agarre)) * agarre_suelo) if en_suelo else 0.3
 	var nuevo := lat * exp(-g * dt)
 	if lon > 0.0:
 		lon += (absf(lat) - absf(nuevo)) * (0.55 if derrapando else 0.25)
@@ -221,20 +246,24 @@ func _mover(dt: float) -> void:
 		# canto bajo (bordillo alto, talud): la normal es casi vertical y se toma la dirección de avance
 		n = n.normalized() if n.length_squared() > 0.02 else -resto.normalized()
 		var contra := -v.dot(n)
+		var borde: bool = otro is StaticBody3D and otro.collision_layer == BORDILLO
 		if contra > 0.0:
 			var rapidez := maxf(v.length(), 0.01)
 			var frontal := contra / rapidez           # 0 = roce, 1 = de frente
 			# se elimina solo la parte que entra en el muro; el roce apenas resta velocidad
 			v += n * contra
-			v *= 1.0 - 0.30 / f_peso * frontal * frontal
+			v *= 1.0 - (0.16 if borde else 0.30) / f_peso * frontal * frontal
 			if contra > 1.2:
 				_choque = 0.6
 				roces += 1
-				Eventos.impacto.emit(c.get_position(), n, contra)
+				choque.emit(contra, c.get_position(), n, borde)
+				if propio and not borde:
+					Eventos.impacto.emit(c.get_position(), n, contra)
 			if frontal > 0.8 and contra > 4.0:
 				v += n * minf(contra * 0.10, 1.8)
 			if otro and otro.has_method("golpear"):
 				otro.golpear(-n * contra)
+				golpe_a_coche.emit(contra)
 		_alinear(n, dt)
 		resto = c.get_remainder()
 		resto -= n * minf(resto.dot(n), 0.0)
@@ -248,7 +277,9 @@ func _apartar(c: KinematicCollision3D) -> void:
 	var d := derecha()
 	var lado := -1.0 if (c.get_position() - global_position).dot(d) > 0.0 else 1.0
 	if v.length() > 4.0 and _choque < 0.3:
-		Eventos.impacto.emit(c.get_position(), c.get_normal(), v.length() * 0.4)
+		choque.emit(v.length() * 0.4, c.get_position(), c.get_normal(), false)
+		if propio:
+			Eventos.impacto.emit(c.get_position(), c.get_normal(), v.length() * 0.4)
 		_choque = 0.6
 		v *= 0.72
 	global_position += d * lado * 0.22

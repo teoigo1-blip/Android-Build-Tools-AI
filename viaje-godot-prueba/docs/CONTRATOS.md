@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-4
+# Contratos y tabla de control · nocturna-5
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,13 +24,21 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-2` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-3` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
 
+## Juego
+- `core/partida.gd` (autoload `Partida`): dinero, reputación, coches comprados, marcas, carreras creadas y ajustes en `user://partida.json`. Nada más escribe ahí.
+- `gameplay/carreras/recorrido.gd`: de los puntos elegidos a un trazado por calles reales sin sentidos únicos, con velocidad de paso y vallas en todas las bocacalles. `carrera.gd` lleva parrilla, vueltas, puestos y premio. `rival.gd` hereda de `CocheArcade`; a más de 330 m avanza sin física.
+- Una carrera es `{"id", "nombre", "circuito": bool, "km", "puntos": [[x, y, z], ...]}`; el primer punto es la salida y el último la meta.
+- `gameplay/{lugares,policia,peatones,ayuda,guia,sonido}.gd`, `world/{clima,semaforos,hitos}.gd`, `net/red.gd` (ENet, puerto 29777; búsqueda UDP 29778), `ui/pantallas/menu.gd`, `ui/mapa_calles.gd`.
+- `datos/zonas/extras.json`: talleres, concesionarios, gasolineras, semáforos y monumentos de toda la provincia. En las celdas, `q` = borde de la calzada (x, z, cota o -9999) y `pe` = paseo de los peatones.
+- Solo el coche con `propio = true` emite por `Eventos` y escribe los parámetros globales del shader.
+
 ## Capas de colisión
-1 suelo · 2 muros · 3 jugador · 4 tráfico · 5 postes y troncos (se esquivan, no frenan en seco).
+1 suelo · 2 muros · 3 jugador · 4 tráfico · 5 postes y troncos (se esquivan, no frenan en seco) · 6 bordillo: borde de la calzada, solo lo notan el jugador, los rivales y la policía.
 
 ## Rendimiento
 - El mundo no usa luces del motor: farolas horneadas, cielo en forma cerrada y faros como un cono en el shader.
@@ -38,4 +46,4 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - **Los fps en Android solo los da el teléfono**: Garaje → Prueba de FPS (60 s).
 
 ## Puerta de QA
-`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn`. GitHub Actions no genera el APK si falla.
+`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.

@@ -31,6 +31,8 @@ var mundo: GestorCeldas
 var grafo: Grafo
 var moviles: Array[Movil] = []
 var activo := true
+var maximo := N
+var semaforos: Semaforos
 var _rng := RandomNumberGenerator.new()
 var _turno := 0
 var _rayo := PhysicsRayQueryParameters3D.new()
@@ -131,9 +133,9 @@ func _physics_process(dt: float) -> void:
 	_turno += 1
 	var yo := mundo.a_absoluta(coche.global_position)
 	if _turno % 6 == 0:
-		for x in moviles:
-			if x.via < 0:
-				_aparecer(x)
+		for k in mini(maximo, N):
+			if moviles[k].via < 0:
+				_aparecer(moviles[k])
 				break
 	for k in N:
 		var x := moviles[k]
@@ -163,6 +165,8 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 		if o != x and o.via >= 0:
 			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)))
 	libre = minf(libre, _delante(p, f, yo))
+	if semaforos:
+		libre = minf(libre, semaforos.rojo_delante(p, f) + 4.5)
 	var quiero := minf(tope, maxf(0.0, (libre - 7.5) * 0.85))
 	# burbuja de cortesía: cerca del jugador no acelera ni cambia de carril
 	if lejos < RADIO_SEGURO:

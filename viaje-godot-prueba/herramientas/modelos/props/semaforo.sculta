@@ -1,0 +1,9 @@
+# Semáforo de acera: las luces miran a -Y (hacia quien llega). El color de cada foco dice cuál es
+def n(m) = m | mat("hierro", color=(0.06,0.06,0.065), roughness=0.6)
+poste = n(cyl(0.055, 3.5, segs=8, z0=0))
+caja = n(box(0.30,0.20,0.92, at=(0,-0.02,3.15)))
+marco = box(0.34,0.012,0.97, at=(0,0.085,3.15)) | mat("trim", color=(0.65,0.65,0.62), roughness=0.6)
+viseras = n([box(0.24,0.16,0.02, at=(0,-0.18,z)) for z in [3.56,3.27,2.98]])
+rojo = cyl(0.105,0.02, segs=14, axis=y, at=(0,-0.13,3.44)) | mat("luz_r", color=(1.0,0.05,0.03))
+ambar = cyl(0.105,0.02, segs=14, axis=y, at=(0,-0.13,3.15)) | mat("luz_a", color=(1.0,0.55,0.02))
+verde = cyl(0.105,0.02, segs=14, axis=y, at=(0,-0.13,2.86)) | mat("luz_v", color=(0.05,1.0,0.35))

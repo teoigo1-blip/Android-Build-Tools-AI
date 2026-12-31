@@ -1,0 +1,10 @@
+# Plaza de toros de La Malagueta, versión propia: polígono de 16 lados, 92 m
+def muro(m) = m | mat("ladrillo", color=(0.52,0.33,0.22), roughness=0.9)
+anillo = muro(pipe(46,41,11, segs=16, at=(0,0,5.5)))
+gradas = [pipe(40.6-k*3.6,36.9-k*3.6,8.6-k*1.7, segs=16, at=(0,0,(8.6-k*1.7)/2)) for k in range(4)] | mat("grada", color=(0.55,0.49,0.42), roughness=0.9)
+ruedo = cyl(26,0.4, segs=32, z0=0) | mat("albero", color=(0.70,0.50,0.24), roughness=1)
+barrera = pipe(25.6,25.3,1.4, segs=32, at=(0,0,1)) | mat("rojo", color=(0.45,0.05,0.03), roughness=0.7)
+tejado = pipe(46.8,40,1.6, segs=16, at=(0,0,11.8)) | mat("teja", color=(0.36,0.20,0.13), roughness=0.9)
+cornisa = pipe(46.6,45.8,0.6, segs=16, at=(0,0,5.4)) | mat("cal", color=(0.75,0.70,0.60))
+arcos = [box(3.4,0.7,3.6, at=(45.1*sin(a),-45.1*cos(a),2.4), rot=(0,0,a)) for a in [11.25+i*22.5 for i in range(16)]] | mat("sombra", color=(0.06,0.04,0.04))
+ventanas = [box(2.4,0.7,2.4, at=((45.3)*sin(a),-(45.3)*cos(a),8.2), rot=(0,0,a)) for a in [11.25+i*22.5 for i in range(16)]] | mat("luz", color=(1.0,0.62,0.30), emissive=(1.0,0.62,0.30))

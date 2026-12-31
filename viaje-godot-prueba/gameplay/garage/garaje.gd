@@ -2,7 +2,8 @@ class_name Garaje
 extends CanvasLayer
 # Selección de coche, tuning y mejoras. Guarda en user://garaje.json un perfil por coche.
 signal cerrado
-signal probar_fps
+signal comprado
+signal llevar(tipo: String, ya: bool)
 signal aviso(texto: String)
 
 const RUTA := "user://garaje.json"
@@ -12,6 +13,8 @@ const NEONES := ["", "#19a8ff", "#ff1f8f", "#8b2bff", "#22ff77", "#ff5a14", "#ff
 const LLANTAS := ["#9095a0", "#17171a", "#c59b3a", "#e8e8ea"]
 const VINILOS := ["Sin vinilo", "Franjas", "Lateral", "Dos tonos", "Cuña", "Garras", "Llamas", "Rayo", "Esquirlas", "Ola"]
 const ALERONES := {"": "Sin alerón", "labio": "Labio", "alto": "Alto", "gt": "GT carbono"}
+const COSTES := {"pintura": 200, "acabado": 80, "vinilo": 150, "vinilo_color": 60, "neon": 250, "llantas": 220, "aleron": 350}
+const MEJORAS := {"motor": [1200, 3000, 7500], "agarre": [900, 2200, 5500], "nitro": [800, 1800, 4500]}
 const ARQ := {"jdm": "JDM", "muscle": "Muscle", "euro": "Euro", "super": "Superdeportivo", "importado": "Importado"}
 
 var coche: CocheArcade
@@ -22,6 +25,11 @@ var actual := ""
 var perfiles := {}               # id -> aspecto + mejoras
 var _raiz: PanelContainer
 var _pestana := 0
+var modo := "mis"
+var _probando := ""            # coche en exposición, aún sin comprar
+var _venta: Array = []
+var _original := {}
+var _titulo := ""
 
 func preparar(c: CocheArcade, v: CocheVisual) -> void:
 	coche = c
@@ -32,6 +40,8 @@ func preparar(c: CocheArcade, v: CocheVisual) -> void:
 	visible = false
 	if not poner(actual, false):
 		poner(catalogo.fichas[0]["id"], false)
+	if Partida.comprados.is_empty():
+		Partida.comprados[actual] = true      # el coche que ya llevaba el jugador es suyo
 
 static func perfil_de(ficha: Dictionary) -> Dictionary:
 	var p: Dictionary = ficha["aspecto"].duplicate()
@@ -103,24 +113,107 @@ func aplicar(guarda := true) -> void:
 	if guarda:
 		guardar()
 
-func abrir() -> void:
+# "mis": tus coches · "taller": aspecto, mejoras y chapa · "tienda": coches a la venta
+func abrir(que := "mis", sitio := {}) -> void:
+	modo = que
 	visible = true
+	_pestana = 0
+	_probando = ""
+	_original = datos().duplicate()
+	_titulo = sitio.get("calle", "")
+	if modo == "tienda":
+		# cada concesionario tiene lo suyo, siempre lo mismo
+		var arqs := [["jdm"], ["euro", "super"], ["jdm", "muscle"], ["super", "muscle"], ["jdm", "euro"]][int(sitio.get("n", 0)) % 5] as Array
+		_venta = catalogo.fichas.filter(func(f): return arqs.has(f["arquetipo"]))
+		_venta.sort_custom(func(a, b): return precio(a) < precio(b))
+		_ver(_venta[0]["id"])
 	_construir()
 
 func cerrar() -> void:
+	if modo == "taller" and coste() > 0:
+		_deshacer()
+	if _probando != "":
+		_probando = ""
+		poner(actual, false)
 	visible = false
 	cerrado.emit()
+
+static func precio(f: Dictionary) -> int:
+	if f.has("precio"):
+		return int(f["precio"])
+	var s: Dictionary = f["stats"]
+	var n := clampf((s["vmax"] - 188.0) / 80.0 * 0.5 + (s["motor"] - 0.76) / 0.66 * 0.5, 0.0, 1.0)
+	return int((3500.0 + 62000.0 * pow(n, 2.1)) / 500.0) * 500
+
+func mios() -> Array:
+	return catalogo.fichas.filter(func(f): return f["arquetipo"] == "importado" or f["id"] == actual or Partida.tiene(f["id"]))
+
+# Enseña un coche sin comprarlo.
+func _ver(id: String) -> void:
+	var f: Dictionary = catalogo.fichas[catalogo.indice(id)]
+	if visual.poner(f):
+		_probando = id
+		visual.aplicar(perfiles[id] if perfiles.has(id) and Partida.tiene(id) else f["aspecto"])
+
+func _comprar() -> void:
+	var f: Dictionary = catalogo.fichas[catalogo.indice(_probando)]
+	if not Partida.pagar(precio(f), f["nombre"]):
+		aviso.emit("Te faltan " + Partida.euros(precio(f) - Partida.dinero))
+		return
+	Partida.comprados[f["id"]] = true
+	Partida.guardar()
+	perfiles.erase(f["id"])
+	var id: String = f["id"]
+	_probando = ""
+	poner(id)
+	aviso.emit("¡%s es tuyo!" % f["nombre"])
+	comprado.emit()
+	_construir()
+
+# Lo que cuesta lo cambiado en el taller desde que se entró.
+func coste() -> int:
+	var t := 0
+	var d := datos()
+	for k in COSTES:
+		if d[k] != _original[k]:
+			t += COSTES[k]
+	for k in MEJORAS:
+		for n in range(int(_original[k]), int(d[k])):
+			t += MEJORAS[k][n]
+	return t
+
+func _pagar_taller() -> void:
+	if not Partida.pagar(coste(), "Taller"):
+		aviso.emit("Te faltan " + Partida.euros(coste() - Partida.dinero))
+		return
+	_original = datos().duplicate()
+	guardar()
+	comprado.emit()
+	_construir()
+
+func _deshacer() -> void:
+	perfiles[actual] = _original.duplicate()
+	aplicar()
 
 func _poner(k: String, v: Variant) -> void:
 	datos()[k] = v
 	if k == "vinilo_color":
 		datos()["vinilo_color2"] = ""      # el segundo tono vuelve a salir del color elegido
-	aplicar()
+	aplicar(false)
 	_construir()
 
 func _cambiar(paso: int) -> void:
-	var n := catalogo.fichas.size()
-	poner(catalogo.fichas[posmod(catalogo.indice(actual) + paso, n)]["id"])
+	var l := _venta if modo == "tienda" else mios()
+	var ahora := _probando if modo == "tienda" else actual
+	var k := 0
+	for q in l.size():
+		if l[q]["id"] == ahora:
+			k = q
+	var id: String = l[posmod(k + paso, l.size())]["id"]
+	if modo == "tienda":
+		_ver(id)
+	else:
+		poner(id)
 	_construir()
 
 func importar() -> void:
@@ -158,25 +251,41 @@ func _construir() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)
 	_raiz.add_child(v)
-	var ficha: Dictionary = catalogo.fichas[catalogo.indice(actual)]
+	var ficha: Dictionary = catalogo.fichas[catalogo.indice(_probando if modo == "tienda" and _probando != "" else actual)]
+	var l := _venta if modo == "tienda" else mios()
+	var puesto := 1
+	for q in l.size():
+		if l[q]["id"] == ficha["id"]:
+			puesto = q + 1
 	var h := HBoxContainer.new()
 	v.add_child(h)
-	_boton(h, "◀", _cambiar.bind(-1)).custom_minimum_size.x = 56
+	if modo != "taller":
+		_boton(h, "◀", _cambiar.bind(-1)).custom_minimum_size.x = 56
 	var t := Label.new()
-	t.text = "%s\n%s · %d de %d" % [ficha["nombre"], ARQ.get(ficha["arquetipo"], ficha["arquetipo"]), catalogo.indice(actual) + 1, catalogo.fichas.size()]
+	t.text = "%s\n%s" % [ficha["nombre"], "Taller" + (" · " + _titulo if _titulo != "" else "") if modo == "taller" else "%s · %d de %d" % [ARQ.get(ficha["arquetipo"], ficha["arquetipo"]), puesto, l.size()]]
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.clip_text = true
 	h.add_child(t)
-	_boton(h, "▶", _cambiar.bind(1)).custom_minimum_size.x = 56
-	h = HBoxContainer.new()
-	h.add_theme_constant_override("separation", 7)
-	v.add_child(h)
-	for k in 3:
-		var b := _boton(h, ["Coche", "Aspecto", "Mejoras"][k], func(): _pestana = k; _construir())
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.modulate = Color(1, 0.75, 0.3) if _pestana == k else Color.WHITE
+	if modo != "taller":
+		_boton(h, "▶", _cambiar.bind(1)).custom_minimum_size.x = 56
+	var c := Label.new()
+	c.text = "Tienes " + Partida.euros(Partida.dinero)
+	c.add_theme_color_override("font_color", Tema.AMBAR)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(c)
+	if modo == "taller":
+		h = HBoxContainer.new()
+		h.add_theme_constant_override("separation", 7)
+		v.add_child(h)
+		for k in [1, 2, 3]:
+			var b := _boton(h, ["", "Aspecto", "Mejoras", "Chapa"][k], func(): _pestana = k; _construir())
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.modulate = Color(1, 0.75, 0.3) if maxi(_pestana, 1) == k else Color.WHITE
+	else:
+		_pestana = 0
 	var d := datos()
-	match _pestana:
+	match maxi(_pestana, 1) if modo == "taller" else 0:
 		0:
 			var e: Dictionary = ficha["stats"]
 			for q in [["Motor", (e["motor"] - 0.6) / 0.9], ["Velocidad", (e["vmax"] - 170.0) / 110.0], ["Agarre", (e["agarre"] - 0.7) / 0.6], ["Derrape", (e["derrape"] - 0.7) / 0.7]]:
@@ -187,13 +296,35 @@ func _construir() -> void:
 				p.custom_minimum_size = Vector2(330, 18)
 				p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				h.add_child(p)
-			h = HBoxContainer.new()
-			h.add_theme_constant_override("separation", 7)
-			v.add_child(h)
-			_boton(h, "Importar .glb", importar)
-			if ficha["arquetipo"] == "importado":
-				_boton(h, "Girar 180°", func(): ficha["girado"] = not ficha.get("girado", false); catalogo.guardar(); poner(actual))
-				_boton(h, "Borrar", func(): var id := actual; _cambiar(-1); catalogo.borrar(id); perfiles.erase(id); guardar(); _construir())
+			if modo == "tienda":
+				var suyo: bool = Partida.tiene(ficha["id"]) or ficha["id"] == actual
+				var b := _boton(v, "Ya es tuyo" if suyo else "COMPRAR por " + Partida.euros(precio(ficha)), _comprar)
+				b.custom_minimum_size.y = 60
+				b.disabled = suyo
+				b.modulate = Color(1, 0.8, 0.4) if Partida.puede(precio(ficha)) else Color(1, 1, 1, 0.55)
+			else:
+				var x := Label.new()
+				x.text = "Para mejorarlo, ve a un taller. Para comprar otro, a un concesionario:"
+				x.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				x.modulate.a = 0.75
+				v.add_child(x)
+				h = HBoxContainer.new()
+				h.add_theme_constant_override("separation", 7)
+				v.add_child(h)
+				for q in [["GPS al taller", "t"], ["GPS al concesionario", "c"]]:
+					_boton(h, q[0], func(): cerrar(); llevar.emit(q[1], false)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				h = HBoxContainer.new()
+				h.add_theme_constant_override("separation", 7)
+				v.add_child(h)
+				for q in [["Grúa al taller · 200 €", "t"], ["Taxi al conces. · 200 €", "c"]]:
+					_boton(h, q[0], func(): cerrar(); llevar.emit(q[1], true)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				h = HBoxContainer.new()
+				h.add_theme_constant_override("separation", 7)
+				v.add_child(h)
+				_boton(h, "Importar .glb", importar)
+				if ficha["arquetipo"] == "importado":
+					_boton(h, "Girar 180°", func(): ficha["girado"] = not ficha.get("girado", false); catalogo.guardar(); poner(actual))
+					_boton(h, "Borrar", func(): var id := actual; _cambiar(-1); catalogo.borrar(id); perfiles.erase(id); guardar(); _construir())
 		1:
 			_colores(v, "Pintura", "pintura", PINTURAS)
 			_colores(v, "Vinilo", "vinilo_color", PINTURAS)
@@ -212,13 +343,32 @@ func _construir() -> void:
 					var b := _boton(h, str(n), _poner.bind(k[1], n))
 					b.custom_minimum_size.x = 62
 					b.modulate = Color(1.0, 0.75, 0.3) if d[k[1]] == n else Color.WHITE
+				var x := Label.new()
+				x.text = Partida.euros(MEJORAS[k[1]][d[k[1]]]) if d[k[1]] < 3 else "Al máximo"
+				x.modulate.a = 0.7
+				h.add_child(x)
+		3:
+			var x := Label.new()
+			x.text = "La chapa está perfecta." if visual.danio < 0.02 else "Daños: %d %%" % int(visual.danio * 100.0)
+			v.add_child(x)
+			if visual.danio >= 0.02:
+				var p := int(visual.danio * 60.0) * 10 + 20
+				_boton(v, "Reparar por " + Partida.euros(p), func():
+					if Partida.pagar(p, "Reparación"):
+						visual.reparar()
+						comprado.emit()
+					_construir())
 	var hueco := Control.new()
 	hueco.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(hueco)
 	h = HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	v.add_child(h)
-	_boton(h, "Prueba de FPS (60 s)", func(): cerrar(); probar_fps.emit())
+	if modo == "taller" and coste() > 0:
+		_boton(h, "Deshacer", func(): _deshacer(); _construir())
+		var b := _boton(h, "PAGAR " + Partida.euros(coste()), _pagar_taller)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.modulate = Color(1, 0.8, 0.4)
 	_boton(h, "Cerrar", cerrar).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _fila(v: VBoxContainer, t: String) -> HBoxContainer:

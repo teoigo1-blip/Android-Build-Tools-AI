@@ -5,6 +5,10 @@ extends Node3D
 const CONTRATO := ["Body_Mesh", "Glass", "Trim_Mesh", "Headlight", "Taillight", "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR",
 	"Exhaust_L", "Exhaust_R", "Neon_Anchor", "Spoiler_Socket"]
 
+var propio := true              # solo el del jugador escribe los parámetros globales (faros, neón) y lleva luz de relleno
+var danio := 0.0
+var motor: AudioStreamPlayer3D   # solo en los demás coches
+var _golpes: Array = []
 var coche: CocheArcade
 var mundo: GestorCeldas
 var chasis := Node3D.new()
@@ -59,6 +63,8 @@ func preparar(c: CocheArcade, m: GestorCeldas) -> void:
 	_neon_mat = Materiales.crear("neon")
 	_neon_suelo = _plano(Vector2.ONE, _neon_mat, Vector3(0, 0.052, 0))
 	_llama_mat = Materiales.crear("llama")
+	if not propio:
+		return
 	# una sola luz de relleno, exclusiva del coche (capa 2)
 	var o := OmniLight3D.new()
 	o.position = Vector3(1.8, 3.0, -3.4)
@@ -121,6 +127,42 @@ func poner(f: Dictionary) -> bool:
 			_llamas.append(mi)
 	return true
 
+const MAX_GOLPES := 8
+# Abolla la chapa alrededor de un punto (coordenadas del mundo). El golpe más flojo deja sitio al nuevo.
+func abollar(punto: Vector3, fuerza: float) -> void:
+	if partes.is_empty() or fuerza < 5.0:
+		return
+	var c: AABB = partes["caja"]
+	var l := to_local(punto)
+	l = Vector3(clampf(l.x, c.position.x, c.end.x), clampf(l.y, 0.45, 0.85), clampf(l.z, c.position.z, c.end.z))
+	var h := clampf(fuerza / 110.0, 0.04, 0.17)
+	danio = minf(1.0, danio + fuerza / 160.0)
+	for k in _golpes.size():
+		if (_golpes[k] as Vector4).distance_to(Vector4(l.x, l.y, l.z, (_golpes[k] as Vector4).w)) < 0.45:
+			_golpes[k].w = minf(0.24, _golpes[k].w + h * 0.5)
+			_pasar_golpes()
+			return
+	if _golpes.size() >= MAX_GOLPES:
+		_golpes.sort_custom(func(a, b): return a.w > b.w)
+		_golpes.pop_back()
+	_golpes.append(Vector4(l.x, l.y, l.z, h))
+	_pasar_golpes()
+
+func reparar() -> void:
+	_golpes = []
+	danio = 0.0
+	_pasar_golpes()
+
+func _pasar_golpes() -> void:
+	var a := PackedVector4Array()
+	for g in _golpes:
+		a.push_back(g)
+	while a.size() < MAX_GOLPES:
+		a.push_back(Vector4.ZERO)
+	for m in [_pintura, _cristal, _negro, _carbono, _cromo]:
+		m.set_shader_parameter("golpes", a)
+		m.set_shader_parameter("n_golpes", _golpes.size())
+
 func aplicar(t: Dictionary) -> void:
 	if partes.is_empty():
 		return
@@ -140,7 +182,8 @@ func aplicar(t: Dictionary) -> void:
 	var hay: bool = t["neon"] != ""
 	_neon_suelo.visible = hay
 	var nc := Color(t["neon"]).srgb_to_linear() if hay else Color.BLACK
-	RenderingServer.global_shader_parameter_set("neon_color", Vector3(nc.r, nc.g, nc.b))
+	if propio:
+		RenderingServer.global_shader_parameter_set("neon_color", Vector3(nc.r, nc.g, nc.b))
 	if hay:
 		_neon_mat.set_shader_parameter("color", Color(t["neon"]))
 	if _aleron:
@@ -175,8 +218,11 @@ func _physics_process(dt: float) -> void:
 			w[k].basis = (Basis(Vector3.UP, clampf(giro, -0.7, 0.7)) if k < 2 else Basis()) * Basis(Vector3.RIGHT, _rueda)
 			w[k].position.y = _y_ruedas[k] + coche.alturas[k] * 0.6
 	var t := coche.global_transform
-	RenderingServer.global_shader_parameter_set("faro_pos", t * Vector3(0, 0.8, 1.6))
-	RenderingServer.global_shader_parameter_set("faro_dir", (t.basis * Basis(Vector3.RIGHT, coche.cabeceo) * Vector3(0, -0.085, 1.0)).normalized())
+	if propio:
+		RenderingServer.global_shader_parameter_set("faro_pos", t * Vector3(0, 0.8, 1.6))
+		RenderingServer.global_shader_parameter_set("faro_dir", (t.basis * Basis(Vector3.RIGHT, coche.cabeceo) * Vector3(0, -0.085, 1.0)).normalized())
+	if motor:
+		motor.pitch_scale = clampf(coche.caja.rpm / 2800.0 if coche.is_physics_processing() else 0.6 + fposmod(absf(coche.vel), 14.0) / 11.0, 0.4, 2.4)
 	var frena := coche.in_freno > 0.1 and coche.vel > 0.5
 	_freno = move_toward(_freno, 1.0 if frena else 0.0, dt * 9.0)
 	_piloto.emission_energy_multiplier = lerpf(1.3, 6.5, _freno)

@@ -31,6 +31,17 @@ func preparar(e: Environment) -> void:
 		fija = true
 	aplicar()
 
+# "auto" busca los 60 fps; "baja" y "alta" fijan el nivel.
+func modo(m: String) -> void:
+	if not OS.has_feature("mobile") and m == "auto":
+		return
+	fija = m != "auto"
+	if fija:
+		nivel = 1 if m == "baja" else NIVELES.size() - 1
+	elif nivel == NIVELES.size() - 1:
+		nivel = 2
+	aplicar()
+
 func escala() -> float:
 	return clampf(float(NIVELES[nivel]["alto"]) / maxf(get_window().size.y, 1.0), 0.35, 1.0)
 
