@@ -1,0 +1,21 @@
+name: Viaje Godot (datos de Málaga)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['viaje-godot-prueba/herramientas/geo/**', '.github/workflows/viaje-godot-datos.yml']
+permissions: { contents: write }
+jobs:
+  datos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: osm-malaga.json.gz, key: osm-malaga-1 }
+      - run: pip install "shapely>=2.1" numpy networkx pillow "mapbox_earcut<2"
+      - run: python viaje-godot-prueba/herramientas/geo/generar.py osm-malaga.json.gz viaje-godot-prueba/datos/celdas
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add viaje-godot-prueba/datos/celdas
+          git commit -qm "Celdas de Málaga generadas de OpenStreetMap [skip ci]" || exit 0
+          git pull --rebase -q; git push
