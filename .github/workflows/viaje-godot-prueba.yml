@@ -1,0 +1,21 @@
+name: Viaje Godot (prueba)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['viaje-godot-prueba/**', '.github/workflows/viaje-godot-prueba.yml']
+jobs:
+  datos:
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el mapa si falta
+        run: |
+          f=viaje-godot-prueba/datos/malaga.json
+          [ -f $f ] && exit 0
+          python3 viaje-godot-prueba/herramientas/mapa.py $f
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add $f
+          git commit -qm "Datos de OpenStreetMap de la prueba en Godot [skip ci]"
+          git push
