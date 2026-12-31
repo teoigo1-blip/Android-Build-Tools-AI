@@ -572,6 +572,9 @@ def triangular(g):
     return v, idx
 
 
+firme = calzada.buffer(3.0, quad_segs=2)
+
+
 def textura(ci, cj):
     ox, oz = ci * CELDA, cj * CELDA; caja = box(ox - 4, oz - 4, ox + CELDA + 4, oz + CELDA + 4)
     can = []
@@ -583,6 +586,9 @@ def textura(ci, cj):
                 dr.polygon(f(p.exterior), fill=255)
                 for r in p.interiors:
                     dr.polygon(f(r), fill=0)
+        if k == "w":        # las calles a nivel cruzan ríos y acequias: ahí no hay agua
+            for p in poligonos(shapely.clip_by_rect(firme, *caja.bounds)):
+                dr.polygon([((a[0] - ox) / CELDA * (TEX - 1), (a[1] - oz) / CELDA * (TEX - 1)) for a in p.exterior.coords], fill=0)
         can.append(np.asarray(im))
     e = np.linspace(0, CELDA, TEX); X, Z = np.meshgrid(e + ox, e + oz); luz = np.zeros((TEX, TEX))
     for i in arbol_f.query(box(ox - 20, oz - 20, ox + CELDA + 20, oz + CELDA + 20)):
