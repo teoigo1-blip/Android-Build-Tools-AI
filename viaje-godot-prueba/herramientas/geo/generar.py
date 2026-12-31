@@ -546,7 +546,7 @@ log("chevrones", nchev)
 
 for p, h, sem in edificios:
     q = p.representative_point(); c = clave(q.x, q.y)
-    cerca = arbol_huella.query(p, predicate="dwithin", distance=14)
+    cerca = arbol_huella.query(p, predicate="dwithin", distance=28)
     celdas[c]["b"].append([h, sem, 1 if len(cerca) else 0] + [round(k, 1) for a in list(p.exterior.coords)[:-1] for k in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA)])
 
 # ---------------------------------------------------------------- escritura de celdas
