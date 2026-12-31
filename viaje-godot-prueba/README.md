@@ -1,13 +1,12 @@
-# Viaje Godot (prueba de motor)
+# Málaga Nocturna (Godot 4.7)
 
-Alameda Principal de Málaga de noche con el mismo coche del juego nativo (modelo 9), hecho en Godot 4.7.2 para comparar aspecto y FPS. No sustituye a `viaje-nativo`.
+Conducción arcade nocturna por calles reales de Málaga: centro, litoral y circunvalación (unos 10 × 8 km).
+Contratos, dueños de carpetas y parámetros: `docs/CONTRATOS.md`. APK: workflow **Viaje Godot (prueba)**.
 
-- Sin tocar la pantalla el coche circula solo; al tocar pasa a control manual.
-- Luz de farolas precalculada al arrancar; reflejos del suelo mojado simulados.
-- Mapa © colaboradores de OpenStreetMap (ODbL). `herramientas/mapa.py` lo regenera.
+- `herramientas/geo/generar.py` crea las celdas desde OpenStreetMap (workflow **Viaje Godot (datos de Málaga)**).
+- `herramientas/modelos/hacer.sh` regenera coches y props con Sculta.
+- `herramientas/texturas/texturas.py` pinta las texturas propias.
 
-## prueba-2
-- Coche deportivo, palmeras y farolas propios, hechos con `herramientas/sculta` (fuentes en `modelos/`).
-- Cámara más cercana y dos luces que solo iluminan el coche.
-- Una de cada tres posiciones de árbol de OSM se dibuja como palmera (aproximado: OSM no da la especie).
-- Revisado con capturas en ordenador; sin probar en teléfono.
+Límites conocidos: terreno llano salvo pasos elevados; alturas de edificio estimadas cuando OSM no las trae; túneles dibujados como calle a nivel; árboles y farolas sin colisión; sin sonido todavía (las señales ya están).
+
+Datos del mapa © colaboradores de OpenStreetMap, licencia ODbL.

@@ -6,7 +6,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Godot 4.7.2 y plantillas
@@ -30,11 +30,16 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
-      - name: Exportar APK
+      - name: Puerta de QA (física, cámara, suelo, garaje)
         working-directory: viaje-godot-prueba
         run: |
           set -euo pipefail
           godot --headless --editor --path . --import --quit
+          timeout 600 godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn
+      - name: Exportar APK
+        working-directory: viaje-godot-prueba
+        run: |
+          set -euo pipefail
           # las rutas del SDK se escriben a mano: el script de editor se queda colgado en 4.7
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<FIN

@@ -17,6 +17,14 @@ def leer(i):
 
 
 P, N, C, I, k = [], [], [], [], 0
+
+
+def giro(q):
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
 ejes = [float(x) for x in sys.argv[3:7]]
 for nodo in g["nodes"]:
     if "mesh" not in nodo:
@@ -24,6 +32,10 @@ for nodo in g["nodes"]:
     for p in g["meshes"][nodo["mesh"]]["primitives"]:
         m = g["materials"][p["material"]]; c = m["pbrMetallicRoughness"].get("baseColorFactor", [1, 1, 1, 1])[:3]
         pos, nor, idx = leer(p["attributes"]["POSITION"]), leer(p["attributes"]["NORMAL"]), leer(p["indices"]).astype("u4")
+        if "matrix" in nodo:
+            M = np.array(nodo["matrix"]).reshape(4, 4).T; pos, nor = pos @ M[:3, :3].T + M[:3, 3], nor @ M[:3, :3].T
+        else:
+            G = giro(nodo.get("rotation", [0, 0, 0, 1])); pos, nor = (pos * nodo.get("scale", [1, 1, 1])) @ G.T + nodo.get("translation", [0, 0, 0]), nor @ G.T
         copias = [(1, 0, 0, 0)]
         if ejes and nodo["name"].startswith(("rueda", "pinza")):
             copias = [(l, l * ejes[3], ejes[2], z) for l in (1, -1) for z in ejes[:2]]
