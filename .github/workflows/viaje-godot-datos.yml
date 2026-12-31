@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: pip install "shapely>=2.1" numpy scipy networkx pillow "mapbox_earcut<2" "osmium>=4" rasterio
+      - run: pip install "shapely>=2.1" numpy scipy networkx pillow "mapbox_earcut<2" "osmium>=4" rasterio pmtiles mapbox-vector-tile requests
       - id: c
         uses: actions/cache/restore@v4
         with: { path: provincia.pkl, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
@@ -26,10 +26,18 @@ jobs:
       - if: steps.c.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with: { path: provincia.pkl, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
-      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida
+      - id: h
+        uses: actions/cache/restore@v4
+        with: { path: alturas.pkl, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
+      - if: steps.h.outputs.cache-hit != 'true'
+        run: python viaje-godot-prueba/herramientas/geo/alturas.py alturas.pkl
+      - if: steps.h.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: alturas.pkl, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
+      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "" alturas.pkl
       - run: ls -la salida
       # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view malaga-datos-3 >/dev/null 2>&1 || gh release create malaga-datos-3 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
-          gh release upload malaga-datos-3 salida/* --clobber
+          gh release view malaga-datos-4 >/dev/null 2>&1 || gh release create malaga-datos-4 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
+          gh release upload malaga-datos-4 salida/* --clobber

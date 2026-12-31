@@ -10,13 +10,15 @@ SUR, OESTE, NORTE, ESTE = 36.28, -5.65, 37.32, -3.74
 CLASES = {"motorway": 0, "motorway_link": 1, "trunk": 0, "trunk_link": 1, "primary": 2, "primary_link": 2, "secondary": 3,
           "secondary_link": 3, "tertiary": 4, "tertiary_link": 4, "unclassified": 5, "residential": 5, "living_street": 6}
 UTIL = {"name", "ref", "lanes", "width", "oneway", "junction", "maxspeed", "bridge", "tunnel", "layer", "building:levels", "height"}
+# para dar volumen, tejado y color a cada edificio (OpenStreetMap, «Simple 3D Buildings»)
+CASA = UTIL | {"building", "building:part", "building:colour", "building:material", "min_height", "building:min_level", "roof:shape", "roof:height", "roof:levels", "roof:colour", "amenity", "historic", "religion", "tourism", "man_made", "leisure"}
 AREAS = {("natural", "beach"): "a", ("natural", "water"): "w", ("waterway", "riverbank"): "w", ("landuse", "reservoir"): "w",
          ("natural", "wood"): "b", ("landuse", "forest"): "b", ("landuse", "orchard"): "o", ("landuse", "olive_grove"): "o",
          ("leisure", "park"): "g", ("leisure", "garden"): "g", ("leisure", "pitch"): "g", ("landuse", "grass"): "g", ("natural", "scrub"): "g"}
 # talleres (t), concesionarios (c) y gasolineras (g) para el juego: solo se guarda la posición, no el nombre del negocio
 NEGOCIOS = {("shop", "car_repair"): "t", ("shop", "tyres"): "t", ("shop", "car"): "c", ("amenity", "fuel"): "g"}
 HITOS = ("Catedral de", "Alcazaba", "Gibralfaro", "La Farola", "Farola de", "La Malagueta", "Plaza de Toros", "Plaza de toros", "Teatro Romano", "María Zambrano", "La Rosaleda", "Castillo Sohail", "Castillo de Sohail")
-d = {"semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
+d = {"partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
 
 
 class Limite(osmium.SimpleHandler):
@@ -31,10 +33,23 @@ class Limite(osmium.SimpleHandler):
 l = Limite(); l.apply_file(sys.argv[2]); assert l.p is not None, "sin límite provincial"
 d["limite"] = l.p
 print("provincia", l.p.bounds, flush=True)
-fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_filter(osmium.filter.KeyFilter("highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made"))
+fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(osmium.filter.KeyFilter("building", "building:part", "historic")).with_filter(osmium.filter.KeyFilter("building:part", "highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made"))
 for o in fp:
     t = o.tags
     n_ = t.get("name", "")
+    if o.is_area():
+        # solo las relaciones: los contornos simples ya llegan como vías
+        if not o.from_way():
+            tg = {k.k: k.v for k in t if k.k in CASA}
+            for a in o.outer_rings():
+                p = [(q.lon, q.lat) for q in a]; hue = [[(q.lon, q.lat) for q in b] for b in o.inner_rings(a)]
+                if "building:part" in t:
+                    d["partes"].append((p, tg, -o.id, hue))
+                elif "building" in t:
+                    d["casas"].append((p, tg, -o.id, hue))
+                elif t.get("historic") in ("castle", "fort", "citywalls", "city_wall"):
+                    d["castillos"].append((n_, p))
+        continue
     if o.is_node():
         q = (o.location.lon, o.location.lat)
         for k, c in NEGOCIOS.items():
@@ -64,10 +79,14 @@ for o in fp:
             d["negocios"].append((c, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p))))
     if any(h in n_ for h in HITOS) and "highway" not in t:
         d["hitos"].append((n_, p, {k.k: k.v for k in t}))
+    if t.get("historic") in ("castle", "fort") and "building" not in t and len(p) > 4 and p[0] == p[-1]:
+        d["castillos"].append((n_, p))
+    if "building:part" in t and "building" not in t and len(p) > 3:
+        d["partes"].append((p, {k.k: k.v for k in t if k.k in CASA}, o.id, [])); continue
     if t.get("highway") in CLASES:
         d["vias"].append((CLASES[t["highway"]], p, [n.ref for n in o.nodes], {k.k: k.v for k in t if k.k in UTIL}))
     elif "building" in t and len(p) > 3:
-        d["casas"].append((p, {k.k: k.v for k in t if k.k in UTIL}, o.id))
+        d["casas"].append((p, {k.k: k.v for k in t if k.k in CASA}, o.id, []))
     elif t.get("natural") == "coastline":
         d["costa"].append(p)
     elif len(p) > 3:
