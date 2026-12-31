@@ -1,0 +1,561 @@
+{
+ "version": 1,
+ "_ayuda": "Para añadir un coche basta otra entrada. modelo: .glb con nodos o materiales reconocibles (Body, Glass, Wheel_*, Exhaust_*, Taillight, Neon_Anchor). stats: multiplicadores, vmax en km/h. aleron: '', 'labio' o 'alto'. vinilo: 0 ninguno, 1 doble franja, 2 lateral, 3 dos tonos, 4 cuña. escala opcional [x,y,z].",
+ "coches": [
+  {
+   "id": "kaze_rs",
+   "nombre": "Kaze RS",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_cupe.glb",
+   "stats": {
+    "motor": 1.0,
+    "vmax": 220,
+    "agarre": 1.0,
+    "derrape": 1.1,
+    "peso": 1.0
+   },
+   "aspecto": {
+    "pintura": "#a30a0a",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "alto",
+    "vinilo": 0,
+    "vinilo_color": "#f2f2f0",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "kaze_drift",
+   "nombre": "Kaze Drift Spec",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_cupe.glb",
+   "stats": {
+    "motor": 1.05,
+    "vmax": 212,
+    "agarre": 0.94,
+    "derrape": 1.35,
+    "peso": 0.95
+   },
+   "aspecto": {
+    "pintura": "#5a1fb0",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "alto",
+    "vinilo": 4,
+    "vinilo_color": "#ff1f8f",
+    "neon": "#8b2bff"
+   }
+  },
+  {
+   "id": "kaze_s",
+   "nombre": "Kaze S",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_cupe.glb",
+   "stats": {
+    "motor": 0.88,
+    "vmax": 205,
+    "agarre": 0.98,
+    "derrape": 1.05,
+    "peso": 0.93
+   },
+   "aspecto": {
+    "pintura": "#c9ccd2",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "labio",
+    "vinilo": 0,
+    "vinilo_color": "#101014",
+    "neon": ""
+   }
+  },
+  {
+   "id": "raiko_t",
+   "nombre": "Raiko Turbo",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_turbo.glb",
+   "stats": {
+    "motor": 1.12,
+    "vmax": 236,
+    "agarre": 1.08,
+    "derrape": 0.92,
+    "peso": 1.1
+   },
+   "aspecto": {
+    "pintura": "#0a4fc4",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "alto",
+    "vinilo": 0,
+    "vinilo_color": "#f2f2f0",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "raiko_z",
+   "nombre": "Raiko Z-Tune",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_turbo.glb",
+   "stats": {
+    "motor": 1.22,
+    "vmax": 245,
+    "agarre": 1.1,
+    "derrape": 0.95,
+    "peso": 1.08
+   },
+   "aspecto": {
+    "pintura": "#c9ccd2",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "alto",
+    "vinilo": 1,
+    "vinilo_color": "#a30a0a",
+    "neon": "#ffffff"
+   }
+  },
+  {
+   "id": "raiko_noche",
+   "nombre": "Raiko Medianoche",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_turbo.glb",
+   "stats": {
+    "motor": 1.18,
+    "vmax": 250,
+    "agarre": 1.04,
+    "derrape": 0.98,
+    "peso": 1.12
+   },
+   "aspecto": {
+    "pintura": "#101014",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "labio",
+    "vinilo": 2,
+    "vinilo_color": "#8b2bff",
+    "neon": "#8b2bff"
+   }
+  },
+  {
+   "id": "tora_4",
+   "nombre": "Tora 4WD",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_berlina.glb",
+   "stats": {
+    "motor": 1.06,
+    "vmax": 225,
+    "agarre": 1.12,
+    "derrape": 0.88,
+    "peso": 1.05
+   },
+   "aspecto": {
+    "pintura": "#f2f2f0",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "alto",
+    "vinilo": 4,
+    "vinilo_color": "#a30a0a",
+    "neon": "#ff5a14"
+   }
+  },
+  {
+   "id": "tora_wagen",
+   "nombre": "Tora Rally",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_berlina.glb",
+   "stats": {
+    "motor": 1.04,
+    "vmax": 218,
+    "agarre": 1.14,
+    "derrape": 0.95,
+    "peso": 1.02
+   },
+   "aspecto": {
+    "pintura": "#0a4fc4",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "alto",
+    "vinilo": 2,
+    "vinilo_color": "#e0b00a",
+    "neon": ""
+   }
+  },
+  {
+   "id": "tora_vip",
+   "nombre": "Tora VIP",
+   "arquetipo": "jdm",
+   "modelo": "res://assets/cars/jdm_berlina.glb",
+   "stats": {
+    "motor": 0.95,
+    "vmax": 215,
+    "agarre": 1.0,
+    "derrape": 0.9,
+    "peso": 1.12
+   },
+   "aspecto": {
+    "pintura": "#101014",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "labio",
+    "vinilo": 3,
+    "vinilo_color": "#c9ccd2",
+    "neon": "#ffffff"
+   }
+  },
+  {
+   "id": "bronco_427",
+   "nombre": "Coyote 427",
+   "arquetipo": "muscle",
+   "modelo": "res://assets/cars/muscle.glb",
+   "stats": {
+    "motor": 1.2,
+    "vmax": 232,
+    "agarre": 0.88,
+    "derrape": 1.28,
+    "peso": 1.25
+   },
+   "aspecto": {
+    "pintura": "#e8590c",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "",
+    "vinilo": 1,
+    "vinilo_color": "#101014",
+    "neon": "#ff5a14"
+   }
+  },
+  {
+   "id": "coyote_ss",
+   "nombre": "Coyote SS",
+   "arquetipo": "muscle",
+   "modelo": "res://assets/cars/muscle.glb",
+   "stats": {
+    "motor": 1.12,
+    "vmax": 226,
+    "agarre": 0.9,
+    "derrape": 1.22,
+    "peso": 1.22
+   },
+   "aspecto": {
+    "pintura": "#1c8a3a",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "labio",
+    "vinilo": 1,
+    "vinilo_color": "#f2f2f0",
+    "neon": ""
+   }
+  },
+  {
+   "id": "coyote_noir",
+   "nombre": "Coyote Noir",
+   "arquetipo": "muscle",
+   "modelo": "res://assets/cars/muscle.glb",
+   "stats": {
+    "motor": 1.26,
+    "vmax": 240,
+    "agarre": 0.86,
+    "derrape": 1.3,
+    "peso": 1.28
+   },
+   "aspecto": {
+    "pintura": "#101014",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "labio",
+    "vinilo": 2,
+    "vinilo_color": "#a30a0a",
+    "neon": "#ff1f8f"
+   }
+  },
+  {
+   "id": "coyote_drag",
+   "nombre": "Coyote Drag",
+   "arquetipo": "muscle",
+   "modelo": "res://assets/cars/muscle.glb",
+   "stats": {
+    "motor": 1.32,
+    "vmax": 238,
+    "agarre": 0.82,
+    "derrape": 1.2,
+    "peso": 1.18
+   },
+   "aspecto": {
+    "pintura": "#e0b00a",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "alto",
+    "vinilo": 1,
+    "vinilo_color": "#101014",
+    "neon": "#ffffff"
+   },
+   "escala": [
+    1.0,
+    1.03,
+    1.03
+   ]
+  },
+  {
+   "id": "pico_gti",
+   "nombre": "Pico GTI",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_hatch.glb",
+   "stats": {
+    "motor": 0.86,
+    "vmax": 204,
+    "agarre": 1.06,
+    "derrape": 0.9,
+    "peso": 0.86
+   },
+   "aspecto": {
+    "pintura": "#a30a0a",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "labio",
+    "vinilo": 2,
+    "vinilo_color": "#f2f2f0",
+    "neon": ""
+   }
+  },
+  {
+   "id": "pico_cup",
+   "nombre": "Pico Cup",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_hatch.glb",
+   "stats": {
+    "motor": 0.96,
+    "vmax": 212,
+    "agarre": 1.12,
+    "derrape": 0.92,
+    "peso": 0.82
+   },
+   "aspecto": {
+    "pintura": "#f2f2f0",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "alto",
+    "vinilo": 4,
+    "vinilo_color": "#0a4fc4",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "pico_urban",
+   "nombre": "Pico Urban",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_hatch.glb",
+   "stats": {
+    "motor": 0.78,
+    "vmax": 192,
+    "agarre": 1.0,
+    "derrape": 0.95,
+    "peso": 0.85
+   },
+   "aspecto": {
+    "pintura": "#e0b00a",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "",
+    "vinilo": 3,
+    "vinilo_color": "#101014",
+    "neon": "#22ff77"
+   }
+  },
+  {
+   "id": "alster_c",
+   "nombre": "Alster Carrera Costa",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_cupe.glb",
+   "stats": {
+    "motor": 1.1,
+    "vmax": 240,
+    "agarre": 1.1,
+    "derrape": 1.08,
+    "peso": 0.98
+   },
+   "aspecto": {
+    "pintura": "#c9ccd2",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "labio",
+    "vinilo": 0,
+    "vinilo_color": "#101014",
+    "neon": ""
+   }
+  },
+  {
+   "id": "alster_gt",
+   "nombre": "Alster GT Club",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_cupe.glb",
+   "stats": {
+    "motor": 1.2,
+    "vmax": 248,
+    "agarre": 1.18,
+    "derrape": 1.05,
+    "peso": 0.94
+   },
+   "aspecto": {
+    "pintura": "#e8590c",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "alto",
+    "vinilo": 2,
+    "vinilo_color": "#101014",
+    "neon": "#ff5a14"
+   }
+  },
+  {
+   "id": "alster_classic",
+   "nombre": "Alster Clásico",
+   "arquetipo": "euro",
+   "modelo": "res://assets/cars/euro_cupe.glb",
+   "stats": {
+    "motor": 0.92,
+    "vmax": 214,
+    "agarre": 0.96,
+    "derrape": 1.22,
+    "peso": 0.9
+   },
+   "aspecto": {
+    "pintura": "#1c8a3a",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "",
+    "vinilo": 0,
+    "vinilo_color": "#f2f2f0",
+    "neon": ""
+   }
+  },
+  {
+   "id": "saeta_v10",
+   "nombre": "Saeta V10",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_cuna.glb",
+   "stats": {
+    "motor": 1.34,
+    "vmax": 264,
+    "agarre": 1.16,
+    "derrape": 0.95,
+    "peso": 1.02
+   },
+   "aspecto": {
+    "pintura": "#e0b00a",
+    "acabado": "metalizado",
+    "llantas": "#17171a",
+    "aleron": "",
+    "vinilo": 0,
+    "vinilo_color": "#101014",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "saeta_corsa",
+   "nombre": "Saeta Corsa",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_cuna.glb",
+   "stats": {
+    "motor": 1.42,
+    "vmax": 268,
+    "agarre": 1.22,
+    "derrape": 0.92,
+    "peso": 0.96
+   },
+   "aspecto": {
+    "pintura": "#a30a0a",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "alto",
+    "vinilo": 1,
+    "vinilo_color": "#f2f2f0",
+    "neon": "#ff1f8f"
+   }
+  },
+  {
+   "id": "saeta_hielo",
+   "nombre": "Saeta Hielo",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_cuna.glb",
+   "stats": {
+    "motor": 1.36,
+    "vmax": 266,
+    "agarre": 1.18,
+    "derrape": 0.96,
+    "peso": 1.0
+   },
+   "aspecto": {
+    "pintura": "#f2f2f0",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "",
+    "vinilo": 3,
+    "vinilo_color": "#19a8ff",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "berrocal_gt",
+   "nombre": "Berrocal GT",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_gt.glb",
+   "stats": {
+    "motor": 1.28,
+    "vmax": 258,
+    "agarre": 1.1,
+    "derrape": 1.1,
+    "peso": 1.1
+   },
+   "aspecto": {
+    "pintura": "#a30a0a",
+    "acabado": "metalizado",
+    "llantas": "#9095a0",
+    "aleron": "",
+    "vinilo": 0,
+    "vinilo_color": "#101014",
+    "neon": ""
+   }
+  },
+  {
+   "id": "berrocal_s",
+   "nombre": "Berrocal Superleggera",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_gt.glb",
+   "stats": {
+    "motor": 1.36,
+    "vmax": 262,
+    "agarre": 1.14,
+    "derrape": 1.12,
+    "peso": 1.0
+   },
+   "aspecto": {
+    "pintura": "#0a4fc4",
+    "acabado": "metalizado",
+    "llantas": "#e8e8ea",
+    "aleron": "labio",
+    "vinilo": 1,
+    "vinilo_color": "#f2f2f0",
+    "neon": "#19a8ff"
+   }
+  },
+  {
+   "id": "berrocal_n",
+   "nombre": "Berrocal Notte",
+   "arquetipo": "super",
+   "modelo": "res://assets/cars/super_gt.glb",
+   "stats": {
+    "motor": 1.3,
+    "vmax": 260,
+    "agarre": 1.12,
+    "derrape": 1.14,
+    "peso": 1.06
+   },
+   "aspecto": {
+    "pintura": "#101014",
+    "acabado": "metalizado",
+    "llantas": "#c59b3a",
+    "aleron": "labio",
+    "vinilo": 2,
+    "vinilo_color": "#c59b3a",
+    "neon": "#ff5a14"
+   }
+  }
+ ]
+}

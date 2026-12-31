@@ -16,7 +16,7 @@ void vertex() {
 void fragment() {
 	// lo pegado a la cámara se desvanece con una trama fina y una rampa larga
 	float cerca = -VERTEX.z;
-	if (cerca < 6.0 && trama(FRAGCOORD.xy) > smoothstep(1.0, 6.0, cerca)) discard;
+	if (cerca < 3.0 && trama(FRAGCOORD.xy) > smoothstep(0.9, 3.0, cerca)) discard;
 	vec3 n = FRONT_FACING ? nor : -nor;
 	float emite = step(COLOR.a, 0.02);
 	vec3 c = COLOR.rgb;

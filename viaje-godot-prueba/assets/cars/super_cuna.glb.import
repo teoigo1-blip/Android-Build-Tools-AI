@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://42ahlwuj5yw6"
-path="res://.godot/imported/deportivo.glb-38eb98d48d35a0b230576046415e6573.scn"
+uid="uid://cncvbriwygrer"
+path="res://.godot/imported/super_cuna.glb-df579ac5ff844763fca0314c79378463.scn"
 
 [deps]
 
-source_file="res://assets/3d/deportivo.glb"
-dest_files=["res://.godot/imported/deportivo.glb-38eb98d48d35a0b230576046415e6573.scn"]
+source_file="res://assets/cars/super_cuna.glb"
+dest_files=["res://.godot/imported/super_cuna.glb-df579ac5ff844763fca0314c79378463.scn"]
 
 [params]
 

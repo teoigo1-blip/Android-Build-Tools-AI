@@ -33,9 +33,9 @@ void fragment() {
 	vec3 r = reflect(v, n);
 	vec3 nitido = textureLod(cubo, r, 0.0).rgb;
 	vec3 difuso = textureLod(cubo, r, 4.5).rgb;
-	float brilla = azar(floor(loc.xy * 420.0) + floor(loc.z * 420.0)) * smoothstep(7.0, 2.0, -VERTEX.z) * escamas;
+	float brilla = azar(floor(loc.xy * 700.0) + floor(loc.z * 700.0)) * smoothstep(7.0, 2.0, -VERTEX.z) * escamas;
 	// el borde se oscurece hacia el tono complementario: da volumen al color plano (amarillos, blancos)
-	vec3 tono = base * mix(0.42, 1.0, pow(cosv, 0.7)) * (0.85 + 0.3 * brilla);
+	vec3 tono = base * mix(0.42, 1.0, pow(cosv, 0.7)) * (0.94 + 0.12 * brilla);
 	ALBEDO = tono;
 	METALLIC = metal;
 	ROUGHNESS = rugoso;

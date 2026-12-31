@@ -7,10 +7,12 @@ const RADIO_CARGA := 470.0
 const RADIO_DESCARGA := 640.0
 const SALTO_ORIGEN := 1000.0
 const HILOS := 2
+const CARAS_POR_ETAPA := 500
 
 var origen := Vector3.ZERO
 var vivas := {}            # Vector2i -> {nodo, tex}
-var _existen := {}
+var almacen: Almacen
+var _vacias := {}          # celdas ilegibles: no se vuelven a pedir
 var _pedidas := {}         # Vector2i -> id de tarea
 var _listas := {}          # Vector2i -> Dictionary con los arrays
 var _cola: Array = []      # etapas de montaje pendientes, una por fotograma
@@ -20,28 +22,17 @@ var _mat_props: ShaderMaterial
 var _mat_halo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
-var _reloj := 0.0
+var etapas_ms := PackedFloat32Array()      # duración de cada etapa de montaje, para QA
 const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0}
 
-func preparar(celdas: Array) -> void:
-	for c in celdas:
-		_existen[Vector2i(c[0], c[1])] = true
+func preparar(al: Almacen) -> void:
+	almacen = al
 	_mat_props = Materiales.props()
 	_mat_halo = Materiales.halo()
 	_mat_estela = Materiales.estela()
 	_quad.size = Vector2.ONE
 	for n in ALCANCE:
 		_mallas[n] = Materiales.malla_de("res://assets/3d/%s.glb" % n)
-	# red de seguridad: un plano infinito justo por debajo de la calzada
-	var red := StaticBody3D.new()
-	red.collision_layer = 1
-	red.collision_mask = 0
-	var f := CollisionShape3D.new()
-	var plano := WorldBoundaryShape3D.new()
-	f.shape = plano
-	red.position.y = -0.05
-	red.add_child(f)
-	add_child(red)
 
 func a_local(p: Vector3) -> Vector3:
 	return p - origen
@@ -55,14 +46,26 @@ func celda_de(p: Vector3) -> Vector2i:
 func en_agua(abs_pos: Vector3) -> bool:
 	var c := celda_de(abs_pos)
 	if not vivas.has(c):
-		return not _existen.has(c)
+		return false
 	var i := clampi(int((abs_pos.x - c.x * L) / L * 127.0 + 0.5), 0, 127)
 	var j := clampi(int((abs_pos.z - c.y * L) / L * 127.0 + 0.5), 0, 127)
 	return vivas[c]["tex"][(j * 128 + i) * 4 + 3] > 128
 
+func luz(abs_pos: Vector3) -> float:
+	var c := celda_de(abs_pos)
+	return ConstructorCelda.luz(vivas[c]["tex"], abs_pos.x - c.x * L, abs_pos.z - c.y * L) if vivas.has(c) else 0.0
+
+# Cota del terreno; NAN si la celda no está cargada.
+func altura(abs_pos: Vector3) -> float:
+	var c := celda_de(abs_pos)
+	return ConstructorCelda.altura(vivas[c]["h"], abs_pos.x - c.x * L, abs_pos.z - c.y * L) if vivas.has(c) else NAN
+
+func fuera_de_mapa(abs_pos: Vector3) -> bool:
+	return not almacen.hay(celda_de(abs_pos))
+
 func lista(abs_pos: Vector3) -> bool:
 	var c := celda_de(abs_pos)
-	return vivas.has(c) or not _existen.has(c)
+	return vivas.get(c, {}).get("completa", false) or not almacen.hay(c)
 
 # Devuelve el desplazamiento aplicado si el origen ha saltado (o cero).
 func recentrar(local: Vector3) -> Vector3:
@@ -87,7 +90,7 @@ func seguir(abs_pos: Vector3, velocidad: Vector3) -> void:
 	for i in range(-r, r + 1):
 		for j in range(-r, r + 1):
 			var q := c + Vector2i(i, j)
-			if _existen.has(q) and not vivas.has(q) and not _pedidas.has(q):
+			if almacen.hay(q) and not vivas.has(q) and not _pedidas.has(q) and not _vacias.has(q):
 				var d := _distancia(q, foco)
 				if d < RADIO_CARGA:
 					quiero.append([d, q])
@@ -109,7 +112,7 @@ func _distancia(c: Vector2i, p: Vector3) -> float:
 	return Vector2(x, z).length()
 
 func _trabajo(id: Vector2i) -> void:
-	var d := ConstructorCelda.construir("res://datos/celdas/%d_%d.cel" % [id.x, id.y])
+	var d := ConstructorCelda.construir(almacen.celda(id))
 	_cerrojo.lock()
 	_listas[id] = d
 	_cerrojo.unlock()
@@ -131,18 +134,24 @@ func montar(n: int) -> void:
 	for q in n:
 		if _cola.is_empty():
 			return
+		var t := Time.get_ticks_usec()
 		(_cola.pop_front() as Callable).call()
+		if etapas_ms.size() < 20000:
+			var ms := (Time.get_ticks_usec() - t) / 1000.0
+			etapas_ms.push_back(ms)
+			if OS.has_environment("ETAPAS") and ms > 5.0:
+				print("   etapa lenta %.1f ms, quedan %d en cola" % [ms, _cola.size()])
 
 func ocupado() -> bool:
 	return not _pedidas.is_empty() or not _cola.is_empty()
 
 func _encolar(id: Vector2i, d: Dictionary) -> void:
 	if d.is_empty():
-		_existen.erase(id)
+		_vacias[id] = true
 		return
 	var nodo := Node3D.new()
 	nodo.name = "Celda_%d_%d" % [id.x, id.y]
-	vivas[id] = {"nodo": nodo, "tex": d["tex"]}
+	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"]}
 	_cola.append(func():
 		nodo.position = Vector3(id.x * L, 0, id.y * L) - origen
 		add_child(nodo)
@@ -156,9 +165,11 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		_cola.append(func(): _malla(nodo, d["detalle"], d["mats"][0], 190.0))
 	if d["hay"]["muro"]:
 		_cola.append(func(): _malla(nodo, d["muro"], d["mats"][2]))
-	_cola.append(func(): _solido(nodo, d["piso"], 1))
-	_cola.append(func(): _solido(nodo, d["pared"], 2))
-	_cola.append(func(): _solido(nodo, d["poste"], 16))
+	# las colisiones se trocean: construir una malla de choque grande de una vez es lo que más frena un fotograma
+	for q in [["piso", 1], ["pared", 2], ["poste", 16]]:
+		var caras: PackedVector3Array = d[q[0]]
+		for k in range(0, caras.size(), CARAS_POR_ETAPA * 3):
+			_cola.append(_solido.bind(nodo, caras.slice(k, k + CARAS_POR_ETAPA * 3), q[1]))
 	_cola.append(func(): _objetos(nodo, d["objetos"], ["farola", "chevron", "arbol"]); _luces(nodo, d["objetos"]["farola"]))
 	_cola.append(func():
 		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon"])
@@ -197,7 +208,7 @@ func _objetos(nodo: Node3D, todos: Dictionary, cuales: Array) -> void:
 func _luces(nodo: Node3D, farolas: Array) -> void:
 	var cabezas := []
 	for f in farolas:
-		cabezas.append([Transform3D(Basis(), (f[0] as Transform3D) * Vector3(0, 7.85, 1.75)), Color.WHITE])
+		cabezas.append([Transform3D(Basis(Vector3.RIGHT, Vector3((f[0] as Transform3D).origin.y, 1, 0), Vector3.BACK), (f[0] as Transform3D) * Vector3(0, 7.85, 1.75)), Color.WHITE])
 	_repetir(nodo, _quad, _mat_halo, cabezas, 420.0)
 	_repetir(nodo, _quad, _mat_estela, cabezas, 150.0)
 

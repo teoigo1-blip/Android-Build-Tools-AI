@@ -4,10 +4,9 @@ extends CharacterBody3D
 # deslizamiento tangencial en muros y reaparición limpia. No sabe nada de cámara, interfaz ni mundo.
 # Morro = +Z. Rumbo 0 mira a +Z (sur).
 
-const RUEDAS := [Vector3(0.835, 0, 1.38), Vector3(-0.835, 0, 1.38), Vector3(0.835, 0, -1.36), Vector3(-0.835, 0, -1.36)]
-const VMAX := 61.0
-const VMAX_NITRO := 72.0
-const EMPUJE := 12.5             # m/s2 en primera
+var RUEDAS := [Vector3(0.835, 0, 1.38), Vector3(-0.835, 0, 1.38), Vector3(0.835, 0, -1.36), Vector3(-0.835, 0, -1.36)]
+const NITRO_EXTRA := 11.0        # m/s por encima de la máxima
+const EMPUJE := 12.5             # m/s2 en primera con motor 1,0
 const FRENO := 21.0
 const FRENO_MOTOR := 2.2
 const AGARRE := 9.5              # rapidez con la que se anula el deslizamiento lateral
@@ -41,11 +40,19 @@ var giro_suave := 0.0
 var marcha_atras := false
 var roces := 0
 # ajustes de tuning (0..1)
+# ficha del coche (catálogo): multiplicadores y velocidad máxima en m/s
+var f_motor := 1.0
+var f_vmax := 61.0
+var f_agarre := 1.0
+var f_derrape := 1.0
+var f_peso := 1.0
 var mejora_motor := 0.0
 var mejora_agarre := 0.0
 var mejora_nitro := 0.0
 
 var _vy := 0.0
+var _batalla := 2.74
+var _via := 1.67
 var _parado := 0.0
 var _choque := 0.0
 var _suelta_freno := true
@@ -65,6 +72,19 @@ func _init() -> void:
 	add_child(f)
 	_rayo.collision_mask = 1
 	_rayo.hit_back_faces = true
+
+func poner_ficha(s: Dictionary) -> void:
+	f_motor = s["motor"]
+	f_vmax = s["vmax"] / 3.6
+	f_agarre = s["agarre"]
+	f_derrape = s["derrape"]
+	f_peso = s["peso"]
+	caja.escalar(f_vmax)
+
+func poner_ruedas(p: Array) -> void:
+	RUEDAS = p.map(func(q): return Vector3(q.x, 0, q.z))
+	_batalla = maxf(1.5, RUEDAS[0].z - RUEDAS[2].z)
+	_via = maxf(0.8, RUEDAS[0].x - RUEDAS[1].x)
 
 func frente() -> Vector3:
 	return Vector3(sin(rumbo), 0, cos(rumbo))
@@ -139,13 +159,13 @@ func _conducir(dt: float) -> void:
 
 	# empuje y freno a lo largo del coche
 	var a := 0.0
-	var tope := (VMAX_NITRO if con_nitro else VMAX) * (1.0 + 0.08 * mejora_motor)
+	var tope := (f_vmax + (NITRO_EXTRA if con_nitro else 0.0)) * (1.0 + 0.08 * mejora_motor)
 	if marcha_atras:
 		a = -7.0 if vel > -8.5 else 0.0
 	else:
 		if in_gas > 0.05:
 			var k := 1.0 - pow(clampf(vel / tope, 0, 1), 3.0)
-			a = EMPUJE * (1.0 + 0.3 * mejora_motor) * caja.empuje() * in_gas * k
+			a = EMPUJE * f_motor * (1.0 + 0.3 * mejora_motor) * caja.empuje() * in_gas * k
 		else:
 			a = -signf(vel) * minf(FRENO_MOTOR, absf(vel) / dt)
 		if con_nitro:
@@ -162,7 +182,7 @@ func _conducir(dt: float) -> void:
 	# dirección: más cerrada despacio, estable deprisa
 	var k := clampf(absf(vel) / 6.0, 0, 1) * GIRO / (1.0 + maxf(rapidez - 6.0, 0.0) / 24.0)
 	if derrapando:
-		k *= 1.45
+		k *= 1.45 * lerpf(1.0, f_derrape, 0.5)
 	var gira := giro_suave * k * (-1.0 if vel < -0.3 else 1.0)
 	if not en_suelo:
 		gira *= 0.35
@@ -173,7 +193,7 @@ func _conducir(dt: float) -> void:
 	var d := derecha()
 	var lon := v.dot(f)
 	var lat := v.dot(d)
-	var g := (AGARRE_DERRAPE if derrapando else AGARRE * (1.0 + 0.35 * mejora_agarre)) if en_suelo else 0.3
+	var g := (AGARRE_DERRAPE / f_derrape if derrapando else AGARRE * f_agarre * (1.0 + 0.35 * mejora_agarre)) if en_suelo else 0.3
 	var nuevo := lat * exp(-g * dt)
 	if lon > 0.0:
 		lon += (absf(lat) - absf(nuevo)) * (0.55 if derrapando else 0.25)
@@ -206,7 +226,7 @@ func _mover(dt: float) -> void:
 			var frontal := contra / rapidez           # 0 = roce, 1 = de frente
 			# se elimina solo la parte que entra en el muro; el roce apenas resta velocidad
 			v += n * contra
-			v *= 1.0 - 0.30 * frontal * frontal
+			v *= 1.0 - 0.30 / f_peso * frontal * frontal
 			if contra > 1.2:
 				_choque = 0.6
 				roces += 1
@@ -291,8 +311,8 @@ func _suspension(dt: float) -> void:
 			en_suelo = true
 	global_position.y = p.y
 	# cabeceo y balanceo: pendiente del terreno más transferencia de pesos
-	var lon := atan2((h[2] + h[3] - h[0] - h[1]) / 2.0, 2.74) if en_suelo else 0.0
-	var tra := atan2((h[0] + h[2] - h[1] - h[3]) / 2.0, 1.67) if en_suelo else 0.0
+	var lon := atan2((h[2] + h[3] - h[0] - h[1]) / 2.0, _batalla) if en_suelo else 0.0
+	var tra := atan2((h[0] + h[2] - h[1] - h[3]) / 2.0, _via) if en_suelo else 0.0
 	var pesos := (in_gas * 0.018 - (in_freno * 0.032 if vel > 1.0 else 0.0) + (0.014 if con_nitro else 0.0))
 	var curva := clampf(giro_suave * absf(vel) / 40.0, -1, 1) * 0.045
 	cabeceo = lerpf(cabeceo, lon - pesos, 1.0 - exp(-9.0 * dt))

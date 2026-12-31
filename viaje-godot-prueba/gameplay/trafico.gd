@@ -18,7 +18,9 @@ class Movil extends AnimatableBody3D:
 	var aturdido := 0.0
 	var malla: MeshInstance3D
 	var rumbo := 0.0
+	var cabeceo := 0.0
 	var luz := 0.3
+	var cota := 0.0
 	func golpear(impulso: Vector3) -> void:
 		empujon += impulso.limit_length(9.0) * 0.45
 		aturdido = 1.2
@@ -31,12 +33,15 @@ var moviles: Array[Movil] = []
 var activo := true
 var _rng := RandomNumberGenerator.new()
 var _turno := 0
+var _rayo := PhysicsRayQueryParameters3D.new()
 var _forma := PhysicsShapeQueryParameters3D.new()
 
 func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	coche = c
 	mundo = m
 	grafo = g
+	_rayo.collision_mask = 1
+	_rayo.hit_back_faces = true
 	var mat := Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
 	var mallas := [Materiales.malla_de("res://assets/3d/trafico_compacto.glb"), Materiales.malla_de("res://assets/3d/trafico_berlina.glb")]
 	var sombra := Materiales.mancha(Color(0, 0, 0, 0.9), Materiales.radial(1.0, 0.8), false)
@@ -116,6 +121,7 @@ func _aparecer(x: Movil) -> void:
 	var g := grafo.direccion(via)
 	x.rumbo = atan2(g.x, g.z)
 	x.position = mundo.a_local(q)
+	x.cota = q.y
 	x.rotation = Vector3(0, x.rumbo, 0)
 	x.reset_physics_interpolation()
 
@@ -147,6 +153,11 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	var tope := minf(grafo.limite[k] / 3.6, 25.0) * 0.92
 	var f := Vector3(sin(x.rumbo), 0, cos(x.rumbo))
 	# hueco con quien va delante
+	_rayo.from = x.position + Vector3(0, 2.2, 0)
+	_rayo.to = x.position - Vector3(0, 6.0, 0)
+	var toca := get_world_3d().direct_space_state.intersect_ray(_rayo)
+	if not toca.is_empty():
+		x.cota = toca["position"].y
 	var libre := 60.0
 	for o in moviles:
 		if o != x and o.via >= 0:
@@ -167,7 +178,7 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	x.malla.set_instance_shader_parameter("freno", 1.0 if x.rapidez < antes - 0.02 or x.rapidez < 0.3 else 0.0)
 	var c := mundo.celda_de(p)
 	if mundo.vivas.has(c):
-		x.luz = lerpf(x.luz, ConstructorCelda.luz(mundo.vivas[c]["tex"], p.x - c.x * 200.0, p.z - c.y * 200.0), 0.4)
+		x.luz = lerpf(x.luz, mundo.luz(p), 0.4)
 		x.malla.set_instance_shader_parameter("luz_calle", x.luz)
 
 func _delante(p: Vector3, f: Vector3, q: Vector3) -> float:
@@ -193,7 +204,6 @@ func _avanzar(x: Movil, dt: float) -> void:
 	# apunta unos metros por delante para trazar los cruces en curva
 	var mira := grafo.punto_carril(x.via, x.carril, x.s)
 	var p := mundo.a_absoluta(x.position)
-	var y := mira.y
 	mira += grafo.direccion(x.via) * 3.5
 	var d := Vector3(mira.x - p.x, 0, mira.z - p.z)
 	if d.length() > 30.0:
@@ -208,8 +218,10 @@ func _avanzar(x: Movil, dt: float) -> void:
 	paso += x.empujon * dt
 	x.empujon = x.empujon.lerp(Vector3.ZERO, 1.0 - exp(-3.0 * dt))
 	x.position += paso
-	x.position.y = lerpf(x.position.y, y, 1.0 - exp(-10.0 * dt))
-	x.rotation = Vector3(0, x.rumbo, 0)
+	x.position.y = lerpf(x.position.y, x.cota, 1.0 - exp(-10.0 * dt))
+	var g2 := grafo.nodos[grafo.extremo(x.via, true)] - grafo.nodos[grafo.extremo(x.via, false)]
+	x.cabeceo = lerpf(x.cabeceo, -atan2(g2.y, maxf(Vector2(g2.x, g2.z).length(), 1.0)), 1.0 - exp(-4.0 * dt))
+	x.rotation = Vector3(x.cabeceo, x.rumbo, 0)
 
 func _siguiente(x: Movil) -> void:
 	var dir := grafo.direccion(x.via)

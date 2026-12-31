@@ -80,7 +80,7 @@ func _distribuir() -> void:
 		"nitro": [Vector2(b.x - 60, b.y - 190), 40.0]}
 	var x := a.x + 196
 	_pildoras = {}
-	for n in ["garaje", "gps", "volver"]:
+	for n in ["garaje", "mapa", "volver"]:
 		_pildoras[n] = Rect2(x, a.y + 2, 92, 38)
 		x += 100
 

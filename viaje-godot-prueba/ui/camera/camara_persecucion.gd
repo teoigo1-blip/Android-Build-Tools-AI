@@ -18,8 +18,8 @@ var _inclina := 0.0
 
 func preparar(c: CocheArcade) -> void:
 	coche = c
-	near = 0.12
-	far = 900.0
+	near = 0.16
+	far = 16000.0
 	fov = 62.0
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_esfera.radius = RADIO

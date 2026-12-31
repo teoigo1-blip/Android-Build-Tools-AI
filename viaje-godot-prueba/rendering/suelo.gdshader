@@ -5,18 +5,19 @@ render_mode unshaded, shadows_disabled;
 uniform sampler2D celda : filter_linear, repeat_disable;
 uniform sampler2D ruido : filter_linear_mipmap, repeat_enable;
 uniform samplerCube cubo : source_color, filter_linear_mipmap;
-uniform vec3 base_celda;
 varying vec3 loc;
 varying vec3 mun;
 varying vec3 nor;
-void vertex() { loc = VERTEX; mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; nor = NORMAL; }
+varying float alto;      // metros sobre el terreno (UV2.y)
+void vertex() { alto = UV2.y; loc = VERTEX; mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; nor = NORMAL; }
 void fragment() {
 	vec4 m = texture(celda, (0.5 + loc.xz * 0.635) / 128.0);
 	float g = texture(ruido, loc.xz * 0.06).r;
 	vec3 c = COLOR.rgb * (0.72 + 0.56 * g);
 	vec3 brillo = vec3(0.0);
-	if (COLOR.a > 0.5) {
-		c = mix(c, vec3(0.095, 0.18, 0.065) * (0.45 + 1.1 * g), m.g);
+	bool tira = COLOR.a > 0.3 && COLOR.a < 0.7;      // tira de luz de los túneles
+	if (COLOR.a > 0.8) {
+		c = mix(c, vec3(0.150, 0.205, 0.095) * (0.45 + 1.1 * g), m.g);
 		c = mix(c, vec3(0.42, 0.34, 0.23) * (0.75 + 0.4 * g), m.b);
 		if (m.a > 0.4) {
 			float o = texture(ruido, loc.xz * 0.05 + TIME * 0.012).r - 0.5;
@@ -31,6 +32,6 @@ void fragment() {
 		vec2 l = abs(fract(loc.xz * 1.25) - 0.5);
 		c *= 1.0 - 0.22 * lejos * step(0.47, max(l.x, l.y));
 	}
-	float alto = loc.y - COLOR.a * 0.0;
 	ALBEDO = c * (ambiente(nor) + SODIO * m.r * 3.4 * clamp(1.0 - alto / 11.0, 0.0, 1.0) + faros(mun, nor)) + brillo;
+	if (tira) ALBEDO = COLOR.rgb * 2.2;
 }

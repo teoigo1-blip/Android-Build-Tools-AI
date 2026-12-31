@@ -2,7 +2,6 @@ class_name Grafo
 extends RefCounted
 # Red de calles real: carril más cercano, rutas de GPS y salidas de cada cruce. Coordenadas absolutas.
 const CUADRO := 100.0
-var celdas: Array
 var nodos := PackedVector3Array()
 var a := PackedInt32Array()
 var b := PackedInt32Array()
@@ -12,42 +11,80 @@ var unico := PackedInt32Array()
 var limite := PackedInt32Array()
 var ancho := PackedFloat32Array()
 var nombre := PackedInt32Array()
-var nombres: Array
+var nombres: Array = []
 var salidas: Array[PackedInt32Array] = []   # nodo -> aristas dirigidas (arista * 2 + sentido)
 var _cuadros := {}
 var _astar := AStar3D.new()
 
-func cargar(ruta: String) -> void:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ruta))
-	celdas = d["celdas"]
-	nombres = d["nombres"]
-	var p: Array = d["nodos"]
-	for i in range(0, p.size(), 3):
-		nodos.push_back(Vector3(p[i], p[i + 2], p[i + 1]))
-	salidas.resize(nodos.size())
-	_astar.reserve_space(nodos.size())
-	for i in nodos.size():
-		_astar.add_point(i, nodos[i])
-	var e: Array = d["aristas"]
-	for i in range(0, e.size(), 8):
-		var k := a.size()
-		a.push_back(e[i]); b.push_back(e[i + 1]); clase.push_back(e[i + 2]); carriles.push_back(e[i + 3])
-		unico.push_back(e[i + 4]); limite.push_back(e[i + 5]); ancho.push_back(e[i + 6]); nombre.push_back(e[i + 7])
-		salidas[a[k]].push_back(k * 2)
-		if unico[k] == 0:
-			salidas[b[k]].push_back(k * 2 + 1)
-		_astar.connect_points(a[k], b[k], unico[k] == 0)
-		var peso := [0.55, 0.7, 0.75, 0.8, 0.9, 1.35, 2.0][clase[k]] as float
-		for n in [a[k], b[k]]:
-			_astar.set_point_weight_scale(n, peso)
-		var u := nodos[a[k]]
-		var v := nodos[b[k]]
-		for x in range(floori(minf(u.x, v.x) / CUADRO), floori(maxf(u.x, v.x) / CUADRO) + 1):
-			for z in range(floori(minf(u.z, v.z) / CUADRO), floori(maxf(u.z, v.z) / CUADRO) + 1):
-				var c := Vector2i(x, z)
-				if not _cuadros.has(c):
-					_cuadros[c] = PackedInt32Array()
-				_cuadros[c].push_back(k)
+# Une los grafos binarios de las zonas instaladas. Pensado para un hilo: se rellena uno nuevo y luego se adopta.
+func cargar(almacen: Almacen) -> void:
+	var global := {}
+	var tabla := {}
+	for id in almacen.instaladas:
+		var z := almacen.grafo(id)
+		if z.is_empty():
+			continue
+		z = z.decompress_dynamic(-1, FileAccess.COMPRESSION_DEFLATE)
+		var n := z.decode_u32(0)
+		var m := z.decode_u32(4)
+		var t := z.decode_u32(8)
+		var o := 12
+		var gid := z.slice(o, o + n * 4).to_int32_array()
+		o += n * 4
+		var xyz := z.slice(o, o + n * 12).to_float32_array()
+		o += n * 12
+		var col := []
+		for k in 8:
+			col.append(z.slice(o, o + m * 4).to_int32_array())
+			o += m * 4
+		var noms: Array = JSON.parse_string(z.slice(o, o + t).get_string_from_utf8())
+		var mapa := PackedInt32Array()
+		mapa.resize(n)
+		for k in n:
+			var q := gid[k]
+			if not global.has(q):
+				global[q] = nodos.size()
+				var p := Vector3(xyz[k * 3], xyz[k * 3 + 1], xyz[k * 3 + 2])
+				_astar.add_point(nodos.size(), p)
+				nodos.push_back(p)
+				salidas.append(PackedInt32Array())
+			mapa[k] = global[q]
+		var mn := PackedInt32Array()
+		for x in noms:
+			if not tabla.has(x):
+				tabla[x] = nombres.size()
+				nombres.append(x)
+			mn.push_back(tabla[x])
+		for k in m:
+			_arista(mapa[col[0][k]], mapa[col[1][k]], col[2][k], col[3][k], col[4][k], col[5][k], col[6][k] / 10.0, mn[col[7][k]])
+
+func _arista(u: int, v: int, cl: int, nc: int, un: int, lm: int, an: float, nm: int) -> void:
+	var k := a.size()
+	a.push_back(u); b.push_back(v); clase.push_back(cl); carriles.push_back(nc)
+	unico.push_back(un); limite.push_back(lm); ancho.push_back(an); nombre.push_back(nm)
+	salidas[u].push_back(k * 2)
+	if un == 0:
+		salidas[v].push_back(k * 2 + 1)
+	_astar.connect_points(u, v, un == 0)
+	var peso: float = [0.55, 0.7, 0.7, 0.8, 0.9, 1.35, 2.0][cl]
+	_astar.set_point_weight_scale(u, peso)
+	_astar.set_point_weight_scale(v, peso)
+	var p := nodos[u]
+	var q := nodos[v]
+	for x in range(floori(minf(p.x, q.x) / CUADRO), floori(maxf(p.x, q.x) / CUADRO) + 1):
+		for z in range(floori(minf(p.z, q.z) / CUADRO), floori(maxf(p.z, q.z) / CUADRO) + 1):
+			var c := Vector2i(x, z)
+			if not _cuadros.has(c):
+				_cuadros[c] = PackedInt32Array()
+			_cuadros[c].push_back(k)
+
+# Sustituye el contenido por el de otro grafo ya cargado (quien tenga índices antiguos debe soltarlos antes).
+func adoptar(g: Grafo) -> void:
+	nodos = g.nodos; a = g.a; b = g.b; clase = g.clase; carriles = g.carriles; unico = g.unico; limite = g.limite
+	ancho = g.ancho; nombre = g.nombre; nombres = g.nombres; salidas = g.salidas; _cuadros = g._cuadros; _astar = g._astar
+
+func nodo_cercano(p: Vector3) -> int:
+	return _astar.get_closest_point(p)
 
 func cerca(p: Vector3, radio: float) -> Dictionary:
 	var r := {}

@@ -63,7 +63,7 @@ func _physics_process(dt: float) -> void:
 	var p := coche.global_position
 	var marca := coche.en_suelo and ((coche.derrapando and absf(coche.desliza) > 1.6) or (coche.in_freno > 0.6 and coche.vel > 9.0 and not coche.derrapando))
 	for k in 2:
-		var r := p + b * (CocheArcade.RUEDAS[k + 2] as Vector3) + Vector3(0, 0.032, 0)
+		var r := p + b * (coche.RUEDAS[k + 2] as Vector3) + Vector3(0, 0.032, 0)
 		if not marca:
 			_antes[k] = null
 			continue
@@ -86,7 +86,7 @@ func _physics_process(dt: float) -> void:
 	while _pendiente >= 1.0:
 		_pendiente -= 1.0
 		var k := _rng.randi() % 2
-		var r := p + b * (CocheArcade.RUEDAS[k + 2] as Vector3) + Vector3(_rng.randf_range(-0.15, 0.15), 0.22, _rng.randf_range(-0.15, 0.15))
+		var r := p + b * (coche.RUEDAS[k + 2] as Vector3) + Vector3(_rng.randf_range(-0.15, 0.15), 0.22, _rng.randf_range(-0.15, 0.15))
 		var w := coche.v * 0.18 + Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 0.9), _rng.randf_range(-1, 1))
 		_soltar(_humo, _ih, r, w, 0.62 + 0.38 * ang, _rng.randf_range(0.9, 1.5), _rng.randf_range(0.7, 1.15))
 		_ih = (_ih + 1) % N_HUMO

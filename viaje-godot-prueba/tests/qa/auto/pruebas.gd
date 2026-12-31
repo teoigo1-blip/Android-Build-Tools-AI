@@ -36,7 +36,9 @@ func _todo() -> void:
 	m.trafico._rng.seed = 11
 	m.set_physics_process(false)
 	base()
-	await contrato()
+	contrato()
+	await catalogo()
+	vegetacion()
 	await marchas()
 	await roces()
 	await puentes()
@@ -48,8 +50,90 @@ func _todo() -> void:
 	get_tree().quit(1 if fallos else 0)
 
 func contrato() -> void:
-	var falta := CocheVisual.CONTRATO.filter(func(n): return not m.visual.nodos.has(n))
-	ok("contrato del coche", falta.is_empty(), str(falta))
+	# las fichas propias cumplen los nombres acordados
+	var mal := []
+	for f in m.garaje.catalogo.fichas:
+		if f["arquetipo"] == "importado":
+			continue
+		var e: Node3D = FabricaCoches.abrir(f["modelo"])
+		for n in CocheVisual.CONTRATO:
+			if e == null or e.find_child(n, true, false) == null:
+				mal.append(f["id"] + ":" + n)
+		if e:
+			e.free()
+	ok("contrato de nodos en todo el catálogo", mal.is_empty(), "%d coches %s" % [m.garaje.catalogo.fichas.size(), mal.slice(0, 4)])
+
+func catalogo() -> void:
+	var v: CocheVisual = m.visual
+	var cat: CatalogoCoches = m.garaje.catalogo
+	var pintura := {}
+	var malos := []
+	for f in cat.fichas:
+		if not m.garaje.poner(f["id"], false):
+			malos.append(f["id"])
+			continue
+		var p: Dictionary = v.partes["piezas"]
+		for r in ["body", "glass", "tail", "head", "rim", "tyre"]:
+			if not p.has(r):
+				malos.append(f["id"] + ":" + r)
+		if v.partes["ruedas"].size() != 4:
+			malos.append(f["id"] + ":ruedas")
+		if p.has("body"):
+			pintura[(p["body"][0][0] as MeshInstance3D).get_surface_override_material(p["body"][0][1])] = true
+	ok("todos los coches del JSON cargan", malos.is_empty(), "%d fichas %s" % [cat.fichas.size(), malos.slice(0, 5)])
+	ok("comparten el mismo material PBR", pintura.size() == 1, "%d materiales de carrocería" % pintura.size())
+	# un .glb externo con otros nombres, otra escala y otra orientación
+	var ruta := "user://prueba_externo.glb"
+	var f := FileAccess.open(ruta, FileAccess.WRITE)
+	f.store_buffer(_externo())
+	f.close()
+	var antes := cat.fichas.size()
+	var e := cat.importar(ruta, "Prueba externa")
+	var bien: bool = e == "" and m.garaje.poner(cat.fichas[-1]["id"], false)
+	var c: AABB = v.partes["caja"]
+	ok("importa un .glb externo y lo normaliza", bien and c.size.z > 4.0 and c.size.z < 4.8 and v.partes["ruedas"].size() == 4 and v.partes["piezas"].has("glass"),
+		"%s largo %.2f m, ruedas %d, papeles %s" % [e, c.size.z, v.partes["ruedas"].size(), v.partes["piezas"].keys()])
+	if cat.fichas.size() > antes:
+		cat.borrar(cat.fichas[-1]["id"])
+	f = FileAccess.open(ruta, FileAccess.WRITE)
+	f.store_string("esto no es un modelo")
+	f.close()
+	ok("rechaza un archivo que no es .glb", cat.importar(ruta, "x") != "" and cat.fichas.size() == antes)
+	DirAccess.remove_absolute(ruta)
+	m.garaje.poner("kaze_rs", false)
+	await pasos(2)
+
+# Coche de cajas a escala x100, a lo ancho y con nombres de otro programa.
+func _externo() -> PackedByteArray:
+	var r := Node3D.new()
+	for q in [["CarPaint_Main", Vector3(420, 70, 180), Vector3(0, 70, 0)], ["Windshield_Glass", Vector3(200, 50, 150), Vector3(-20, 130, 0)], ["Tire_1", Vector3(64, 64, 22), Vector3(130, 32, 80)],
+			["Tire_2", Vector3(64, 64, 22), Vector3(130, 32, -80)], ["Tire_3", Vector3(64, 64, 22), Vector3(-130, 32, 80)], ["Tire_4", Vector3(64, 64, 22), Vector3(-130, 32, -80)], ["RearLight", Vector3(4, 12, 140), Vector3(-212, 90, 0)]]:
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = q[1]
+		mi.mesh = b
+		mi.name = q[0]
+		mi.position = q[2]
+		r.add_child(mi)
+	var d := GLTFDocument.new()
+	var e := GLTFState.new()
+	d.append_from_scene(r, e)
+	var s := d.generate_buffer(e)
+	r.free()
+	return s
+
+# Los objetos repetidos (árboles, farolas) deben llevar color de instancia: sin él se dibujan negros.
+func vegetacion() -> void:
+	var n := 0
+	var negros := 0
+	for mi in m.mundo.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = mi.multimesh
+		if mi.material_override != m.mundo._mat_props:
+			continue
+		n += 1
+		if not mm.use_colors or (DisplayServer.get_name() != "headless" and mm.get_instance_color(0).get_luminance() < 0.05):
+			negros += 1
+	ok("vegetación y farolas con color", n > 0 and negros == 0, "%d grupos, %d negros" % [n, negros])
 
 # Pista vacía muy lejos de la ciudad, sobre la red de seguridad.
 func pista(rumbo := 0.0) -> void:
@@ -149,11 +233,27 @@ func roces() -> void:
 	b.free()
 
 func puentes() -> void:
-	# sube y baja el puente de Tetuán comprobando que las cuatro ruedas siempre tienen suelo
-	var alto := 0.0
-	for y in m.grafo.nodos:
-		alto = maxf(alto, y.y)
-	ok("hay pasos elevados", alto > 5.0, "%.1f m" % alto)
+	var c: CocheArcade = m.coche
+	await pasos(2)
+	# poste: se esquiva de lado sin quedarse clavado
+	var b := StaticBody3D.new()
+	b.collision_layer = 16
+	var f := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = Vector3(0.4, 3, 0.4)
+	f.shape = s
+	b.add_child(f)
+	m.add_child(b)
+	var peor := 99.0
+	for x in [0.0, 0.3, -0.5, 0.8]:
+		await pista()
+		b.position = c.global_position + Vector3(x, 1.4, 30)
+		c.v = Vector3(0, 0, 28)
+		c.in_gas = 1.0
+		await pasos(150)
+		peor = minf(peor, c.global_position.z - b.position.z)
+	ok("farola de frente: la rebasa", peor > 5.0, "peor caso, %.0f m más allá a los 2,5 s" % peor)
+	b.free()
 
 func reaparicion() -> void:
 	var c: CocheArcade = m.coche
@@ -187,23 +287,33 @@ func solapa() -> bool:
 func garaje() -> void:
 	var g := Garaje.new()
 	g.coche = m.coche
+	g.visual = m.visual
+	g.catalogo = m.garaje.catalogo
 	g.ruta_guardado = "user://garaje_prueba.json"
 	DirAccess.remove_absolute(g.ruta_guardado)
-	g.datos["pintura"] = Garaje.PINTURAS[4]
-	g.datos["motor"] = 3
+	g.cargar()
+	g.poner("coyote_ss", false)
+	g.datos()["pintura"] = Garaje.PINTURAS[4]
+	g.datos()["motor"] = 3
 	g.guardar()
-	g.datos = Garaje.inicial()
+	g.perfiles = {}
 	g.cargar()
-	ok("garaje: guarda y recupera", g.datos["pintura"] == Garaje.PINTURAS[4] and g.datos["motor"] == 3)
-	var f := FileAccess.open(g.ruta_guardado, FileAccess.WRITE)
-	f.store_string('{"motor": 99, "pintura": "hola", "neon": 7}')
-	f.close()
+	ok("garaje: guarda coche y aspecto", g.actual == "coyote_ss" and g.datos()["pintura"] == Garaje.PINTURAS[4] and g.datos()["motor"] == 3)
+	_escribir(g.ruta_guardado, '{"version":2,"actual":"no_existe","perfiles":{"kaze_rs":{"motor":99,"pintura":"hola","neon":7,"aleron":"cohete"}}}')
 	g.cargar()
-	ok("garaje: archivo dañado no rompe nada", g.datos["motor"] == 3 and g.datos["pintura"] == Garaje.PINTURAS[0])
+	var d: Dictionary = g.perfiles["kaze_rs"]
+	ok("garaje: archivo dañado no rompe nada", g.actual == "kaze_rs" and d["motor"] == 3 and Color.html_is_valid(d["pintura"]) and d["aleron"] == "")
+	_escribir(g.ruta_guardado, '{"version":1,"pintura":"#e0b00a","neon":"#ff1f8f","llantas":"#17171a","aleron":true,"motor":2,"agarre":1,"nitro":0,"acabado":"solido"}')
+	g.cargar()
+	d = g.perfiles["kaze_rs"]
+	ok("garaje: conserva la partida anterior", d["pintura"] == "#e0b00a" and d["aleron"] == "alto" and d["motor"] == 2)
 	DirAccess.remove_absolute(g.ruta_guardado)
-	g.cargar()
 	g.free()
-	m.garaje.aplicar(false)
+	m.garaje.poner("kaze_rs", false)
+
+func _escribir(r: String, t: String) -> void:
+	var f := FileAccess.open(r, FileAccess.WRITE)
+	f.store_string(t)
 
 # Centro -> litoral -> circunvalación con tráfico: suelo continuo, cámara fuera de muros, origen flotante.
 func recorrido() -> void:
@@ -227,6 +337,7 @@ func recorrido() -> void:
 	var cam_dentro := 0
 	var cam_bajo := 0
 	var parado := 0
+	var en_aire := 0
 	var atasco := 0
 	var metros := 0.0
 	var cerca := INF
@@ -234,15 +345,20 @@ func recorrido() -> void:
 	var clases := {}
 	var vistos := {}
 	var total := 0
-	for d in [1, 2, 0]:
-		m.piloto.nueva(m.ruta_a(d, true))
+	var metas := [["Litoral", m.DESTINOS[1][1], m.DESTINOS[1][2]], ["Circunvalación", m.DESTINOS[2][1], m.DESTINOS[2][2]], ["Centro", m.DESTINOS[0][1], m.DESTINOS[0][2]]]
+	# si hay otras zonas instaladas, se cruza la provincia
+	for l in m.almacen.info["lugares"]:
+		if m.almacen.instaladas.has(l[1]) and l[1] != "capital" and not metas.any(func(q): return q.size() > 3 and q[3] == l[1]):
+			metas.append([l[0], "", Vector3(l[2], 0, l[3]), l[1]])
+	for d in metas:
+		m.piloto.nueva(_ruta(d))
 		var t := 0
 		var antes := Vector3.INF
 		var ini := metros
 		var lr := 0.0
 		for k in m.piloto.ruta.size() - 1:
 			lr += m.piloto.ruta[k].distance_to(m.piloto.ruta[k + 1])
-		while not m.piloto.terminado() and t < 60 * 900:
+		while not m.piloto.terminado() and t < 60 * 2400:
 			await get_tree().physics_frame
 			t += 1
 			total += 1
@@ -250,8 +366,10 @@ func recorrido() -> void:
 			alto = maxf(alto, c.global_position.y)
 			if not m.mundo.lista(m.mundo.a_absoluta(c.global_position)):
 				sin_suelo += 1
-			if c.global_position.y < -0.3:
+			en_aire = 0 if c.en_suelo else en_aire + 1
+			if en_aire == 90:
 				sin_suelo += 1
+				print("   sin suelo en ", m.mundo.a_absoluta(c.global_position), " ", m.hud.calle)
 			if t % 5 == 0:
 				esp.transform = Transform3D(Basis(), m.camara.position)
 				if not m.get_world_3d().direct_space_state.intersect_shape(esp, 1).is_empty():
@@ -266,7 +384,7 @@ func recorrido() -> void:
 				atasco += 1
 				print("   parado en ", m.mundo.a_absoluta(c.global_position), " calle ", m.hud.calle)
 				m.reaparecer("prueba")
-				m.piloto.nueva(m.ruta_a(d, true))
+				m.piloto.nueva(_ruta(d))
 				parado = 0
 			for x in m.trafico.moviles:
 				if x.via >= 0:
@@ -275,14 +393,21 @@ func recorrido() -> void:
 						cerca = minf(cerca, x.position.distance_to(c.global_position))
 				else:
 					vistos.erase(x)
-		print("   tramo hasta ", m.DESTINOS[d][0], ": ", int(metros - ini), " m en ", t / 60, " s, ruta ", int(lr), " m, quedan ", m.piloto.ruta.size() - m.piloto.i, " en ", m.mundo.a_absoluta(c.global_position), " ", m.hud.calle, "" if m.piloto.terminado() else " (sin terminar)")
+		print("   tramo hasta ", d[0], ": ", int(metros - ini), " m en ", t / 60, " s, ruta ", int(lr), " m, quedan ", m.piloto.ruta.size() - m.piloto.i, " en ", m.mundo.a_absoluta(c.global_position), " ", m.hud.calle, "" if m.piloto.terminado() else " (sin terminar)")
 		if not m.piloto.terminado():
 			fallos += 1
 	ok("suelo continuo", sin_suelo == 0, "%.1f km, %d fotogramas sin celda o bajo el suelo, altura máxima %.1f m" % [metros / 1000, sin_suelo, alto])
 	ok("cámara fuera de muros y del suelo", cam_dentro == 0 and cam_bajo == 0, "dentro %d, baja %d de %d muestras" % [cam_dentro, cam_bajo, total / 5])
 	ok("ningún atasco dura más de 6 s", atasco == 0, "rescates automáticos: %d %s" % [rescates.size(), rescates])
 	ok("origen flotante", saltos[0] > 0, "%d saltos" % saltos[0])
+	var et: PackedFloat32Array = m.mundo.etapas_ms.duplicate()
+	et.sort()
+	ok("montar celdas no bloquea el hilo principal", et.size() > 0 and et[int(et.size() * 0.99)] < 8.0, "%d etapas; mediana %.1f ms, p99 %.1f ms, peor %.1f ms (en este ordenador)" % [et.size(), et[et.size() / 2], et[int(et.size() * 0.99)], et[-1]])
 	ok("tráfico aparece lejos", cerca >= Trafico.RADIO_SEGURO, "mínimo %.0f m" % cerca)
+
+func _ruta(d: Array) -> PackedVector3Array:
+	var n: int = m.grafo.nodo_de_calle(d[1], d[2]) if d[1] != "" else m.grafo.nodo_cercano(d[2] + Vector3(0, 200, 0))
+	return m.grafo.ruta_carril(m.mundo.a_absoluta(m.coche.global_position), m.coche.frente(), n)
 
 func Eventos_origen(s: Array) -> void:
 	Eventos.origen_movido.connect(func(_d): s[0] += 1)

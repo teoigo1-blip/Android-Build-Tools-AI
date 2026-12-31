@@ -6,16 +6,20 @@ varying float fuerza;
 varying vec2 suelo;
 void vertex() {
 	vec3 c = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float y0 = MODEL_MATRIX[1].x;          // cota del suelo bajo la farola
+	float alta = c.y - y0;
 	vec2 g = CAMERA_POSITION_WORLD.xz - c.xz;
 	float d = max(length(g), 0.1);
 	g /= d;
 	// punto de espejo: cámara y farola a sus alturas
-	float m = d * c.y / (c.y + max(CAMERA_POSITION_WORLD.y, 0.5));
+	float m = d * alta / (alta + max(CAMERA_POSITION_WORLD.y - y0, 0.5));
 	float largo = clamp(d * 0.30, 3.0, 15.0);
 	vec2 p = c.xz + g * (m + VERTEX.y * largo) + vec2(-g.y, g.x) * VERTEX.x * 1.5;
 	suelo = p;
-	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p.x, 0.035, p.y, 1.0));
-	fuerza = exp(-d * 0.008) * smoothstep(3.0, 16.0, d);
+	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p.x, y0 + 0.035, p.y, 1.0));
+	// solo desde una cámara a ras de ese mismo suelo: nunca se ve por debajo ni desde otra ladera
+	float h = CAMERA_POSITION_WORLD.y - y0;
+	fuerza = smoothstep(0.5, 1.1, h) * smoothstep(9.0, 4.0, h) * exp(-d * 0.008) * smoothstep(3.0, 16.0, d);
 }
 void fragment() {
 	vec2 q = abs(UV - 0.5) * 2.0;

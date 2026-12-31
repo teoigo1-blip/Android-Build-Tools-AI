@@ -21,7 +21,7 @@ void fragment() {
 		if (COLOR.b > 0.5) a = step(0.32, abs(UV.x));
 		a *= smoothstep(0.10, 0.34, grano + 0.12);
 		if (a < 0.35) discard;
-		c = mix(vec3(0.62, 0.61, 0.56), c, charco * 0.5);
+		c = mix(vec3(0.44, 0.43, 0.40), c, charco * 0.5);
 	}
 	vec3 v = normalize(mun - CAMERA_POSITION_WORLD);
 	// el grano rompe el reflejo en el asfalto húmedo; el charco queda casi como un espejo

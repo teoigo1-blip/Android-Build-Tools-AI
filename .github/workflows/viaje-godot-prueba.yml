@@ -2,7 +2,7 @@ name: Viaje Godot (prueba)
 on:
   workflow_dispatch:
   push:
-    paths: ['viaje-godot-prueba/**', '.github/workflows/viaje-godot-prueba.yml']
+    paths: ['viaje-godot-prueba/**', '!viaje-godot-prueba/herramientas/**', '.github/workflows/viaje-godot-prueba.yml']
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -30,6 +30,13 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      # el mapa base (capital, índice de zonas y horizonte) sale de la publicación de datos, no del repositorio
+      - name: Mapa base
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p viaje-godot-prueba/datos/zonas
+          gh release download malaga-datos-2 -D viaje-godot-prueba/datos/zonas -p malaga_capital.mlg -p zonas.json -p horizonte.bin
+          ls -la viaje-godot-prueba/datos/zonas
       - name: Puerta de QA (física, cámara, suelo, garaje)
         working-directory: viaje-godot-prueba
         run: |

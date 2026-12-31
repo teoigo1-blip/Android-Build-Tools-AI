@@ -1,7 +1,7 @@
 class_name CajaCambios
 extends RefCounted
 # Seis marchas con histéresis: sube al 97 % del tope y no baja hasta perder un 28 % del tope anterior.
-const TOPES := [13.0, 22.0, 32.0, 43.0, 54.0, 70.0]    # m/s al corte de cada marcha
+const BASE := [13.0, 22.0, 32.0, 43.0, 54.0, 70.0]     # m/s al corte de cada marcha con máxima de 61 m/s
 const RALENTI := 900.0
 const CORTE := 7600.0
 const SUBIR := 0.97
@@ -9,10 +9,15 @@ const BAJAR := 0.72
 const PAUSA := 0.40        # mínimo entre cambios
 const HUECO := 0.13        # segundos sin empuje al cambiar
 
+var TOPES := BASE.duplicate()
 var marcha := 1            # -1 = R
 var rpm := RALENTI
 var _espera := 0.0
 var _corte := 0.0
+
+# Desarrollo más largo para coches más rápidos.
+func escalar(vmax: float) -> void:
+	TOPES = BASE.map(func(t): return t * lerpf(1.0, vmax / 61.0, 0.8))
 
 func paso(vel: float, acelera: bool, marcha_atras: bool, dt: float) -> bool:
 	var antes := marcha

@@ -33,8 +33,8 @@ func tapa(ind: Variant, base: int) -> void:
 		else:
 			i.push_back(b); i.push_back(d)
 
-func punto(p: Vector3, nor: Vector3, col: Color) -> void:
-	v.push_back(p); n.push_back(nor); c.push_back(col); uv.push_back(Vector2.ZERO); uv2.push_back(Vector2.ZERO)
+func punto(p: Vector3, nor: Vector3, col: Color, t2 := Vector2.ZERO) -> void:
+	v.push_back(p); n.push_back(nor); c.push_back(col); uv.push_back(Vector2.ZERO); uv2.push_back(t2)
 
 func arrays() -> Array:
 	var a := []

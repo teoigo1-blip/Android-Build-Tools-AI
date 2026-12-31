@@ -43,12 +43,27 @@ func _process(dt: float) -> bool:
 		if modo.begins_with("en_") and espera == 1:      # en_x_z: salta a ese punto de la ciudad
 			var v := modo.split("_")
 			m.reaparecer_en(Vector3(float(v[1]), 0, float(v[2])), 0.0, "captura")
-			m.reaparecer("captura")
-			m.piloto.nueva(m.ruta_a(0, true))
-			espera = -400
+			var e: Dictionary = m.grafo.cercana(Vector3(float(v[1]), float(v[3]) if v.size() > 3 else 0.0, float(v[2])), Vector3.ZERO, 900.0)
+			var via: int = e["arista"] * 2
+			var g: Vector3 = m.grafo.direccion(via)
+			m.reaparecer_en(m.grafo.punto_carril(via, 0, 2.0), atan2(g.x, g.z), "captura")
+			m.piloto.nueva(m.grafo.ruta_carril(m.mundo.a_absoluta(m.coche.global_position), m.coche.frente(), m.grafo.nodo_de_calle("Alameda Principal", Vector3.ZERO)))
+			espera = -900
 			q[2] = "ya"
 			plan[0] = q
 			RenderingServer.render_loop_enabled = false
+		if modo.begins_with("coche_") and espera == 1:
+			m.garaje.poner(modo.trim_prefix("coche_"), false)
+			m.garaje.aplicar(false)
+			m.camara.reiniciar()
+		if modo.begins_with("coche_") or modo.begins_with("pose_"):
+			m.camara.set_process(false)
+			var g2: Transform3D = m.coche.get_global_transform_interpolated()
+			m.camara.position = g2.origin + g2.basis * (Vector3(-3.6, 1.5, 4.0) if int(q[0]) % 2 else Vector3(3.4, 1.7, -4.4))
+			m.camara.look_at(g2.origin + Vector3(0, 0.55, 0))
+			m.camara.fov = 46
+		if modo == "mapa" and espera == 1:
+			m._al_pulsar("mapa")
 		if modo == "garaje" and espera == 1:
 			m._al_pulsar("garaje")
 		if modo == "cerca" or modo == "trasera" or modo == "alto":
