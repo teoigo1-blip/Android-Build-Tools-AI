@@ -251,6 +251,86 @@ for trozo in polygonize(unary_union([unary_union(costa).intersection(caja), caja
         for i in range(math.floor(x0 / 4000), math.floor(x1 / 4000) + 1):
             for j in range(math.floor(z0 / 4000), math.floor(z1 / 4000) + 1):
                 capas["w"] += [u for u in poligonos(recortar(trozo, i * 4000, j * 4000, (i + 1) * 4000, (j + 1) * 4000))]
+# ---------------------------------------------------------------- hitos, semáforos y negocios
+def hitos():
+    """Monumentos con modelo propio: posición, giro y medidas sacados de su planta en OpenStreetMap (o un punto fijo si no aparece)."""
+    out = []
+    for ide, claves, q0, med, plano in (
+            ("catedral", ("Catedral",), (-4.42000, 36.72010), (54, 110), True), ("alcazaba", ("Alcazaba",), (-4.41570, 36.72130), (70, 150), False),
+            ("gibralfaro", ("Gibralfaro",), (-4.41080, 36.72370), (60, 170), False), ("farola", ("La Farola", "Farola de"), (-4.41330, 36.71440), (18, 18), True),
+            ("plaza_toros", ("Malagueta", "Plaza de Toros", "Plaza de toros"), (-4.40990, 36.72020), (95, 95), True)):
+        c0 = Point(xz(q0)); mejor = None
+        for n, p, t in D["hitos"]:
+            if not any(k in n for k in claves):
+                continue
+            g = Polygon([xz(q) for q in p]).buffer(0) if len(p) > 3 else Point(xz(p[0])); g = Point(xz(p[0])) if g.is_empty else g
+            if g.centroid.distance(c0) < 260:
+                log("  hito", ide, "|", n, "| área", round(g.area), "a", round(g.centroid.distance(c0)), "m", {k: t[k] for k in ("building", "historic", "tourism", "height", "man_made", "leisure", "amenity") if k in t})
+                if mejor is None or g.area > mejor.area:
+                    mejor = g
+        g = mejor if mejor is not None and mejor.area > 60 else None
+        c = (mejor or c0).centroid; giro, l1, l2 = 0.0, med[0], med[1]
+        if g is not None:
+            r = list(g.minimum_rotated_rectangle.exterior.coords); e = [(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]) for k in (0, 1)]; e.sort(key=lambda u: math.hypot(*u))
+            l1, l2 = math.hypot(*e[0]), math.hypot(*e[1]); giro = math.atan2(e[1][0], e[1][1])
+        log("  ->", ide, round(c.x), round(c.y), "giro", round(math.degrees(giro)), "medidas", round(l1), round(l2))
+        out.append({"id": ide, "x": round(c.x, 1), "z": round(c.y, 1), "giro": round(giro, 3), "corto": round(l1, 1), "largo": round(l2, 1), "g": g})
+    return out
+
+
+HITOS = hitos()
+quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros")]
+casas = [c for c in casas if not any(q.contains(c[0].centroid) for q in quita)]; ARB_C = STRtree([c[0] for c in casas])
+
+
+def semaforos():
+    """[x, z, dx, dz, medio ancho, fase, grupo]: (dx, dz) es el sentido de marcha al que manda; (x, z) la línea de parada en el eje."""
+    por_nodo = defaultdict(list)
+    for i, v in enumerate(vias):
+        for k, m in enumerate(v["n"]):
+            if m > 0:
+                por_nodo[m].append((i, k))
+    out = []
+    def pon(v, p, d, l):
+        n = math.hypot(*d) or 1; out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"]])
+    for q, m, di in D["semaforos"]:
+        for i, k in por_nodo.get(m, []):
+            v = vias[i]; p = v["p"]; cruce = grado[v["i"][k]] > 2
+            if v["tunel"]:
+                continue
+            if cruce:       # el semáforo está en el propio cruce: una parada antes de llegar por cada ramal
+                for s in ((-1,) if v["u"] else (-1, 1)):
+                    j, l = k, 0.0; meta = radio[v["i"][k]] + 4
+                    while 0 <= j + s < len(p) and l < meta:
+                        l += math.dist(p[j], p[j + s]); j += s
+                    if l >= meta * .8:
+                        a, b = p[j], p[j - s]; f = (l - meta) / max(math.dist(a, b), .1); f = min(max(f, 0), 1); pon(v, (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f), (b[0] - a[0], b[1] - a[1]), 0)
+            else:
+                # sentido: el de la vía si es única; si no, el que lleva al cruce más próximo
+                s = 1
+                if not v["u"]:
+                    dd = {}
+                    for e in (1, -1):
+                        j, l = k, 0.0
+                        while 0 <= j + e < len(p) and l < 60:
+                            l += math.dist(p[j], p[j + e]); j += e
+                            if grado[v["i"][j]] > 2:
+                                dd[e] = l; break
+                    s = -1 if di == "backward" else 1 if di == "forward" else min(dd, key=dd.get) if dd else 1
+                j = k + s if 0 <= k + s < len(p) else k - s; d = (p[j][0] - p[k][0], p[j][1] - p[k][1]); d = d if j == k + s else (-d[0], -d[1]); pon(v, p[k], d, 0)
+    # agrupa por cruce (35 m) y da fase según el eje de llegada
+    fin, grupos = [], []
+    for s in out:
+        if any(math.dist(s[:2], f[:2]) < 7 and s[2] * f[2] + s[3] * f[3] > .7 for f in fin[-400:]):
+            continue
+        g = next((k for k, (x, z, _, _) in enumerate(grupos) if math.dist(s[:2], (x, z)) < 38), None)
+        if g is None:
+            grupos.append((s[0], s[1], s[2], s[3])); g = len(grupos) - 1
+        fase = 0 if abs(s[2] * grupos[g][2] + s[3] * grupos[g][3]) > .7 else 1
+        fin.append([round(s[0], 1), round(s[1], 1), round(s[2], 3), round(s[3], 3), round(s[4], 1), fase, g])
+    log("semáforos", len(D["semaforos"]), "->", len(fin), "en", len(grupos), "cruces"); return fin
+
+
 ARB_K = {c: STRtree(l or [Point(9e9, 9e9)]) for c, l in capas.items()}
 log("capas", {c: len(l) for c, l in capas.items()})
 ends = None
@@ -399,7 +479,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": []})
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "pe": []})
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -617,6 +697,26 @@ def tesela(tij):
         if mio(c):
             calle = 1 if trozos and len(ah.query(p, predicate="dwithin", distance=28)) else 0
             cel[c]["b"].append([h, sem, calle] + [round(w, 1) for a in list(p.exterior.coords)[:-1] for w in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA)])
+    # ---------------- borde de la calzada: por aquí no se sale el coche (x, z, cota o SUELO)
+    if not calzada.is_empty:
+        rampas = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 0.6, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1)
+                  if (off[i][k] != 0 or off[i][k + 1] != 0) and min(abs(off[i][k]), abs(off[i][k + 1])) < 1.5 and v["p"][k] != v["p"][k + 1]]
+        bq = calzada.simplify(0.12).boundary
+        if rampas:
+            bq = bq.difference(unary_union(rampas))
+        for t in lineas(bq):
+            repartir(t, lambda c, q: cel[c]["q"].append([w for a in q.coords for w in (round(a[0] - c[0] * CELDA, 2), round(a[1] - c[1] * CELDA, 2), SUELO)]))
+    for i, v in vs.items():
+        if any(off[i]) and not v["tunel"] and min(off[i]) > -0.4:
+            corta = recorte(i, 0.3)
+            for ld in (-1, 1):
+                for sobre, l in por_tipo(linea_y(i, ld * (v["a"] / 2 + 0.05))):
+                    if sobre:
+                        continue
+                    l = l.difference(corta) if corta is not None else l
+                    for t in lineas(l):
+                        if t.length > 0.6:
+                            repartir(t, lambda c, q: cel[c]["q"].append(plano(q, c, True)))
     # última criba: nada sobre la calzada
     for c in cel:
         cel[c]["l"] = [l for l in cel[c]["l"] if libre(l[0] + c[0] * CELDA, l[1] + c[1] * CELDA, MARGEN_FAROLA - .02)]
@@ -630,6 +730,10 @@ def tesela(tij):
     elif not edif:
         acera = Polygon()
     bord = unary_union([LineString(r.coords) for p in poligonos(acera) for r in [p.exterior, *p.interiors]]) if not acera.is_empty else None
+    # paseo de los peatones: por el centro de la acera
+    if not acera.is_empty:
+        for t in lineas(huella.buffer(1.35, quad_segs=3).simplify(0.1).boundary.intersection(acera.buffer(-0.45))):
+            repartir(t, lambda c, q: cel[c]["pe"].append([round(w, 1) for a in q.coords for w in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA)]) if q.length > 14 else None)
     firme = calzada.buffer(3.0, quad_segs=2) if not calzada.is_empty else None
     af = STRtree([Point(f[0], f[1]) for f in faro] or [Point(9e9, 9e9)])
     # triángulos de la malla de una celda, para cortar la calzada exactamente por las aristas del terreno
@@ -799,6 +903,15 @@ if __name__ == "__main__":
             lug.append([n, zona_de(x, z), round(x), round(z), hab])
     lug.sort(key=lambda q: -q[4])
     json.dump({"version": 2, "zonas": zonas, "lugares": lug}, open(os.path.join(SALIDA, "zonas.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    # lugares de interés para el juego
+    neg = {"t": [], "c": [], "g": []}
+    for c, q in D["negocios"]:
+        p = xz(q)
+        if limite.contains(Point(p)) and all(math.dist(p, o) > 60 for o in neg[c]):
+            neg[c].append((round(p[0]), round(p[1])))
+    log("negocios", {c: len(l) for c, l in neg.items()})
+    json.dump({"talleres": neg["t"], "concesionarios": neg["c"], "gasolineras": neg["g"], "semaforos": semaforos(), "hitos": [{k: v for k, v in h.items() if k != "g"} for h in HITOS]},
+              open(os.path.join(SALIDA, "extras.json"), "w"), separators=(",", ":"))
     # terreno lejano para el horizonte: un punto cada 200 m
     a, c, e, g = (math.floor(b[0] / 200), math.floor(b[1] / 200), math.ceil(b[2] / 200), math.ceil(b[3] / 200))
     X, Z = np.meshgrid(np.arange(a, e + 1) * 200.0, np.arange(c, g + 1) * 200.0); h = np.maximum(ndimage.maximum_filter(mdt(X, Z), 1), 0).round().astype("<i2")
