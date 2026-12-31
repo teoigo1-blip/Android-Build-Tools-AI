@@ -5,17 +5,16 @@ on:
     paths: ['viaje-godot-prueba/herramientas/geo/**', '.github/workflows/viaje-godot-datos.yml']
 permissions: { contents: write }
 jobs:
-  datos:
+  sonda:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: osm-malaga.json.gz, key: osm-malaga-1 }
-      - run: pip install "shapely>=2.1" numpy networkx pillow "mapbox_earcut<2"
-      - run: python viaje-godot-prueba/herramientas/geo/generar.py osm-malaga.json.gz viaje-godot-prueba/datos/celdas
       - run: |
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add viaje-godot-prueba/datos/celdas
-          git commit -qm "Celdas de Málaga generadas de OpenStreetMap [skip ci]" || exit 0
-          git pull --rebase -q; git push
+          set +e
+          curl -sSI -m 60 https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf | head -12
+          for u in "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCapabilities" "https://wcs-mdt.idee.es/mdt?service=WCS&version=2.0.1&request=GetCapabilities"; do
+            echo "== $u"; curl -sS -m 60 "$u" | grep -iE "CoverageId|Exception" | sort -u | head -20; done
+          for c in Elevacion4258_25 mdt25 Elevacion25830_25; do
+            echo "== $c"; curl -sS -m 90 -D - -o /tmp/x.tif "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage&coverageId=$c&format=image/tiff&subset=Lat(36.70,36.80)&subset=Long(-4.50,-4.40)" | grep -iE "HTTP|type"; ls -la /tmp/x.tif; file /tmp/x.tif; head -c 300 /tmp/x.tif | strings | head -5; done
+          curl -sSI -m 60 https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_W005_00_DEM/Copernicus_DSM_COG_10_N36_00_W005_00_DEM.tif | head -6
+          nproc; free -g | head -2; df -h / | tail -1
