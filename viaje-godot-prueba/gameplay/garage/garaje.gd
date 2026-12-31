@@ -10,8 +10,8 @@ const VERSION := 2
 const PINTURAS := ["#a30a0a", "#e8590c", "#e0b00a", "#1c8a3a", "#0a4fc4", "#5a1fb0", "#c9ccd2", "#101014", "#f2f2f0"]
 const NEONES := ["", "#19a8ff", "#ff1f8f", "#8b2bff", "#22ff77", "#ff5a14", "#ffffff"]
 const LLANTAS := ["#9095a0", "#17171a", "#c59b3a", "#e8e8ea"]
-const VINILOS := ["Sin vinilo", "Franjas", "Lateral", "Dos tonos", "Cuña"]
-const ALERONES := {"": "Sin alerón", "labio": "Labio", "alto": "Alto"}
+const VINILOS := ["Sin vinilo", "Franjas", "Lateral", "Dos tonos", "Cuña", "Garras", "Llamas", "Rayo", "Esquirlas", "Ola"]
+const ALERONES := {"": "Sin alerón", "labio": "Labio", "alto": "Alto", "gt": "GT carbono"}
 const ARQ := {"jdm": "JDM", "muscle": "Muscle", "euro": "Euro", "super": "Superdeportivo", "importado": "Importado"}
 
 var coche: CocheArcade
@@ -113,6 +113,8 @@ func cerrar() -> void:
 
 func _poner(k: String, v: Variant) -> void:
 	datos()[k] = v
+	if k == "vinilo_color":
+		datos()["vinilo_color2"] = ""      # el segundo tono vuelve a salir del color elegido
 	aplicar()
 	_construir()
 
@@ -201,7 +203,7 @@ func _construir() -> void:
 			h.add_theme_constant_override("separation", 7)
 			v.add_child(h)
 			_boton(h, VINILOS[d["vinilo"]], func(): _poner("vinilo", (int(d["vinilo"]) + 1) % VINILOS.size()))
-			_boton(h, ALERONES[d["aleron"]], func(): _poner("aleron", ALERONES.keys()[(ALERONES.keys().find(d["aleron"]) + 1) % 3]))
+			_boton(h, ALERONES[d["aleron"]], func(): _poner("aleron", ALERONES.keys()[(ALERONES.keys().find(d["aleron"]) + 1) % ALERONES.size()]))
 			_boton(h, "Metalizado" if d["acabado"] == "metalizado" else "Sólido", func(): _poner("acabado", "solido" if d["acabado"] == "metalizado" else "metalizado"))
 		2:
 			for k in [["Motor", "motor"], ["Agarre", "agarre"], ["Nitro", "nitro"]]:

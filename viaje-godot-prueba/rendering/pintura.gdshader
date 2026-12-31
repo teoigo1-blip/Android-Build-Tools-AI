@@ -2,10 +2,14 @@ shader_type spatial;
 render_mode shadows_disabled;
 #include "res://rendering/comun.gdshaderinc"
 // Pintura de coche: base metálica con escamas, barniz con Fresnel marcado y cubemap nocturno.
-// vinilo: 0 ninguno, 1 doble franja, 2 franja lateral, 3 dos tonos, 4 cuña.
+// vinilo: 0 ninguno, 1 doble franja, 2 franja lateral, 3 dos tonos, 4 cuña; 5-9 franjas del atlas vinilos.png (R color2, G color3, B rótulos).
+// carbono > 0: tejido de carbono.
 uniform vec3 color : source_color = vec3(0.6, 0.02, 0.02);
 uniform vec3 color2 : source_color = vec3(0.9, 0.9, 0.9);
+uniform vec3 color3 : source_color = vec3(0.5, 0.5, 0.5);
 uniform int vinilo = 0;
+uniform float carbono = 0.0;
+uniform sampler2D vinilos : filter_linear_mipmap, repeat_disable;
 uniform float metal = 0.55;
 uniform float rugoso = 0.32;
 uniform float barniz = 1.0;
@@ -19,13 +23,31 @@ void fragment() {
 	vec3 v = (INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz;
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 base = color;
-	if (vinilo > 0) {
+	if (vinilo > 4) {
+		// el dibujo se refleja en cada costado (siempre con el morro delante); los rótulos no, para que se lean en los dos
+		float u = (2.4 - loc.z) / 4.8;
+		float fila = float(vinilo - 5);
+		float w = (fila + clamp(1.0 - loc.y / 1.2, 0.01, 0.99)) / 5.0;
+		float lado = smoothstep(0.30, 0.50, abs(nl.x));
+		vec3 t = texture(vinilos, vec2(u, w)).rgb;
+		float b = texture(vinilos, vec2(nl.x > 0.0 ? u : 0.7667 - u, w)).b;
+		float zona = step(abs(u - 0.38333), 0.075);
+		base = mix(base, color2, t.r * lado);
+		base = mix(base, color3, t.g * lado);
+		vec3 tinta = dot(base, vec3(0.3, 0.6, 0.1)) > 0.18 ? vec3(0.01) : vec3(0.85);
+		base = mix(base, tinta, b * zona * lado);
+	} else if (vinilo > 0) {
 		float a = 0.0;
 		if (vinilo == 1) a = step(abs(abs(loc.x) - 0.21), 0.12) * step(0.25, nl.y + abs(nl.z) * 0.8);
 		else if (vinilo == 2) a = step(0.5, abs(nl.x)) * (step(abs(loc.y - 0.40 - loc.z * 0.03), 0.045) + step(abs(loc.y - 0.53 - loc.z * 0.03), 0.015));
 		else if (vinilo == 3) a = step(loc.y + 0.05 * loc.z, 0.60);
 		else a = step(0.5, abs(nl.x)) * step(loc.z * 0.55 + 0.35, loc.y) * step(0.35, loc.y);
 		base = mix(color, color2, clamp(a, 0.0, 1.0));
+	}
+	if (carbono > 0.0) {
+		vec2 g = floor(vec2(loc.x, loc.z + loc.y) * 90.0);
+		float cerca = smoothstep(7.0, 2.5, -VERTEX.z);
+		base *= 1.0 + carbono * cerca * (step(2.0, mod(g.x + g.y, 4.0)) * 2.0 - 1.0);
 	}
 	float cosv = clamp(dot(-v, n), 0.0, 1.0);
 	float x = 1.0 - cosv;

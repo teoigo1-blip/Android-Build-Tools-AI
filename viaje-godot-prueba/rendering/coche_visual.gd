@@ -14,6 +14,7 @@ var _pintura: ShaderMaterial
 var _llanta: ShaderMaterial
 var _cristal: ShaderMaterial
 var _negro: ShaderMaterial
+var _carbono: ShaderMaterial
 var _cromo: ShaderMaterial
 var _goma: ShaderMaterial
 var _pinza: ShaderMaterial
@@ -38,10 +39,11 @@ func preparar(c: CocheArcade, m: GestorCeldas) -> void:
 	mundo = m
 	add_child(chasis)
 	var q := Materiales.cubo()
-	_pintura = Materiales.crear("pintura", {"cubo": q})
+	_pintura = Materiales.crear("pintura", {"cubo": q, "vinilos": Materiales.tex("vinilos")})
 	_llanta = Materiales.crear("pintura", {"cubo": q, "metal": 0.8, "rugoso": 0.25, "barniz": 0.6, "escamas": 0.0})
 	_cristal = Materiales.crear("pintura", {"cubo": q, "color": Color(0.010, 0.014, 0.020), "metal": 0.0, "rugoso": 0.05, "escamas": 0.0, "barniz": 1.5})
 	_negro = Materiales.crear("pintura", {"cubo": q, "color": Color(0.05, 0.05, 0.055), "metal": 0.0, "rugoso": 0.55, "barniz": 0.35, "escamas": 0.0})
+	_carbono = Materiales.crear("pintura", {"cubo": q, "color": Color(0.075, 0.078, 0.085), "metal": 0.25, "rugoso": 0.3, "barniz": 0.8, "escamas": 0.0, "carbono": 0.45})
 	_cromo = Materiales.crear("pintura", {"cubo": q, "color": Color(0.8, 0.82, 0.86), "metal": 1.0, "rugoso": 0.12, "barniz": 1.0, "escamas": 0.0})
 	_goma = Materiales.crear("pintura", {"cubo": q, "color": Color(0.04, 0.04, 0.043), "metal": 0.0, "rugoso": 0.9, "barniz": 0.08, "escamas": 0.0})
 	_pinza = Materiales.crear("pintura", {"cubo": q, "color": Color(0.85, 0.55, 0.05), "metal": 0.2, "rugoso": 0.35, "barniz": 0.6, "escamas": 0.0})
@@ -89,7 +91,7 @@ func poner(f: Dictionary) -> bool:
 	partes = p
 	ficha = f
 	chasis.add_child(p["raiz"])
-	var por := {"body": _pintura, "glass": _cristal, "lens": _cristal, "trim": _negro, "chrome": _cromo, "rim": _llanta, "tyre": _goma, "caliper": _pinza, "tail": _piloto, "head": _faro, "plate": _placa}
+	var por := {"body": _pintura, "glass": _cristal, "lens": _cristal, "trim": _negro, "carbon": _carbono, "chrome": _cromo, "rim": _llanta, "tyre": _goma, "caliper": _pinza, "tail": _piloto, "head": _faro, "plate": _placa}
 	for r in p["piezas"]:
 		if por.has(r):
 			for x in p["piezas"][r]:
@@ -129,6 +131,12 @@ func aplicar(t: Dictionary) -> void:
 	_pintura.set_shader_parameter("metal", 0.0 if solido else 0.55)
 	_pintura.set_shader_parameter("escamas", 0.0 if solido else 1.0)
 	_llanta.set_shader_parameter("color", Color(t["llantas"]))
+	var c2 := Color(t["vinilo_color"])
+	var c3: Color = Color(t["vinilo_color2"]) if t["vinilo_color2"] != "" else (c2.lightened(0.45) if c2.get_luminance() < 0.5 else c2.darkened(0.45))
+	_pintura.set_shader_parameter("color3", c3)
+	_pinza.set_shader_parameter("color", Color(t["pinzas"]) if t["pinzas"] != "" else Color(0.85, 0.55, 0.05))
+	_faro.emission = Color(t["faros"]) if t["faros"] != "" else Color(0.86, 0.93, 1.0)
+	_faro.albedo_color = _faro.emission
 	var hay: bool = t["neon"] != ""
 	_neon_suelo.visible = hay
 	var nc := Color(t["neon"]).srgb_to_linear() if hay else Color.BLACK
@@ -145,7 +153,8 @@ func aplicar(t: Dictionary) -> void:
 			m.layers = 1 | 2
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for s in m.mesh.get_surface_count():
-				m.set_surface_override_material(s, _pintura if FabricaCoches.rol(m.mesh.surface_get_material(s).resource_name) == "body" else _negro)
+				var r := FabricaCoches.rol(m.mesh.surface_get_material(s).resource_name)
+				m.set_surface_override_material(s, _pintura if r == "body" else (_carbono if r == "carbon" else _negro))
 
 func _physics_process(dt: float) -> void:
 	if coche == null or partes.is_empty():
@@ -175,5 +184,5 @@ func _physics_process(dt: float) -> void:
 		l.visible = coche.con_nitro
 	var a := mundo.a_absoluta(coche.global_position)
 	_luz = lerpf(_luz, mundo.luz(a), 1.0 - exp(-8.0 * dt))
-	for m in [_pintura, _llanta, _negro]:
+	for m in [_pintura, _llanta, _negro, _carbono]:
 		m.set_shader_parameter("luz_calle", _luz)

@@ -31,8 +31,8 @@ for nodo in g["nodes"]:
         idx = leer(p["indices"]) if "indices" in p else np.arange(len(pos))
         out.append((p["material"], pos.astype("f4"), nor.astype("f4"), idx.astype("u4")))
     piezas[nodo["name"]] = out
-GRUPOS = {"Body_Mesh": ["carroceria", "techo", "espejos"], "Glass": ["cristal"],
-          "Trim_Mesh": ["pasos", "banda", "junta", "fondo", "lamas", "faldon", "labio", "difusor", "soportes", "escapes", "matricula"],
+GRUPOS = {"Body_Mesh": ["carroceria", "techo", "espejos", "aletines", "faldon_alto"], "Glass": ["cristal"],
+          "Trim_Mesh": ["pasos", "banda", "junta", "fondo", "lamas", "faldon", "labio", "difusor", "soportes", "escapes", "matricula", "capo", "ranuras", "toma", "toma_boca", "toma_techo", "canards", "intercooler", "huecos", "parrilla", "barras"],
           "Headlight": ["faros", "nucleos"], "Taillight": ["pilotos"]}
 nodos, mallas, acc, vistas, bufs = [], [], [], [], []
 
@@ -68,7 +68,7 @@ for nombre, ps in GRUPOS.items():
     l = [q for p in ps for q in piezas.get(p, [])]
     if l:
         nodos.append({"name": nombre, "mesh": malla(nombre, l)}); tris += sum(len(q[3]) for q in l) // 3
-rueda = [q for p in ("rueda_goma", "rueda_llanta", "rueda_disco") for q in piezas.get(p, [])]
+rueda = [q for p in ("rueda_goma", "rueda_llanta", "rueda_labio", "rueda_disco") for q in piezas.get(p, [])]
 # con +Z al frente y +Y arriba, la izquierda del coche es +X
 izq, der = malla("Wheel_L", rueda), malla("Wheel_R", rueda, True); tris += 4 * sum(len(q[3]) for q in rueda) // 3
 for c, z in (("F", ED), ("R", ET)):

@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-3
+# Contratos y tabla de control · nocturna-4
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -6,7 +6,7 @@
 | 1 | Shaders, luz y rendimiento (`rendering/`) | `comun.gdshaderinc`, `asfalto`, `suelo`, `fachada`, `props`, `pintura`, `coche_trafico`, `cielo`, `horizonte` (`.gdshader`), `calidad.gd`, `noche.gd`, `materiales.gd`, `texturas/cubo.png`, `texturas/fachadas.png` |
 | 1 | Física y colisiones (`vehicle/physics/`) | `coche_arcade.gd`, `caja_cambios.gd` |
 | 2 | Geo y streaming (`world/malaga/`) | `almacen.gd`, `descargas.gd`, `gestor_celdas.gd`, `constructor_celda.gd`, `lote.gd`, `grafo.gd`, `horizonte.gd`, `herramientas/geo/extraer.py`, `herramientas/geo/provincia.py` |
-| 2 | Catálogo y garaje (`assets/cars/`, `gameplay/garage/`) | `catalogo.json`, 8 carrocerías y 2 alerones `.glb`, `catalogo_coches.gd`, `fabrica_coches.gd`, `garaje.gd`, `herramientas/modelos/coche.py` |
+| 2 | Catálogo y garaje (`assets/cars/`, `gameplay/garage/`) | `catalogo.json`, 20 carrocerías y 3 alerones `.glb`, `catalogo_coches.gd`, `fabrica_coches.gd`, `garaje.gd`, `herramientas/modelos/{coche,tuning}.py`, `herramientas/texturas/vinilos.py` |
 | 2 | QA (`tests/qa/`) | `prueba_fps.gd`, `auto/pruebas.gd`, `auto/captura.gd` |
 | — | Orquestador | `main.gd`, `project.godot`, `export_presets.cfg`, `ui/camera/hud.gd`, `ui/camera/mapa_ui.gd`, `gameplay/trafico.gd`, workflows |
 
@@ -21,7 +21,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
  "stats": {"motor": 1.22, "vmax": 245, "agarre": 1.1, "derrape": 0.95, "peso": 1.08},
  "aspecto": {"pintura": "#c9ccd2", "acabado": "metalizado", "llantas": "#17171a", "aleron": "alto", "vinilo": 1, "vinilo_color": "#a30a0a", "neon": "#ffffff"}}
 ```
-Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio` o `alto`. `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña. `escala` es opcional.
+Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
 - Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-2` y queda en `user://zonas`.

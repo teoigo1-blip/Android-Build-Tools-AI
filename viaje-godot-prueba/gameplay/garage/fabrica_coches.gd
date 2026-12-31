@@ -1,7 +1,7 @@
 class_name FabricaCoches
 extends RefCounted
 # Canal único para cualquier .glb (propio, CC0 o importado). Devuelve un Node3D normalizado con la misma estructura:
-#   piezas:  {rol: [[MeshInstance3D, superficie], ...]}   roles: body glass wheel tyre rim caliper trim chrome head tail plate
+#   piezas:  {rol: [[MeshInstance3D, superficie], ...]}   roles: body glass wheel tyre rim caliper trim carbon chrome head tail plate
 #   ruedas:  [FL, FR, RL, RR] (pivotes) · anclas: {Exhaust_L, Exhaust_R, Neon_Anchor, Spoiler_Socket, Headlight_L/R, Taillight_L/R}
 # El papel de cada malla se decide por su nombre de nodo y, si no basta, por el de su material.
 const LARGO_MIN := 2.6
@@ -19,6 +19,8 @@ const PISTAS := [
 	["body", ["body", "paint", "carroceria", "carpaint", "car_paint", "hood", "door", "fender", "bonnet", "roof", "pintura"]]]
 
 static func rol(texto: String) -> String:
+	if texto.to_lower() in ["carbon", "carbono"]:
+		return "carbon"
 	var t := texto.to_lower().replace("-", "_").replace(" ", "_").replace("detail", "").replace("primary", "")
 	for p in PISTAS:
 		for k in p[1]:

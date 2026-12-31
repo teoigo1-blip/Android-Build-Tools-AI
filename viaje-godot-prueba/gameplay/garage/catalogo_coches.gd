@@ -4,7 +4,8 @@ extends RefCounted
 const BASE := "res://assets/cars/catalogo.json"
 const PROPIOS := "user://coches/catalogo.json"
 const DEFECTO := {"stats": {"motor": 1.0, "vmax": 220, "agarre": 1.0, "derrape": 1.0, "peso": 1.0},
-	"aspecto": {"pintura": "#c9ccd2", "acabado": "metalizado", "llantas": "#9095a0", "aleron": "", "vinilo": 0, "vinilo_color": "#101014", "neon": "#19a8ff"}}
+	"aspecto": {"pintura": "#c9ccd2", "acabado": "metalizado", "llantas": "#9095a0", "aleron": "", "vinilo": 0, "vinilo_color": "#101014", "neon": "#19a8ff",
+		"vinilo_color2": "", "faros": "", "pinzas": ""}}
 
 var fichas: Array = []
 var importados: Array = []
@@ -49,9 +50,10 @@ static func validar(f: Variant) -> Dictionary:
 	for k in ["pintura", "llantas", "vinilo_color"]:
 		if not Color.html_is_valid(a[k]):
 			a[k] = DEFECTO["aspecto"][k]
-	if a["neon"] != "" and not Color.html_is_valid(a["neon"]):
-		a["neon"] = ""
-	a["vinilo"] = clampi(int(a["vinilo"]), 0, 4)
+	for k in ["neon", "vinilo_color2", "faros", "pinzas"]:
+		if a[k] != "" and not Color.html_is_valid(a[k]):
+			a[k] = ""
+	a["vinilo"] = clampi(int(a["vinilo"]), 0, 9)
 	if r.has("escala"):
 		var e: Variant = r["escala"]
 		if not (e is Array and e.size() == 3 and e.all(func(q): return (q is float or q is int) and q > 0.2 and q < 5.0)):

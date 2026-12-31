@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")"; S=../../../herramientas/sculta/bin/sculta.mjs; D=../../assets/3d; T=$(mktemp -d); mkdir -p $D
 sc() { node $S eval --scene -o $T/$1.glb $2 | grep -E "^(ERR|OK)" | sed "s/^/$1 /"; }
 C=../../assets/cars; mkdir -p $C
-for n in jdm_cupe jdm_turbo jdm_berlina muscle euro_hatch euro_cupe super_cuna super_gt; do
+for n in jdm_cupe jdm_turbo jdm_berlina muscle euro_hatch euro_cupe super_cuna super_gt \
+  ascua mamba carmin mercurio avispa cobre cobalto forja granate papel indigo grillo; do
   python3 coche.py $n $T/$n.sculta; sc $n $T/$n.sculta; python3 contrato.py $T/$n.glb $C/$n.glb $(python3 coche.py ejes $n) | cut -c1-60; done
 for n in compacto berlina; do python3 coche.py $n $T/$n.sculta; sc $n $T/$n.sculta; python3 fundir.py $T/$n.glb $D/trafico_$n.glb $(python3 coche.py ejes $n); done
 for f in props/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/$n.glb; done

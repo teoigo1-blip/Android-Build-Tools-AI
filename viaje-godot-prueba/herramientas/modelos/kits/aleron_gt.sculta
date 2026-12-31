@@ -1,0 +1,4 @@
+# Alerón GT de carbono sobre montantes altos. Origen en el borde del maletero; +Y (Sculta) hacia atrás
+ala = extrude2d(fillet2d([(-0.15,0.016,0.012),(0.14,-0.030,0.006),(0.155,-0.008,0.006),(-0.02,0.045,0.06)], segs=5), -0.86, 0.86, plane="yz") | move(0,0.06,0.34) | mat("carbon", color=(0.03,0.03,0.034), metallic=0.2, roughness=0.3) | smooth(40)
+derivas = [extrude2d(fillet2d([(-0.12,0.24,0.03),(0.24,0.22,0.03),(0.26,0.44,0.03),(-0.10,0.42,0.05)], segs=4), s*0.86-0.008, s*0.86+0.008, plane="yz") for s in [-1,1]] | mat("carbon", color=(0.03,0.03,0.034), metallic=0.2, roughness=0.3)
+montantes = [extrude2d([(-0.16,-0.04),(-0.02,-0.04),(0.10,0.33),(0.02,0.35)], s*0.46-0.010, s*0.46+0.010, plane="yz") for s in [-1,1]] | mat("trim", color=(0.10,0.10,0.11), metallic=0.8, roughness=0.3)
