@@ -34,8 +34,50 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 			b.rotation.y = h["giro"]
 			b.add_child(f)
 			add_child(b)
+		elif h["id"] == "rosaleda":
+			_estadio(h)
 		elif h.has("muralla"):
 			_muralla(h["muralla"])
+
+# La Rosaleda: gradas modeladas con city-3d sobre su planta real; el césped lo pone la celda, como en los demás campos.
+func _estadio(h: Dictionary) -> void:
+	var o := Vector3(h["x"], h["y"], h["z"])
+	var n := _pieza("rosaleda")
+	n.position = o
+	add_child(n)
+	var c := PackedVector3Array()
+	var p: Array = h["planta"]
+	for k in p.size():
+		var a := Vector3(p[k][0], h["y"] - 4.0, p[k][1])
+		var b := Vector3(p[(k + 1) % p.size()][0], h["y"] - 4.0, p[(k + 1) % p.size()][1])
+		var y := Vector3(0, 24, 0)
+		c.append_array([a, b, b + y, a, b + y, a + y])
+	var s := ConcavePolygonShape3D.new()
+	s.backface_collision = true
+	s.set_faces(c)
+	var f := CollisionShape3D.new()
+	f.shape = s
+	var m := StaticBody3D.new()
+	m.collision_layer = 2
+	m.add_child(f)
+	add_child(m)
+	# el nombre, en los dos laterales
+	var centro := o + Vector3(1.2, 0, 60.6)
+	var eje := Vector3(-0.07, 0, 0.9975).normalized()
+	for l: float in [-1.0, 1.0]:
+		var fuera: Vector3 = Vector3(-eje.z, 0, eje.x) * l
+		var t := Label3D.new()
+		t.text = "LA ROSALEDA"
+		t.font_size = 96
+		t.outline_size = 0
+		t.pixel_size = 0.034
+		t.modulate = Color(1.0, 1.0, 1.0)
+		t.double_sided = false
+		t.position = centro + fuera * 66.35 + Vector3(0, 16.9, 0)
+		t.rotation.y = atan2(fuera.x, fuera.z)
+		t.visibility_range_end = 700.0
+		t.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(t)
 
 func _pieza(n: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

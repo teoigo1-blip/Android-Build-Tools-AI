@@ -2,6 +2,7 @@ class_name Ayuda
 extends RefCounted
 # Ayuda de conducción: sigue el trazado de la calle cuando el jugador no gira y no deja irse hacia el borde.
 # 0 = nada, 1 = suave, 2 = alta (además frena antes de las curvas).
+# Si el jugador gira hacia una calle, frena lo justo y traza la esquina hasta el carril de esa calle (ver GiroCalle).
 var nivel := 1
 var grafo: Grafo
 var mundo: GestorCeldas
@@ -12,10 +13,14 @@ var _lat := 0.0
 var _semi := 3.0
 var _d := 99.0
 var _guia := -1
+var giro := GiroCalle.new()
 
 # `ruta`: puntos del GPS, para seguir por donde toca en los cruces.
 func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) -> void:
-	if nivel == 0 or c.tope_acera < 99.0 or c.vel < 5.0 or not c.en_suelo or c.derrapando or c.marcha_atras or c.in_freno > 0.6:
+	c.tope_giro = INF
+	if nivel == 0 or recorrido or c.tope_acera < 99.0 or c.in_nitro or c.derrapando or c.marcha_atras or not c.en_suelo or c.in_freno > 0.6:
+		giro.soltar()
+	if nivel == 0 or c.tope_acera < 99.0 or (c.vel < (2.0 if recorrido == null else 5.0) and not giro.activo) or not c.en_suelo or c.derrapando or c.marcha_atras or c.in_freno > 0.6:
 		return
 	var p := mundo.a_absoluta(c.global_position)
 	var mira := 6.0 + c.vel * 0.55
@@ -36,6 +41,11 @@ func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) 
 			_t = 0.08
 			_buscar(p, c.frente())
 		if _via < 0 or _d > 14.0:
+			giro.soltar()
+			return
+		if giro.paso(self, c, p, dt):
+			return
+		if c.vel < 5.0:
 			return
 		util = maxf(0.3, _semi - 1.4)
 		var x := _adelante(mira)
@@ -45,18 +55,18 @@ func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) 
 		else:
 			var h: Vector3 = x[1]
 			meta = x[0] + Vector3(-h.z, 0, h.x) * clampf(_lat, -util, util)
-		cruce = cruce or grafo.largo(_via) - _s < 24.0 or _s < 10.0
+		cruce = (cruce or grafo.largo(_via) - _s < 24.0 or _s < 10.0) and not giro.espera
 	var d := meta - p
 	var falta := wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI)
 	if absf(falta) > 0.9:
 		return
-	var giro := clampf(-falta * 2.6, -1, 1)
+	var volante := clampf(-falta * 2.6, -1, 1)
 	var fuerza: float = [0.0, 0.6, 1.0][nivel]
-	if absf(c.in_giro) < 0.12:
-		c.in_giro = giro * fuerza
+	if absf(c.in_giro) < 0.12 or giro.tras > 0.0:
+		c.in_giro = volante * fuerza
 	elif not cruce and _lat * signf(c.in_giro) > util * 0.75:
 		# gira hacia el borde sin que haya cruce: se le quita fuerza
-		c.in_giro = lerpf(c.in_giro, giro, [0.0, 0.45, 0.8][nivel])
+		c.in_giro = lerpf(c.in_giro, volante, [0.0, 0.45, 0.8][nivel])
 	if nivel == 2 and c.vel > tope + 1.5:
 		c.in_gas = 0.0
 		c.in_freno = maxf(c.in_freno, 0.5)
@@ -76,8 +86,9 @@ func _buscar(p: Vector3, f: Vector3) -> void:
 
 # Punto del eje a `d` metros por la calle más recta. Vacío si hay que decidir (cruce en T).
 func _adelante(d: float) -> Array:
-	var via := _via
-	var s := _s + d
+	return punto_en(_via, _s + d)
+
+func punto_en(via: int, s: float) -> Array:
 	for k in 6:
 		var l := grafo.largo(via)
 		if s <= l:

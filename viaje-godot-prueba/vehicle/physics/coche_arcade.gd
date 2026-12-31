@@ -29,6 +29,7 @@ var propio := true
 var agarre_suelo := 1.0          # lluvia
 var con_bordillo := true: set = _poner_bordillo      # ajuste del jugador
 var suelta_bordillo := false: set = _soltar_bordillo      # maniobrando despacio puede subirse (acera.gd)
+var tope_giro := INF              # m/s que pide la ayuda para entrar en una calle (ayuda.gd)
 var tope_acera := INF            # m/s mientras está subido
 var bloqueado := false           # parrilla de salida
 signal golpe_a_coche(contra: float)
@@ -149,6 +150,8 @@ func _physics_process(dt: float) -> void:
 	_conducir(dt)
 	if v.length() > tope_acera:
 		v = v.limit_length(maxf(tope_acera, v.length() - 14.0 * dt))
+	if vel > tope_giro and not marcha_atras:
+		v = v.limit_length(maxf(tope_giro, v.length() - 10.5 * dt))
 	_mover(dt)
 	_suspension(dt)
 	rotation = Vector3(0, rumbo, 0)

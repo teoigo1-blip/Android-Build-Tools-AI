@@ -208,6 +208,26 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	var balcones := []
 	for e in d.get("bb", []):
 		Edificios.poner(e, h, muro, suelo, detalle, pared, toldos, balcones, tex)
+	# campos de fútbol: ya vienen cortados por la malla del terreno
+	var campo := Lote.new()
+	for q in d.get("cp", []):
+		var u := Vector2(q[2], q[3])
+		var col := Color(q[6] / 4.0, q[7], 0.0, 1.0)
+		var semi := Vector2(q[4], q[5]) * 0.5
+		var pts: Array = q[8]
+		var ini := campo.v.size()
+		for k in range(0, pts.size(), 2):
+			var r := Vector2(pts[k] - q[0], pts[k + 1] - q[1])
+			campo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.05, pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col, semi)
+			campo.uv[-1] = Vector2(r.dot(u), r.dot(Vector2(-u.y, u.x)))
+		campo.tapa(q[9], ini)
+	var porterias := []
+	var focos := []
+	for q in d.get("po", []):
+		porterias.append([Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[0], q[2], q[1])), Color(0.55, 1.5, 1.6, 1.75)])
+	for q in d.get("fo", []):
+		_tronco(poste, q[0], q[2], q[1], 0.2)
+		focos.append([Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[0], q[2], q[1])), Color(0.2, 1, 1, 1)])
 	# objetos repetidos
 	var farolas := []
 	var arboles := []
@@ -229,9 +249,9 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], altura(h, q[0], q[1]) + 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
-	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
-		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones},
-		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0}}
+	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
+		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos},
+		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
 
 # Prisma de choque para farolas y troncos.
 static func _tronco(p: PackedVector3Array, x: float, y0: float, z: float, r: float) -> void:

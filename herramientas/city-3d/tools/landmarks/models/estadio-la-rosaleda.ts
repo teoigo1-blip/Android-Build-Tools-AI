@@ -19,8 +19,8 @@ for (let i = 0, d = 0; i < FINE; i++) { d += step[i]; while (angles.length < N &
 const even = (w: number, d: number, e: number): P2[] => angles.map((a) => at(a, w, d, e));
 
 const TURN = Math.atan2(0.9975, -0.07), X = 1.2, Z = 60.6, L = 181.5, W = 131.4;
-export const LIT = { seat: "#2f63b8", seat2: "#e9edf2", aisle: "#8f9299", roofUnder: "#c9ced4", apron: "#4a6f57", board: "#101622" };
-export const LAMP = "#fffdf5", WASH = { concrete: "#b7b0a4", dark: "#5f5b57", blue: "#2b66c4", roof: "#d9dde0" };
+export const LIT = { seat: "#6b90c0", seat2: "#d9dfe6", aisle: "#8f9299", roofUnder: "#c9ced4", apron: "#4a6f57", board: "#101622" };
+export const LAMP = "#fffdf5", WASH = { concrete: "#b7b0a4", dark: "#5f5b57", blue: "#5b84bd", roof: "#d9dde0" };
 
 export default monument({
   lat: 36.73479, lon: -4.42656, size: 400,

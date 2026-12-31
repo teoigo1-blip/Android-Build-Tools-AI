@@ -229,7 +229,7 @@ func _physics_process(dt: float) -> void:
 		RenderingServer.global_shader_parameter_set("faro_dir", (t.basis * Basis(Vector3.RIGHT, coche.cabeceo) * Vector3(0, -0.085, 1.0)).normalized())
 	if motor:
 		motor.pitch_scale = clampf(coche.caja.rpm / 2800.0 if coche.is_physics_processing() else 0.6 + fposmod(absf(coche.vel), 14.0) / 11.0, 0.4, 2.4)
-	var frena := coche.in_freno > 0.1 and coche.vel > 0.5
+	var frena := (coche.in_freno > 0.1 and coche.vel > 0.5) or coche.vel > coche.tope_giro + 0.6
 	_freno = move_toward(_freno, 1.0 if frena else 0.0, dt * 9.0)
 	_piloto.emission_energy_multiplier = lerpf(1.3, 6.5, _freno)
 	for l in _llamas:

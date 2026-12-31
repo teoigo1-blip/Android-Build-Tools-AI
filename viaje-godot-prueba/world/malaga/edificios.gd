@@ -72,15 +72,27 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			var y := Vector3(0, vecino - 0.3, 0)
 			muro.cuadro(a0 + y, b0 + y, b0 + tope, a0 + tope, fuera, col, Vector2(0, 1.2), Vector2(largo / 3.0, 1.2), Vector2(largo / 3.0, 1.2 + (cima - vecino) / PISO), Vector2(0, 1.2 + (cima - vecino) / PISO), Vector2(sem + k * 61, 2.0))
 			continue
+		# en cuesta, cada fachada arranca en la cota de su propia acera: ni escaparates en alto ni plantas enterradas
+		var ye := y0
+		var ple := pl
+		if base < 1.0 and not ciego:
+			ye = minf(ConstructorCelda.altura(h, clampf((a.x + b.x) / 2.0, 0, 200), clampf((a.y + b.y) / 2.0, 0, 200)) - 0.05, y0 + cima - 2.9)
+			if absf(ye - y0) < 0.25:
+				ye = y0
+			ple = maxi(1, roundi((y0 + cima - ye - 0.4) / PISO))
+			a0.y = ye
+			b0.y = ye
+			tope.y = y0 + cima + 0.05 - ye
+		var alza := (y0 + cima - ye - 0.4) / ple      # altura de planta de esta fachada
 		var huecos := 0 if ciego else roundi(largo / 3.0)
 		var t2 := Vector2(sem + k * 61, (1.0 if calle and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0) + luces)
 		var ux := float(maxi(huecos, 1)) if not ciego else largo / 3.0
-		var uy := float(pl) if not ciego else cima / PISO
+		var uy := float(ple) if not ciego else cima / PISO
 		muro.cuadro(a0, b0, b0 + tope, a0 + tope, fuera, col, Vector2(0, 0), Vector2(ux, 0), Vector2(ux, uy), Vector2(0, uy), t2)
 		if base > 1.0:
 			continue
-		var y := Vector3(0, minf(cima, 7.0), 0)
-		var z := Vector3(0, minf(y_min - y0 - 0.4, 0.0), 0)
+		var y := Vector3(0, minf(y0 + cima - ye, 7.0), 0)
+		var z := Vector3(0, minf(y_min - ye - 0.4, 0.0), 0)
 		if z.y < -0.6:
 			muro.cuadro(a0 + z, b0 + z, b0, a0, fuera, col, Vector2(0, 0.02), Vector2(ux, 0.02), Vector2(ux, 0.10), Vector2(0, 0.10), Vector2(sem, 2.0 + luces))
 		pared.append_array([a0 + z, b0 + z, b0 + y, a0 + z, b0 + y, a0 + y])
@@ -92,8 +104,8 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			continue
 		if tipo != 1 and tipo != 2:
 			ConstructorCelda._franja(detalle, a0, b0, fuera, y0 + cima - 0.35, y0 + cima + 0.12, 0.30, cima, liso * 1.15)
-		if pl > 1:
-			ConstructorCelda._franja(detalle, a0, b0, fuera, y0 + 3.42, y0 + 3.62, 0.14, 3.5, liso * 1.1)
+		if ple > 1:
+			ConstructorCelda._franja(detalle, a0, b0, fuera, ye + alza + 0.22, ye + alza + 0.42, 0.14, 3.5, liso * 1.1)
 		if huecos == 0:
 			continue
 		var ancho := largo / huecos
@@ -102,12 +114,12 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			var c := a + g * (w + 0.5) * ancho
 			var brillo := ConstructorCelda.luz(tex, clampf(c.x, 0, 200), clampf(c.y, 0, 200))
 			var r := azar(sem * 977 + k * 53 + w)
-			if pl > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
+			if ple > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
 				var lona: Color = ConstructorCelda.LONAS[(sem + w / 3) % ConstructorCelda.LONAS.size()]
-				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, y0, c.y)), Color(brillo, lona.r * 1.6, lona.g * 1.6, lona.b * 1.6)])
+				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, ye + alza - PISO, c.y)), Color(brillo, lona.r * 1.6, lona.g * 1.6, lona.b * 1.6)])
 			if (estilo == 1 or estilo == 3) and (w + sem) % 2 == 0 and balcones.size() < 160:
-				for f in range(1, mini(pl, 4)):
-					balcones.append([Transform3D(giro, Vector3(c.x, y0 + 0.4 + PISO * f + 0.02, c.y)), Color(brillo * 0.5, 1, 1, 1)])
+				for f in range(1, mini(ple, 4)):
+					balcones.append([Transform3D(giro, Vector3(c.x, ye + 0.4 + alza * f + 0.02, c.y)), Color(brillo * 0.5, 1, 1, 1)])
 	# ---------------------------------------------------------------- cubierta
 	var techo := y0 + cima
 	var suelo_col: Color = AZOTEA[sem % AZOTEA.size()] if int(e[7]) < 0 or n > 4 else Color(0.36, 0.34, 0.31, 0.0)

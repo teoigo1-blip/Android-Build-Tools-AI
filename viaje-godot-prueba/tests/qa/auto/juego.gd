@@ -26,6 +26,8 @@ func _ready() -> void:
 	var solo := OS.get_environment("SOLO")
 	if solo == "" or solo.contains("bordillo"):
 		await bordillos()
+	if solo == "" or solo.contains("giro"):
+		await giros()
 	if solo == "" or solo.contains("acera"):
 		await acera()
 	if solo == "" or solo.contains("carrera"):
@@ -82,6 +84,118 @@ func bordillos() -> void:
 			m.set_physics_process(true)
 			n += 1
 	ok("los bordillos no dejan salir de la calle", salidas == 0, "%d intentos, %d salidas, máximo %.1f m más allá del borde" % [n, salidas, peor])
+
+# Entrar en bocacalles a buen paso: el jugador pulsa el lado unos metros antes y suelta al quedar enfilado.
+func giros() -> void:
+	var c: CocheArcade = m.coche
+	var g: Grafo = m.grafo
+	var casos := []
+	for k in g.a.size():
+		if casos.size() >= 24:
+			break
+		var via := k * 2
+		if g.clase[k] < 2 or g.clase[k] > 5 or absf(g.nodos[g.a[k]].x) > 1600 or absf(g.nodos[g.a[k]].z) > 1600 or hash(k) % 3:
+			continue
+		var n := g.extremo(via, true)
+		if g.salidas[n].size() < 3 or casos.any(func(q): return g.nodos[q[1]].distance_to(g.nodos[n]) < 120.0):
+			continue
+		# hay que llegar recto desde al menos 45 m
+		var ini := via
+		var largo := g.largo(via)
+		var bien := true
+		while largo < 48.0 and bien:
+			bien = false
+			for j in g.incidentes(g.extremo(ini, false)):
+				for v in [j * 2, j * 2 + 1]:
+					if g.extremo(v, true) == g.extremo(ini, false) and v >> 1 != ini >> 1 and (g.unico[j] == 0 or v & 1 == 0) and g.direccion(v).dot(g.direccion(via)) > 0.97 and not bien:
+						ini = v
+						largo += g.largo(v)
+						bien = true
+		if not bien:
+			continue
+		var d := g.direccion(via)
+		var der := Vector3(-d.z, 0, d.x)
+		for v in g.salidas[n]:
+			var w := atan2(g.direccion(v).dot(der), g.direccion(v).dot(d))
+			if v >> 1 != k and absf(w) > 1.1 and absf(w) < 2.0 and g.largo(v) > 25.0:
+				casos.append([ini, n, v, signf(w), largo])
+				break
+	var golpes := [0]
+	var oir := func(contra, _p, _n, borde):
+		golpes[0] += 1 if contra > 1.5 else 0
+		if contra > 1.5 and m.ayuda.nivel == 1 and OS.has_environment("VER"):
+			var y: GiroCalle = m.ayuda.giro
+			print("   golpe ", snappedf(contra, 0.1), " bordillo ", borde, " v ", snappedf(c.vel, 0.1), " activo ", y.activo, " k ", y._k, "/", y._ini, "-", y._fin, " vc ", snappedf(y.v_curva, 0.1), " giro ", snappedf(c.in_giro, 0.1))
+	c.choque.connect(oir)
+	var antes: int = m.ayuda.nivel
+	var datos := {}
+	var casos_mal := {}
+	for nivel in [0, 1]:
+		m.ayuda.nivel = nivel
+		golpes[0] = 0
+		var entra := 0
+		var vmed := 0.0
+		var tirones := 0.0
+		for q in casos:
+			var via: int = q[0]
+			var nodo: Vector3 = g.nodos[q[1]]
+			m.conductor = func(): c.in_gas = 0.0
+			var ds := g.direccion(via)
+			m.reaparecer_en(g.punto_carril(via, 0 if q[3] < 0 else 9, maxf(0.0, q[4] - 60.0)), atan2(ds.x, ds.z), "prueba")
+			await pasos(20)
+			var espera := 0
+			while (not m.mundo.lista(m.mundo.a_absoluta(c.global_position)) or m.mundo.ocupado()) and espera < 900:
+				espera += 1
+				await get_tree().physics_frame
+			c.v = c.frente() * 15.0
+			var dir := g.direccion(q[2])
+			var st := {"pulsa": false, "ya": false}
+			m.conductor = func():
+				var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+				var cerca := Vector2(p.x - nodo.x, p.z - nodo.z).length()
+				var enfilado := absf(wrapf(atan2(dir.x, dir.z) - c.rumbo, -PI, PI))
+				if cerca < 19.0 and not st["ya"]:
+					st["pulsa"] = true
+				if st["pulsa"] and enfilado < 0.30:
+					st["pulsa"] = false
+					st["ya"] = true
+				c.in_gas = 1.0 if c.vel < 14.0 else 0.0
+				c.in_freno = 0.0
+				c.in_nitro = false
+				c.in_giro = q[3] if st["pulsa"] else 0.0
+				m.ayuda.aplicar(c, null, 0.0, 1.0 / 60.0)
+			var bien := false
+			var vmin := 99.0
+			var r0 := c.rumbo
+			var w0 := 0.0
+			for i in 60 * 7:
+				await get_tree().physics_frame
+				var w1 := wrapf(c.rumbo - r0, -PI, PI) * 60.0
+				tirones += absf(w1 - w0)
+				w0 = w1
+				r0 = c.rumbo
+				if nivel == 1 and i % 12 == 0 and OS.has_environment("TRAZA"):
+					print("    i ", i, " p ", (m.mundo.a_absoluta(c.global_position) - nodo).snapped(Vector3(0.1, 0.1, 0.1)), " v ", snappedf(c.vel, 0.1), " activo ", m.ayuda.giro.activo, " tope ", snappedf(c.tope_giro, 0.1), " pulsa ", st["pulsa"], " g ", snappedf(c.in_giro, 0.1), " via ", m.ayuda._via >> 1, " sal ", m.ayuda.giro.via_salida >> 1, " d ", snappedf(m.ayuda._d, 0.1))
+				if st["pulsa"]:
+					vmin = minf(vmin, c.vel)
+				var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+				var o := p - nodo
+				if o.dot(dir) > 18.0:
+					bien = absf(o.dot(Vector3(-dir.z, 0, dir.x))) < g.ancho[q[2] >> 1] / 2.0 + 0.5
+					break
+			if OS.has_environment("VER"):
+				print("  nivel ", nivel, " en ", nodo, " lado ", q[3], " entra ", bien, " vmin ", snappedf(vmin * 3.6, 1), " golpes ", golpes[0], " ", g.nombres[g.nombre[q[2] >> 1]])
+			if vmin > 98.0:
+				casos_mal[via] = true      # no se llega al cruce en línea recta: no cuenta
+				continue
+			entra += 1 if bien else 0
+			vmed += minf(vmin, 15.0) * 3.6 / casos.size()
+		datos[nivel] = [entra, golpes[0], vmed, tirones / casos.size()]
+	c.choque.disconnect(oir)
+	casos = casos.filter(func(q): return not casos_mal.has(q[0]))
+	m.ayuda.nivel = antes
+	m.conductor = Callable()
+	ok("la ayuda mete el coche en la bocacalle", casos.size() >= 12 and datos[1][0] >= casos.size() * 0.9 and datos[1][1] < datos[0][1], "%d cruces; sin ayuda entra en %d con %d golpes; con ayuda en %d con %d golpes, a %.0f km/h de media" % [casos.size(), datos[0][0], datos[0][1], datos[1][0], datos[1][1], datos[1][2]])
 
 # Despacio se puede subir a la acera para dar la vuelta; circular por ella, no.
 func acera() -> void:

@@ -20,15 +20,19 @@ var _cerrojo := Mutex.new()
 var _mallas := {}
 var _mat_props: ShaderMaterial
 var _mat_halo: ShaderMaterial
+var _mat_halo_campo: ShaderMaterial
+var _mat_campo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
 var etapas_ms := PackedFloat32Array()      # duración de cada etapa de montaje, para QA
-const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0}
+const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0}
 
 func preparar(al: Almacen) -> void:
 	almacen = al
 	_mat_props = Materiales.props()
 	_mat_halo = Materiales.halo()
+	_mat_halo_campo = Materiales.crear("halo", {"tono": Vector3(0.80, 0.92, 1.0), "tam": 1.25})
+	_mat_campo = Materiales.crear("campo", {"ruido": Materiales.tex("ruido")})
 	_mat_estela = Materiales.estela()
 	_quad.size = Vector2.ONE
 	for n in ALCANCE:
@@ -161,6 +165,8 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		_malla(nodo, d["suelo"], d["mats"][0]))
 	if d["hay"]["via"]:
 		_cola.append(func(): _malla(nodo, d["via"], d["mats"][1]))
+	if d["hay"]["campo"]:
+		_cola.append(func(): _malla(nodo, d["campo"], _mat_campo))
 	if d["hay"]["detalle"]:
 		_cola.append(func(): _malla(nodo, d["detalle"], d["mats"][0], 190.0))
 	if d["hay"]["muro"]:
@@ -172,7 +178,8 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 			_cola.append(_solido.bind(nodo, caras.slice(k, k + CARAS_POR_ETAPA * 3), q[1]))
 	_cola.append(func(): _objetos(nodo, d["objetos"], ["farola", "chevron", "arbol"]); _luces(nodo, d["objetos"]["farola"]))
 	_cola.append(func():
-		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon"])
+		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo"])
+		_luces_campo(nodo, d["objetos"]["foco_campo"])
 		vivas[id]["completa"] = true
 		Eventos.celda_cargada.emit(id))
 
@@ -212,6 +219,13 @@ func _luces(nodo: Node3D, farolas: Array) -> void:
 	_repetir(nodo, _quad, _mat_halo, cabezas, 420.0)
 	_repetir(nodo, _quad, _mat_estela, cabezas, 150.0)
 
+func _luces_campo(nodo: Node3D, focos: Array) -> void:
+	var cabezas := []
+	for f in focos:
+		for x in [-1.1, 0.0, 1.1]:
+			cabezas.append([Transform3D(Basis.IDENTITY, (f[0] as Transform3D) * Vector3(x, 15.1, 0.5)), Color.WHITE])
+	_repetir(nodo, _quad, _mat_halo_campo, cabezas, 480.0)
+
 func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: float) -> void:
 	if donde.is_empty():
 		return
@@ -233,7 +247,7 @@ func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: f
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# el alcance se mide al centro de la celda: se suma su radio
 	mi.visibility_range_end = alcance + 100.0
-	if mat == _mat_halo or mat == _mat_estela:
+	if mat == _mat_halo or mat == _mat_halo_campo or mat == _mat_estela:
 		mi.extra_cull_margin = 14.0
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	nodo.add_child(mi)

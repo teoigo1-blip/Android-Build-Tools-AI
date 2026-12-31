@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-6
+# Contratos y tabla de control · nocturna-7
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-4` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-5` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -49,3 +49,6 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 `godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.
 - Acera (`gameplay/acera.gd`): por debajo de 18 km/h el bordillo se puede subir; arriba el tope es 13 km/h y, a los 13 m recorridos o 14 s, el coche vuelve a la calzada. En carrera no se puede subir.
 - Patrullas: Policía Nacional en calles urbanas de la capital y la costa, Guardia Civil en el resto (`Policia.cuerpo_en`). Rotulación en `herramientas/texturas/patrullas.py`.
+- Campos de fútbol: `cp` = [cx, cz, eje x, eje z, largo, ancho, superficie (0 césped, 1 artificial, 2 tierra, 3 pista), focos, vértices, índices]; `po` porterías y `fo` focos = [x, z, cota, giro, escala]. Salen de `leisure=pitch` con `sport` de fútbol.
+- La Rosaleda (`hitos`, id `rosaleda`): `herramientas/city-3d/tools/landmarks/models/estadio-la-rosaleda.ts` y `herramientas/modelos/estadio/exportar.ts`.
+- Giro asistido (`gameplay/giro_calle.gd`): al pulsar hacia una bocacalle a menos de 70 m, el coche frena lo que pide la curva (7,5 m/s² laterales) y la traza hasta el carril de salida. Se cancela al soltar antes de entrar, al contravolantear, con nitro o derrapando. No actúa en carrera ni con la ayuda en «No».
