@@ -30,7 +30,7 @@ func _process(dt: float) -> bool:
 	var modo := q[2] if q.size() > 2 else "normal"
 	if t >= float(q[0]):
 		espera += 1
-		RenderingServer.render_loop_enabled = true
+		RenderingServer.render_loop_enabled = espera > -6
 		if modo == "derrape" or modo == "nitro":
 			m.automatico = false
 			m.hud.bloqueado = false
@@ -40,6 +40,15 @@ func _process(dt: float) -> bool:
 			m.coche.in_giro = 0.75 if modo == "derrape" else 0.0
 			m.coche.in_nitro = modo == "nitro"
 			m.coche.in_freno = 1.0 if modo == "derrape" and espera > 14 and espera < 24 else 0.0
+		if modo.begins_with("en_") and espera == 1:      # en_x_z: salta a ese punto de la ciudad
+			var v := modo.split("_")
+			m.reaparecer_en(Vector3(float(v[1]), 0, float(v[2])), 0.0, "captura")
+			m.reaparecer("captura")
+			m.piloto.nueva(m.ruta_a(0, true))
+			espera = -400
+			q[2] = "ya"
+			plan[0] = q
+			RenderingServer.render_loop_enabled = false
 		if modo == "garaje" and espera == 1:
 			m._al_pulsar("garaje")
 		if modo == "cerca" or modo == "trasera" or modo == "alto":

@@ -33,6 +33,7 @@ func _todo() -> void:
 	while not m.listo:
 		await get_tree().process_frame
 	m.trafico.activo = false
+	m.trafico._rng.seed = 11
 	m.set_physics_process(false)
 	base()
 	await contrato()
@@ -211,6 +212,7 @@ func recorrido() -> void:
 	var s: Array = m._punto_salida()
 	m.reaparecer_en(s[0], s[1], "prueba")
 	m.automatico = true
+	m.encadena = false
 	m.piloto.tope = 30.0
 	var saltos := [0]
 	Eventos_origen(saltos)

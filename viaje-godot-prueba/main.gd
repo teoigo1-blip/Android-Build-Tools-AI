@@ -19,6 +19,7 @@ var prueba := PruebaFps.new()
 var listo := false
 var automatico := true
 var destino := -1
+var encadena := true             # el autopiloto elige otra ruta al llegar
 var _t_calle := 0.0
 var _t_ruta := 0.0
 var _seguro := Vector3.ZERO
@@ -183,7 +184,7 @@ func _physics_process(dt: float) -> void:
 		automatico = false
 	if automatico:
 		piloto.manda(coche, dt)
-		if piloto.terminado():
+		if encadena and piloto.terminado():
 			piloto.nueva(ruta_a(randi() % DESTINOS.size(), true))
 	elif hud.bloqueado:
 		coche.in_giro = 0.0
