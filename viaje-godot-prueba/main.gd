@@ -1,5 +1,5 @@
 extends Node3D
-# Prueba de motor: Alameda Principal y Paseo del Parque de noche, con el mismo coche del juego nativo.
+# Prueba de motor: Alameda Principal y Paseo del Parque de noche, con un coche, palmeras y farolas propios modelados con Sculta.
 
 var datos: Dictionary
 var rng := RandomNumberGenerator.new()
@@ -206,6 +206,35 @@ func _multi(mesh: Mesh, material: Material, donde: Array) -> void:
 	mi.material_override = material
 	add_child(mi)
 
+# Devuelve las piezas (malla, transformación y material) de un modelo hecho con Sculta.
+func _piezas(ruta: String) -> Array:
+	var raiz: Node3D = load(ruta).instantiate()
+	var salida := []
+	var cola := [[raiz, Transform3D()]]
+	while not cola.is_empty():
+		var par: Array = cola.pop_back()
+		var n: Node = par[0]
+		var t: Transform3D = par[1]
+		if n is Node3D:
+			t = t * n.transform
+		if n is MeshInstance3D:
+			salida.append([n.mesh, t, n.mesh.surface_get_material(0)])
+		for h in n.get_children():
+			cola.append([h, t])
+	raiz.free()
+	return salida
+
+func _repetir(ruta: String, donde: Array) -> void:
+	for pieza in _piezas(ruta):
+		var base: StandardMaterial3D = pieza[2]
+		var material: Material
+		if base.emission_enabled:
+			base.emission_energy_multiplier = 3.0
+			material = base
+		else:
+			material = _liso(base.albedo_color, base.roughness)
+		_multi(pieza[0], material, donde.map(func(x): return x * pieza[1]))
+
 func _copa() -> ArrayMesh:
 	var esfera := SphereMesh.new()
 	esfera.radius = 1.0
@@ -226,8 +255,16 @@ func _copa() -> ArrayMesh:
 func _arboles() -> void:
 	var troncos := []
 	var copas := []
+	var palmeras := []
+	var cual := 0
 	for q in datos["arboles"]:
 		var p := _p(q)
+		cual += 1
+		# uno de cada tres es palmera (reparto aproximado, OSM no dice la especie)
+		if cual % 3 == 0:
+			var k := rng.randf_range(0.85, 1.25)
+			palmeras.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(k, k, k)), Vector3(p.x, 0, p.y)))
+			continue
 		var e := rng.randf_range(0.8, 1.35)
 		troncos.append(Transform3D(Basis().scaled(Vector3(1, e, 1)), Vector3(p.x, 1.5 * e, p.y)))
 		copas.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(2.0, 1.6, 2.0) * e), Vector3(p.x, 3.9 * e, p.y)))
@@ -238,6 +275,7 @@ func _arboles() -> void:
 	t.radial_segments = 6
 	_multi(t, _liso(Color(0.16, 0.11, 0.07), 0.9), troncos)
 	_multi(_copa(), _liso(Color(0.1, 0.24, 0.09), 0.85), copas)
+	_repetir("res://modelos/palmera.glb", palmeras)
 
 func _degradado(colores: PackedColorArray, puntos: PackedFloat32Array) -> GradientTexture2D:
 	var g := Gradient.new()
@@ -329,25 +367,11 @@ func _farolas() -> void:
 				lado = -lado
 			falta -= largo
 	var palos := []
-	var cabezas := []
 	var halos := []
 	for f in farolas:
-		palos.append(Transform3D(Basis(), Vector3(f.x, 3.0, f.z)))
-		cabezas.append(Transform3D(Basis(), f))
-		halos.append(Transform3D(Basis(), f))
-	var palo := CylinderMesh.new()
-	palo.top_radius = 0.06
-	palo.bottom_radius = 0.1
-	palo.height = 6.0
-	palo.radial_segments = 6
-	_multi(palo, _mat(Color(0.05, 0.055, 0.065), 0.4, 0.7), palos)
-	var caja := BoxMesh.new()
-	caja.size = Vector3(0.5, 0.18, 0.5)
-	var encendida := _mat(Color(1, 0.72, 0.42))
-	encendida.emission_enabled = true
-	encendida.emission = Color(1, 0.72, 0.42)
-	encendida.emission_energy_multiplier = 4.0
-	_multi(caja, encendida, cabezas)
+		palos.append(Transform3D(Basis().scaled(Vector3(1.4, 1.4, 1.4)), Vector3(f.x, 0, f.z)))
+		halos.append(Transform3D(Basis(), Vector3(f.x, 5.5, f.z)))
+	_repetir("res://modelos/farola.glb", palos)
 	var q := QuadMesh.new()
 	q.size = Vector2(3.6, 3.6)
 	_multi(q, _aditivo(Color(1, 0.62, 0.3, 0.55), true), halos)
@@ -368,53 +392,39 @@ func _farolas() -> void:
 		luces.append(o)
 
 func _coche() -> void:
-	var f := FileAccess.get_file_as_bytes("res://datos/coche.bin").to_float32_array()
-	var partes := {}
-	for t in range(0, f.size(), 36):
-		var m := int(f[t + 11] + 0.5)
-		if not partes.has(m):
-			partes[m] = _st()
-		var st: SurfaceTool = partes[m]
-		var a := Vector3(f[t], f[t + 1], f[t + 2])
-		var b := Vector3(f[t + 12], f[t + 13], f[t + 14])
-		var c := Vector3(f[t + 24], f[t + 25], f[t + 26])
-		var media := Vector3(f[t + 3] + f[t + 15] + f[t + 27], f[t + 4] + f[t + 16] + f[t + 28], f[t + 5] + f[t + 17] + f[t + 29])
-		var orden := [0, 1, 2] if (b - a).cross(c - a).dot(media) <= 0 else [0, 2, 1]
-		for k in orden:
-			var i: int = t + k * 12
-			st.set_normal(Vector3(f[i + 3], f[i + 4], f[i + 5]).normalized())
-			st.set_color(Color(f[i + 6], f[i + 7], f[i + 8]))
-			st.add_vertex(Vector3(f[i], f[i + 1], f[i + 2]))
-	for m in partes:
-		var mat := _mat(Color.WHITE, 0.55)
-		mat.vertex_color_use_as_albedo = true
-		mat.vertex_color_is_srgb = true
-		match m:
-			6, 16:
-				mat.metallic = 0.65
-				mat.roughness = 0.28
+	for pieza in _piezas("res://modelos/coche.glb"):
+		var mat: StandardMaterial3D = pieza[2].duplicate()
+		match mat.resource_name:
+			"pintura":
+				mat.metallic = 0.7
+				mat.roughness = 0.24
 				mat.clearcoat_enabled = true
 				mat.clearcoat = 1.0
-				mat.clearcoat_roughness = 0.04
-			18:
-				mat.metallic = 1.0
-				mat.roughness = 0.05
-			7:
-				mat.metallic = 0.6
-				mat.roughness = 0.03
-			26:
-				mat.roughness = 0.92
-			27:
-				mat.metallic = 1.0
-				mat.roughness = 0.22
-			28, 29, 8:
-				mat.emission_enabled = true
-				mat.emission = Color(1, 0.04, 0.02) if m == 28 else Color(1, 0.93, 0.8)
-				mat.emission_energy_multiplier = 2.5 if m == 28 else (4.0 if m == 29 else 1.5)
+				mat.clearcoat_roughness = 0.03
+			"cristal":
+				mat.metallic = 0.8
+				mat.roughness = 0.02
+			"faro":
+				mat.emission_energy_multiplier = 3.0
+			"piloto":
+				mat.emission_energy_multiplier = 2.5
 		var mi := MeshInstance3D.new()
-		mi.mesh = partes[m].commit()
+		mi.mesh = pieza[0]
+		mi.transform = pieza[1]
 		mi.material_override = mat
 		coche.add_child(mi)
+	# luces que solo acompañan al coche, para que la carrocería no se pierda en la noche
+	for d in [[Vector3(2.6, 3.0, -2.5), Color(0.55, 0.68, 1.0), 3.5], [Vector3(-2.8, 2.4, 1.5), Color(1.0, 0.75, 0.5), 3.0]]:
+		var o := OmniLight3D.new()
+		o.position = d[0]
+		o.light_color = d[1]
+		o.light_energy = d[2]
+		o.omni_range = 7.0
+		o.light_cull_mask = 2
+		coche.add_child(o)
+	for h in coche.get_children():
+		if h is MeshInstance3D:
+			h.layers = 3
 	var sombra := _aditivo(Color(0, 0, 0, 0.85))
 	sombra.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	sombra.albedo_texture = _degradado([Color(1, 1, 1, 1), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)], [0.0, 0.55, 1.0])
@@ -583,11 +593,11 @@ func _process(dt: float) -> void:
 
 func _colocar_camara(k: float) -> void:
 	var atras := Vector3(sin(rumbo), 0, cos(rumbo))
-	var quiero := pos - atras * 6.6 + Vector3(0, 2.6, 0)
-	var libre := 6.6
+	var quiero := pos - atras * 5.6 + Vector3(0, 2.15, 0)
+	var libre := 5.6
 	while libre > 2.0 and _dentro(Vector2(quiero.x, quiero.z)):
 		libre -= 0.8
-		quiero = pos - atras * libre + Vector3(0, 2.6 + (6.6 - libre) * 0.5, 0)
+		quiero = pos - atras * libre + Vector3(0, 2.15 + (5.6 - libre) * 0.5, 0)
 	camara.position = camara.position.lerp(quiero, k) if camara.is_inside_tree() else quiero
 	if camara.is_inside_tree():
-		camara.look_at(pos + atras * 7.0 + Vector3(0, 1.2, 0))
+		camara.look_at(pos + atras * 7.0 + Vector3(0, 0.95, 0))
