@@ -18,7 +18,7 @@ AREAS = {("natural", "beach"): "a", ("natural", "water"): "w", ("waterway", "riv
 # talleres (t), concesionarios (c) y gasolineras (g) para el juego: solo se guarda la posición, no el nombre del negocio
 NEGOCIOS = {("shop", "car_repair"): "t", ("shop", "tyres"): "t", ("shop", "car"): "c", ("amenity", "fuel"): "g"}
 HITOS = ("Catedral de", "Alcazaba", "Gibralfaro", "La Farola", "Farola de", "La Malagueta", "Plaza de Toros", "Plaza de toros", "Teatro Romano", "María Zambrano", "La Rosaleda", "Castillo Sohail", "Castillo de Sohail")
-d = {"partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
+d = {"campos": [], "partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
 
 
 class Limite(osmium.SimpleHandler):
@@ -81,6 +81,8 @@ for o in fp:
         d["hitos"].append((n_, p, {k.k: k.v for k in t}))
     if t.get("historic") in ("castle", "fort") and "building" not in t and len(p) > 4 and p[0] == p[-1]:
         d["castillos"].append((n_, p))
+    if t.get("leisure") == "pitch" and len(p) > 3 and any(k in t.get("sport", "") for k in ("soccer", "futsal", "football", "futbol")):
+        d["campos"].append((p, {k.k: k.v for k in t if k.k in ("sport", "surface", "lit", "covered", "indoor", "layer")})); continue
     if "building:part" in t and "building" not in t and len(p) > 3:
         d["partes"].append((p, {k.k: k.v for k in t if k.k in CASA}, o.id, [])); continue
     if t.get("highway") in CLASES:

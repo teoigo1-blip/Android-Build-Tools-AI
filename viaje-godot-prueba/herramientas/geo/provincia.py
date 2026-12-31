@@ -360,6 +360,13 @@ def hitos():
             h["muralla"] = [[round(a, 1), round(float(mdt([a], [b])[0]), 1), round(b, 1)] for a, b in list(q.exterior.coords)[:-1]]
             log("     muralla", len(h["muralla"]), "vértices, cotas", min(m[1] for m in h["muralla"]), max(m[1] for m in h["muralla"]))
         out.append(h)
+    # La Rosaleda: planta, giro y alturas del modelo de city-3d (OpenStreetMap w146539049); la malla se modela con esa misma herramienta
+    x0, z0 = xz((-4.42656, 36.73479)); cx, cz, tu = x0 + 1.2, z0 + 60.6, math.atan2(.9975, -.07); pl = []
+    for k in range(48):
+        a = k / 48 * 2 * math.pi; u, w = (math.copysign(abs(f(a)) ** (1 / 3), f(a)) * m / 2 for f, m in ((math.cos, 181.5), (math.sin, 131.4)))
+        pl.append((cx + u * math.cos(tu) - w * math.sin(tu), cz + u * math.sin(tu) + w * math.cos(tu)))
+    g = Polygon(pl); a, b = zip(*pl); y = round(max(float(np.median(mdt(a, b))), 0.5), 2)
+    out.append({"id": "rosaleda", "x": round(x0, 1), "z": round(z0, 1), "y": y, "giro": 0, "corto": 131.4, "largo": 181.5, "g": g, "planta": [[round(q, 1) for q in p] for p in pl]}); log("  rosaleda", round(cx), round(cz), "cota", y)
     # los demás castillos de la provincia: su perímetro real con torres
     vistos = [(h["x"], h["z"]) for h in out]; n = 0
     for nom, p in sorted(D["castillos"], key=lambda e: -len(e[1])):
@@ -378,9 +385,43 @@ def hitos():
 
 
 HITOS = hitos()
-quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros")]
+quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda")]
 fuera_ = [k for k, c in enumerate(casas) if any(q.contains(c[0].centroid) for q in quita)]
 quien = {j: k for j, k in quien.items() if k not in set(fuera_)}
+# ---------------------------------------------------------------- campos de fútbol
+SUP = {"grass": 0, "artificial_turf": 1, "artificial_grass": 1, "dirt": 2, "sand": 2, "ground": 2, "gravel": 2, "fine_gravel": 2, "compacted": 2, "clay": 2, "earth": 2, "unpaved": 2}
+CAMPOS = []; ROSA = next(h for h in HITOS if h["id"] == "rosaleda")
+
+
+def campo(q, t):
+    """Rectángulo de juego alrededor del contorno de OpenStreetMap, con su eje largo, como hace city-3d en pitches.ts."""
+    r = q.minimum_rotated_rectangle
+    if r.geom_type != "Polygon" or q.area < r.area * .8:
+        return
+    e = list(r.exterior.coords); a, b = (e[1][0] - e[0][0], e[1][1] - e[0][1]), (e[2][0] - e[1][0], e[2][1] - e[1][1]); a, b = (a, b) if math.hypot(*a) > math.hypot(*b) else (b, a)
+    L, W = math.hypot(*a), math.hypot(*b)
+    if not (20 < L < 135 and 11 < W < 95) or L > W * 2.6:
+        return
+    c = r.centroid; x, z = zip(*(e[:4] + [(c.x, c.y)])); s = t.get("surface", "")
+    CAMPOS.append({"q": r, "c": (c.x, c.y), "u": (a[0] / L, a[1] / L), "L": L, "W": W, "y": max(float(np.mean(mdt(x, z))), 0.4), "tipo": SUP.get(s, 3 if s else 1 if L > 55 else 3), "luz": t.get("lit") != "no", "est": False})
+
+
+for p, t in D["campos"]:
+    q = Polygon([xz(u) for u in p]).buffer(0)
+    if not q.is_empty and q.geom_type == "Polygon" and limite.contains(q.centroid) and t.get("covered") != "yes" and t.get("indoor") != "yes":
+        campo(q, t)
+# varios trazados sobre el mismo césped: manda el grande
+CAMPOS.sort(key=lambda c: -c["L"] * c["W"]); ok_ = []; arb_ = STRtree([c["q"] for c in CAMPOS])
+for k, c in enumerate(CAMPOS):
+    if not any(j < k and j in ok_ and CAMPOS[j]["q"].intersection(c["q"]).area > .12 * c["q"].area for j in sorted(arb_.query(c["q"]))):
+        ok_.append(k)
+CAMPOS = [CAMPOS[k] for k in ok_]
+if not any(ROSA["g"].contains(Point(c["c"])) for c in CAMPOS):
+    log("La Rosaleda no tiene el campo dibujado: se pone el reglamentario")
+CAMPOS = [c for c in CAMPOS if not ROSA["g"].contains(Point(c["c"]))]; g_ = ROSA["g"].centroid
+u_ = (-.07 / math.hypot(.07, .9975), .9975 / math.hypot(.07, .9975)); w_ = (-u_[1], u_[0])
+CAMPOS.append({"q": Polygon([(g_.x + u_[0] * a * 52.5 + w_[0] * b * 34, g_.y + u_[1] * a * 52.5 + w_[1] * b * 34) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]), "c": (g_.x, g_.y), "u": u_, "L": 105.0, "W": 68.0, "y": ROSA["y"], "tipo": 0, "luz": True, "est": True})
+ARB_F = STRtree([c["q"] for c in CAMPOS]); log("campos de fútbol", len(D["campos"]), "en el mapa,", len(CAMPOS), "puestos; grandes", sum(c["L"] > 80 for c in CAMPOS))
 casas = [c + (k,) for k, c in enumerate(casas) if k not in set(fuera_)]; ARB_C = STRtree([c[0] for c in casas])
 
 
@@ -493,6 +534,10 @@ def tesela(tij):
         w = np.where(ok, 1 / np.maximum(e, 0.5) ** 4, 0); sw = w.sum(1); zc = np.where(sw > 0, (w * mz[j]).sum(1) / np.maximum(sw, 1e-12), 0)
         f = np.clip(1 - (e.min(1) - 15) / 40, 0, 1); f = f * f * (3 - 2 * f)
         H = np.where(f.reshape(H.shape) > 0, zc.reshape(H.shape) * f.reshape(H.shape) + H * (1 - f.reshape(H.shape)), H)
+    # campos llanos, salvo donde mandan las calles
+    lejos_ = e.min(1).reshape(H.shape) > 15 if idx else np.ones_like(H, bool)
+    for i in ARB_F.query(amplia):
+        f_ = CAMPOS[i]; H[lejos_ & shapely.contains_xy((ROSA["g"] if f_["est"] else f_["q"]).buffer(9), X, Z)] = f_["y"]
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
@@ -656,7 +701,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": []})
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": []}); est_ = defaultdict(float)
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -823,7 +868,7 @@ def tesela(tij):
     # ---------------- vegetación
     def planta(x, z, tipo, esc):
         c = clave(x, z)
-        if mio(c) and len(cel[c]["t"]) < 60:
+        if mio(c) and len(cel[c]["t"]) < 60 and not len(ARB_F.query(Point(x, z), predicate="dwithin", distance=1.6)) and not ROSA["g"].contains(Point(x, z)):
             cel[c]["t"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), tipo, round(esc, 2)]); puestas[(int(x // 20), int(z // 20))].append((x, z))
 
     for i in ARB_A.query(dentro):
@@ -851,6 +896,21 @@ def tesela(tij):
                     if libre(x, z, MARGEN_ARBOL) and not en_casa(x, z, 0.5) and lejos(x, z, 2.5):
                         planta(x, z, 1, rng.uniform(0.95, 1.3))
                 s += 11
+    # ---------------- porterías y focos de los campos
+    for i in ARB_F.query(dentro):
+        f_ = CAMPOS[i]; (cx, cz), (ux, uz), L, W = f_["c"], f_["u"], f_["L"], f_["W"]; c = clave(cx, cz)
+        if not mio(c):
+            continue
+        est_["campos"] += 1; esc = 1.0 if L > 80 else .68 if L > 48 else .42
+        for s in (-1, 1):
+            x, z = cx + ux * s * (L / 2 - .6), cz + uz * s * (L / 2 - .6)
+            if libre(x, z, .5):
+                cel[c]["po"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(float(alt(x, z)), 2), round(math.atan2(-ux * s, -uz * s), 3), esc])
+        if f_["luz"] and not f_["est"]:
+            for a, b in ((-.3, -1), (.3, -1), (-.3, 1), (.3, 1)) if L > 34 else ((0, -1), (0, 1)):
+                m_ = W / 2 + (3.0 if L > 80 else 1.3); x, z = cx + ux * a * L - uz * b * m_, cz + uz * a * L + ux * b * m_
+                if libre(x, z, 1.0) and not en_casa(x, z, .5) and not len(ARB_F.query(Point(x, z), predicate="dwithin", distance=.5)):
+                    cel[c]["fo"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(float(alt(x, z)), 2), round(math.atan2(uz * b, -ux * b), 3), 1.0 if L > 80 else .62])
     # ---------------- chevrones
     for i, v in vs.items():
         L = lin[i]
@@ -968,7 +1028,7 @@ def tesela(tij):
             fx, fz, dx, dz = faro[i]; d = np.hypot(X - fx - dx * 1.6, Z - fz - dz * 1.6) / 19; luz += np.where(d < 1, (1 - d) ** 2, 0) * 0.95
         return np.dstack([(np.clip(luz, 0, 1) * 255).astype("u1"), verde, arena, np.asarray(w)])
 
-    sal = []; est = defaultdict(float)
+    sal = []; est = est_
     for i in range(TESELA):
         for j in range(TESELA):
             c = (ti * TESELA + i, tj * TESELA + j); r = (c[0] * CELDA, c[1] * CELDA, (c[0] + 1) * CELDA, (c[1] + 1) * CELDA); q = box(*r)
@@ -981,6 +1041,12 @@ def tesela(tij):
             d["h"] = (h * 100).round().astype(int).ravel().tolist()
             if boca is not None and boca.intersects(q):
                 t = shapely.polygons(TRI + np.array([r[0], r[1]])); d["x"] = np.nonzero(shapely.intersects(boca, t))[0].tolist()
+            cp = []
+            for k_ in ARB_F.query(q, predicate="intersects"):
+                f_ = CAMPOS[k_]; g_ = f_["q"].difference(calzada) if not calzada.is_empty else f_["q"]; v_, ix_ = triangular(g_, r) if not g_.is_empty else ([], [])
+                if ix_:
+                    cp.append([round(f_["c"][0] - r[0], 2), round(f_["c"][1] - r[1], 2), round(f_["u"][0], 4), round(f_["u"][1], 4), round(f_["L"], 1), round(f_["W"], 1), f_["tipo"], 1 if f_["luz"] else 0, v_, ix_])
+            d["cp"] = cp
             d = {k_: v_ for k_, v_ in d.items() if v_}
             tx = textura(*c); js = json.dumps(d, separators=(",", ":")).encode(); a = zlib.compress(js, 9); b = zlib.compress(tx.tobytes(), 9)
             sal.append((c[0], c[1], struct.pack("<III", len(js), len(a), tx.size) + a + b))
