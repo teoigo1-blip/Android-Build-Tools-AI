@@ -78,7 +78,7 @@ def zona_de(x, z):
         return "capital"
     if lon > -4.44 and lat < 36.98:
         return "axarquia"
-    if lon < -4.60 and lat < 36.62 + (lon + 4.6) * 0.22 + 0.03:
+    if lon < -4.53 and lat < 36.66 + (lon + 4.53) * 0.22:
         return "costa"
     if lon < -4.95 and lat < 36.93:
         return "ronda"
