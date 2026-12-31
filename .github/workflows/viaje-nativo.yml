@@ -1,49 +1,54 @@
-name: Viaje sonda
+name: Viaje nativo APK
 on:
+  workflow_dispatch:
   push:
-    paths: ['.github/workflows/viaje-nativo.yml']
+    paths:
+      - 'viaje-nativo/**'
+      - '.github/workflows/viaje-nativo.yml'
 jobs:
-  sonda:
+  apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { nombre: nueva, ref: 65d901f47fff339d4eced2606b726e513f69297e }
-          - { nombre: base36, ref: b6f133a5ce26b21b45ae2e34d14f4735fd129a30 }
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}' }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: cd viaje-nativo && gradle --no-daemon :app:assembleDebug
+      # misma firma entre compilaciones mientras dure la caché, para poder actualizar sin desinstalar
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: viaje-nativo-firma-debug
+      - run: cd viaje-nativo && gradle --no-daemon :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viaje-nativo-apk
+          path: viaje-nativo/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
       - name: Activar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Script
-        run: |
-          cat > /tmp/sonda.sh <<'FIN'
-          mkdir -p capturas
-          adb install -r viaje-nativo/app/build/outputs/apk/debug/app-debug.apk
-          adb shell settings put secure immersive_mode_confirmations confirmed
-          adb logcat -c
-          (adb logcat -v time > capturas/log.txt &)
-          adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true --ei hora 1
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 20; date +%T; adb get-state || break; timeout 30 adb exec-out screencap -p > capturas/c$i.png; done
-          true
-          FIN
-      - uses: reactivecircus/android-emulator-runner@v2
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Probar en emulador
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
-          script: sh /tmp/sonda.sh
-      - uses: actions/upload-artifact@v4
+          script: sh viaje-nativo/probar.sh
+      - name: Publicar capturas de la prueba
         if: always()
-        with: { name: 'sonda-${{ matrix.nombre }}', path: capturas }
+        run: |
+          [ -d capturas ] || exit 0
+          cp -r capturas /tmp/capturas
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan viaje-capturas
+          git rm -rqf .
+          rm -rf capturas && cp -r /tmp/capturas capturas
+          git add capturas
+          git commit -qm "Capturas de la prueba en emulador"
+          git push -f origin viaje-capturas
