@@ -4,17 +4,29 @@ on:
   push:
     paths: ['viaje-godot-prueba/herramientas/geo/**', '.github/workflows/viaje-godot-datos.yml']
 permissions: { contents: write }
+concurrency: { group: datos-malaga, cancel-in-progress: true }
 jobs:
-  sonda:
+  datos:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 120
     steps:
-      - run: |
-          set +e
-          curl -sSI -m 60 https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf | head -12
-          for u in "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCapabilities" "https://wcs-mdt.idee.es/mdt?service=WCS&version=2.0.1&request=GetCapabilities"; do
-            echo "== $u"; curl -sS -m 60 "$u" | grep -iE "CoverageId|Exception" | sort -u | head -20; done
-          for c in Elevacion4258_25 mdt25 Elevacion25830_25; do
-            echo "== $c"; curl -sS -m 90 -D - -o /tmp/x.tif "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage&coverageId=$c&format=image/tiff&subset=Lat(36.70,36.80)&subset=Long(-4.50,-4.40)" | grep -iE "HTTP|type"; ls -la /tmp/x.tif; file /tmp/x.tif; head -c 300 /tmp/x.tif | strings | head -5; done
-          curl -sSI -m 60 https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_W005_00_DEM/Copernicus_DSM_COG_10_N36_00_W005_00_DEM.tif | head -6
-          nproc; free -g | head -2; df -h / | tail -1
+      - uses: actions/checkout@v4
+      - run: pip install "shapely>=2.1" numpy scipy networkx pillow "mapbox_earcut<2" "osmium>=4" rasterio
+      - id: c
+        uses: actions/cache@v4
+        with: { path: provincia.pkl, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q osmium-tool >/dev/null
+          curl -sSfL -o a.pbf https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf; ls -la a.pbf
+          osmium extract -b -5.65,36.28,-3.74,37.32 -s smart -S types=any a.pbf -o zona.osm.pbf
+          osmium tags-filter a.pbf r/admin_level=6 -o limites.osm.pbf
+          python viaje-godot-prueba/herramientas/geo/extraer.py zona.osm.pbf limites.osm.pbf provincia.pkl
+      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida
+      - run: ls -la salida
+      # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view malaga-datos-2 >/dev/null 2>&1 || gh release create malaga-datos-2 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
+          gh release upload malaga-datos-2 salida/* --clobber
