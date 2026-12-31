@@ -1067,7 +1067,7 @@ def tesela(tij):
     for i in ARB_PI.query(dentro):
         q = PISC[i]; c_ = q.representative_point(); c = clave(c_.x, c_.y)
         if mio(c) and cerca_ is not None and cerca_.contains(c_) and not en_casa(c_.x, c_.y, .1) and (orilla is None or orilla.distance(q) > 0):
-            l = list(shapely.geometry.polygon.orient(Polygon(q.exterior), 1.0).coords)[:-1]
+            l = list(shapely.geometry.polygon.orient(Polygon(q.exterior), 1.0).exterior.coords)[:-1]
             if 3 <= len(l) <= 40 and len(cel[c]["pi"]) < 60:
                 cc = np.array(l); ix = [int(e) for e in mapbox_earcut.triangulate_float64(cc, np.array([len(cc)], dtype=np.uint32))]; est_["piscinas"] += 1
                 cel[c]["pi"].append([round(max(float(alt(*u)) for u in l) + .1, 2), [w for u in l for w in (round(u[0] - c[0] * CELDA, 1), round(u[1] - c[1] * CELDA, 1))], ix])
@@ -1222,7 +1222,7 @@ def tesela(tij):
             por[FIR[i][1]].append(FIR[i][0])
         for tp in (6, 4, 3, 0, 1, 7, 9, 8, 2):
             if por[tp]:
-                g = shapely.make_valid(unary_union(por[tp])).intersection(dentro).intersection(cerca_).difference(ocup.buffer(0)); g = unary_union([p for p in poligonos(g.simplify(.2)) if p.area > 1.5])
+                g = shapely.make_valid(unary_union(por[tp])).intersection(dentro).intersection(cerca_ if tp != 2 else huella.simplify(3).buffer(38, quad_segs=2)).difference(ocup.buffer(0)); g = unary_union([p for p in poligonos(g.simplify(.2)) if p.area > 1.5])
                 if not g.is_empty:
                     fir_[tp] = g if g.is_valid else g.buffer(0); ocup = unary_union([ocup, fir_[tp]])
     sal = []; est = est_
@@ -1319,7 +1319,10 @@ if __name__ == "__main__":
     with Pool(os.cpu_count()) as pool:
         for n, (t, (cs, e)) in enumerate(pool.imap_unordered(segura, tareas)):
             if e and "error" in e:
-                fallos += 1; log("ERROR", t, e["error"]); continue
+                fallos += 1; log("ERROR", t, e["error"])
+                if fallos > 6:
+                    pool.terminate(); sys.exit("demasiados errores")
+                continue
             for c in cs:
                 paq[zona_de((c[0] + .5) * CELDA, (c[1] + .5) * CELDA)].append(c)
             for k_, v_ in (e or {}).items():
