@@ -1,60 +1,44 @@
-name: Viaje sonda
+name: Viaje nativo APK
 on:
+  workflow_dispatch:
   push:
-    paths: ['.github/workflows/viaje-nativo.yml']
+    paths:
+      - 'viaje-nativo/**'
+      - '.github/workflows/viaje-nativo.yml'
 jobs:
-  sonda:
+  apk:
     runs-on: ubuntu-24.04
-    permissions: { contents: write }
-    timeout-minutes: 14
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { nombre: fotos, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}' }
-      - name: Variante
-        run: |
-          cat > /tmp/v.py <<'FIN'
-          p='viaje-nativo/app/src/main/java/es/javier/viaje/Dibujo.java'
-          s=open(p).read().replace('float r, float g, float b) {\n        GLES30.glUniform1i(u(progCalco','float r, float g, float b) {\n        if (tipo != 0) return;\n        GLES30.glUniform1i(u(progCalco')
-          open(p,'w').write(s)
-          FIN
-          python3 /tmp/v.py ${{ matrix.nombre }}
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: cd viaje-nativo && gradle --no-daemon -q :app:assembleDebug
+      # misma firma entre compilaciones mientras dure la caché, para poder actualizar sin desinstalar
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: viaje-nativo-firma-debug
+      - run: cd viaje-nativo && gradle --no-daemon :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viaje-nativo-apk
+          path: viaje-nativo/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
       - name: Activar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Script
-        run: |
-          cat > /tmp/sonda.sh <<'FIN'
-          adb install -r viaje-nativo/app/build/outputs/apk/debug/app-debug.apk
-          adb shell settings put secure immersive_mode_confirmations confirmed
-          adb logcat -c
-          (adb logcat -v time > /tmp/log.txt &)
-          mkdir -p capturas
-          adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true --ei hora 2 --ei coche 9 --ez carrera true
-          for i in 1 2 3 4; do sleep 30; adb get-state >/dev/null 2>&1 || break; timeout 40 adb exec-out screencap -p > capturas/noche$i.png; echo "VIVO $i"; done
-          adb shell am force-stop es.javier.viaje
-          adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true --ei hora 1 --ei coche 10 --ez nitro true
-          for i in 1 2 3; do sleep 35; adb get-state >/dev/null 2>&1 || break; timeout 40 adb exec-out screencap -p > capturas/nitro$i.png; echo "VIVO n$i"; done
-          true
-          FIN
-      - uses: reactivecircus/android-emulator-runner@v2
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Probar en emulador
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
-          script: sh /tmp/sonda.sh
+          script: sh viaje-nativo/probar.sh
       - name: Publicar capturas de la prueba
         if: always()
         run: |
@@ -62,7 +46,7 @@ jobs:
           cp -r capturas /tmp/capturas
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git checkout -f --orphan viaje-capturas
+          git checkout --orphan viaje-capturas
           git rm -rqf .
           rm -rf capturas && cp -r /tmp/capturas capturas
           git add capturas
