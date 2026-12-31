@@ -22,7 +22,7 @@ HITOS = ("Catedral de", "Alcazaba", "Gibralfaro", "La Farola", "Farola de", "La 
 OBJETOS = {("amenity", "bench"): "banco", ("amenity", "recycling"): "contenedor", ("amenity", "waste_disposal"): "contenedor", ("amenity", "fountain"): "fuente", ("highway", "bus_stop"): "marquesina",
            ("power", "tower"): "torre_electrica", ("man_made", "mast"): "antena", ("man_made", "communications_tower"): "antena", ("man_made", "water_tower"): "deposito", ("man_made", "chimney"): "chimenea",
            ("man_made", "crane"): "grua", ("historic", "monument"): "estatua", ("historic", "memorial"): "estatua", ("tourism", "artwork"): "estatua", ("leisure", "playground"): "juegos",
-           ("advertising", "billboard"): "valla_publi", ("shop", "kiosk"): "kiosco", ("amenity", "kiosk"): "kiosco", ("man_made", "flagpole"): "bandera", ("man_made", "lighthouse"): "faro", ("historic", "tower"): "torre_vigia"}
+           ("advertising", "billboard"): "valla_publi", ("shop", "kiosk"): "kiosco", ("amenity", "kiosk"): "kiosco", ("man_made", "flagpole"): "bandera", ("man_made", "lighthouse"): "faro", ("historic", "tower"): "torre_vigia", ("tower:type", "defensive"): "torre_vigia", ("tower:type", "watchtower"): "torre_vigia"}
 # superficies: tipo de firme
 FIRMES = {("highway", "pedestrian"): 0, ("place", "square"): 0, ("amenity", "parking"): 1, ("aeroway", "runway"): 1, ("aeroway", "taxiway"): 1, ("aeroway", "apron"): 7, ("aeroway", "helipad"): 7,
           ("leisure", "swimming_pool"): 5, ("leisure", "playground"): 6, ("leisure", "track"): 6, ("man_made", "pier"): 7, ("man_made", "breakwater"): 7, ("man_made", "groyne"): 7, ("man_made", "quay"): 7,
@@ -46,7 +46,7 @@ def mas_elementos(t, p, cerrado):
             d["lineas"].append((c, num_(t.get("height"), 0.0), p)); break
     if cerrado:
         for k, c in OBJETOS.items():
-            if t.get(k[0]) == k[1] and "building" not in t:
+            if t.get(k[0]) == k[1] and ("building" not in t or c in ("faro", "torre_vigia")):
                 d["objetos"].append((c, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p)), {k_.k: k_.v for k_ in t if k_.k in ("height", "direction", "name", "shelter")})); break
         for k, c in FIRMES.items():
             if t.get(k[0]) == k[1] and "building" not in t and not (k[1] == "parking" and t.get("parking") in ("underground", "multi-storey", "rooftop")):

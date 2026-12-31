@@ -307,6 +307,24 @@ de_reg = 0
 for k, (g, h, ide, t) in enumerate(casas):
     if h <= 0:
         h = catastro(g); de_reg += h > 0; casas[k] = (g, h, ide, t)
+# lo que está en el catastro y no en OpenStreetMap: se agrupan las piezas contiguas de igual altura
+if REG:
+    AO = STRtree([c[0] for c in casas]); G_ = np.array([g for g, _ in REG], dtype=object); O_ = np.array([c[0] for c in casas], dtype=object); cub = np.zeros(len(REG)); ar_ = shapely.area(G_)
+    for k in range(0, len(G_), 100000):
+        i_, j_ = AO.query(G_[k:k + 100000], predicate="intersects"); np.add.at(cub, i_ + k, shapely.area(shapely.intersection(G_[k + i_], O_[j_])))
+    falta = defaultdict(list)
+    for k in np.nonzero((ar_ > 9) & (cub < .12 * ar_))[0]:
+        c = G_[k].centroid
+        if MARCO.contains(c):
+            falta[(int(c.x // 400), int(c.y // 400), REG[k][1])].append(G_[k])
+    antes_ = len(casas)
+    for (_, _, h), gs in falta.items():
+        for u in poligonos(unary_union([g.buffer(.06, join_style="mitre") for g in gs])):
+            for q in [u] if u.area < 2500 else [w for g in gs if g.within(u) for w in poligonos(g)]:
+                q = Polygon(q.exterior, [r for r in q.interiors if Polygon(r).area > 9]).simplify(.25); q = q if q.is_valid else max(poligonos(q.buffer(0)), key=lambda w: w.area, default=None)
+                if q is not None and q.area > 16:
+                    casas.append((q, h / 2.5 * PISO, -10 ** 11 - int(abs(q.centroid.x) * 7919 + abs(q.centroid.y) * 104729), {}))
+    log("del catastro faltaban", len(casas) - antes_, "edificios de", int((cub < .12 * ar_).sum()), "piezas")
 log("alturas: OpenStreetMap", sum(1 for c in casas if altos(c[3])[1]), "catastro", de_reg, "estimadas", sum(1 for c in casas if c[1] <= 0))
 ARB_C = STRtree([c[0] for c in casas]); log(len(casas), "edificios")
 arboles = [(xz(q), i) for q, i in D["arboles"]]; pasos = [(xz(q), i) for q, i in D["pasos"]]
@@ -367,6 +385,26 @@ def hitos():
         pl.append((cx + u * math.cos(tu) - w * math.sin(tu), cz + u * math.sin(tu) + w * math.cos(tu)))
     g = Polygon(pl); a, b = zip(*pl); y = round(max(float(np.median(mdt(a, b))), 0.5), 2)
     out.append({"id": "rosaleda", "x": round(x0, 1), "z": round(z0, 1), "y": y, "giro": 0, "corto": 131.4, "largo": 181.5, "g": g, "planta": [[round(q, 1) for q in p] for p in pl]}); log("  rosaleda", round(cx), round(cz), "cota", y)
+    # plazas de toros, faros y torres vigía de la provincia
+    vis = [(h["x"], h["z"]) for h in out]; cuenta = defaultdict(int)
+    for n, p, t in D["hitos"]:
+        if "oros" in n and len(p) > 3:
+            g = Polygon([xz(q) for q in p]).buffer(0); c = g.centroid
+            if not g.is_empty and 900 < g.area < 9500 and g.area > .7 * g.minimum_rotated_rectangle.area and limite.contains(c) and all(math.dist((c.x, c.y), v) > 200 for v in vis):
+                l_ = 2 * math.sqrt(g.area / math.pi); vis.append((c.x, c.y)); cuenta["plaza de toros"] += 1
+                out.append({"id": "plaza_toros", "nombre": n, "x": round(c.x, 1), "z": round(c.y, 1), "y": round(max(float(mdt([c.x], [c.y])[0]), .5), 1), "giro": 0, "corto": round(l_, 1), "largo": round(l_, 1), "g": g})
+    for tipo, q, t in D["objetos"]:
+        if tipo in ("faro", "torre_vigia"):
+            x, z = xz(q)
+            if limite.contains(Point(x, z)) and all(math.dist((x, z), v) > 120 for v in vis):
+                vis.append((x, z)); cuenta[tipo] += 1; al = num(t.get("height"), 18.0 if tipo == "faro" else 11.0)
+                out.append({"id": tipo, "nombre": t.get("name", ""), "x": round(x, 1), "z": round(z, 1), "y": round(max(float(mdt([x], [z])[0]), .5), 1), "giro": 0, "corto": round(min(al, 40.0), 1), "largo": 0, "g": Point(x, z).buffer(9)})
+    # Puente Nuevo de Ronda: bajo el tablero real de la calle
+    x, z = xz((-5.16588, 36.74072)); v = min((v for v in vias if v["puente"] or v["k"] > 1), key=lambda v: min(math.dist(q, (x, z)) for q in v["p"])); k = min(range(len(v["p"])), key=lambda k: math.dist(v["p"][k], (x, z)))
+    if math.dist(v["p"][k], (x, z)) < 60:
+        a, b = v["p"][max(k - 1, 0)], v["p"][min(k + 1, len(v["p"]) - 1)]
+        out.append({"id": "puente_nuevo", "nombre": "Puente Nuevo", "x": round(x, 1), "z": round(z, 1), "y": round(float(v["y"][k]), 1), "giro": round(math.atan2(b[0] - a[0], b[1] - a[1]), 3), "corto": 0, "largo": 0, "g": None}); cuenta["puente nuevo"] += 1
+    log("  más hitos", dict(cuenta))
     # los demás castillos de la provincia: su perímetro real con torres
     vistos = [(h["x"], h["z"]) for h in out]; n = 0
     for nom, p in sorted(D["castillos"], key=lambda e: -len(e[1])):
@@ -385,7 +423,7 @@ def hitos():
 
 
 HITOS = hitos()
-quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda")]
+quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda", "faro", "torre_vigia")]
 fuera_ = [k for k, c in enumerate(casas) if any(q.contains(c[0].centroid) for q in quita)]
 quien = {j: k for j, k in quien.items() if k not in set(fuera_)}
 # ---------------------------------------------------------------- campos de fútbol
@@ -393,23 +431,28 @@ SUP = {"grass": 0, "artificial_turf": 1, "artificial_grass": 1, "dirt": 2, "sand
 CAMPOS = []; ROSA = next(h for h in HITOS if h["id"] == "rosaleda")
 
 
-def campo(q, t):
+def campo(q, t, dep=0):
     """Rectángulo de juego alrededor del contorno de OpenStreetMap, con su eje largo, como hace city-3d en pitches.ts."""
     r = q.minimum_rotated_rectangle
     if r.geom_type != "Polygon" or q.area < r.area * .8:
         return
     e = list(r.exterior.coords); a, b = (e[1][0] - e[0][0], e[1][1] - e[0][1]), (e[2][0] - e[1][0], e[2][1] - e[1][1]); a, b = (a, b) if math.hypot(*a) > math.hypot(*b) else (b, a)
     L, W = math.hypot(*a), math.hypot(*b)
-    if not (20 < L < 135 and 11 < W < 95) or L > W * 2.6:
+    if not ((20 < L < 135 and 11 < W < 95 and L < W * 2.6) if dep == 0 else (12 < L < 130 and 7 < W < 90 and L < W * 6)):
         return
     c = r.centroid; x, z = zip(*(e[:4] + [(c.x, c.y)])); s = t.get("surface", "")
-    CAMPOS.append({"q": r, "c": (c.x, c.y), "u": (a[0] / L, a[1] / L), "L": L, "W": W, "y": max(float(np.mean(mdt(x, z))), 0.4), "tipo": SUP.get(s, 3 if s else 1 if L > 55 else 3), "luz": t.get("lit") != "no", "est": False})
+    CAMPOS.append({"q": r, "c": (c.x, c.y), "u": (a[0] / L, a[1] / L), "L": L, "W": W, "y": max(float(np.mean(mdt(x, z))), 0.4), "dep": dep, "tipo": SUP.get(s, 3 if s or dep else 1 if L > 55 else 3), "luz": t.get("lit") != "no", "est": False})
 
 
 for p, t in D["campos"]:
     q = Polygon([xz(u) for u in p]).buffer(0)
     if not q.is_empty and q.geom_type == "Polygon" and limite.contains(q.centroid) and t.get("covered") != "yes" and t.get("indoor") != "yes":
         campo(q, t)
+nf_ = len(CAMPOS)
+for dep, s, p in D["pistas"]:
+    q = Polygon([xz(u) for u in p]).buffer(0)
+    if not q.is_empty and q.geom_type == "Polygon" and limite.contains(q.centroid):
+        campo(q, {"surface": s}, dep or 4)
 # varios trazados sobre el mismo césped: manda el grande
 CAMPOS.sort(key=lambda c: -c["L"] * c["W"]); ok_ = []; arb_ = STRtree([c["q"] for c in CAMPOS])
 for k, c in enumerate(CAMPOS):
@@ -420,8 +463,48 @@ if not any(ROSA["g"].contains(Point(c["c"])) for c in CAMPOS):
     log("La Rosaleda no tiene el campo dibujado: se pone el reglamentario")
 CAMPOS = [c for c in CAMPOS if not ROSA["g"].contains(Point(c["c"]))]; g_ = ROSA["g"].centroid
 u_ = (-.07 / math.hypot(.07, .9975), .9975 / math.hypot(.07, .9975)); w_ = (-u_[1], u_[0])
-CAMPOS.append({"q": Polygon([(g_.x + u_[0] * a * 52.5 + w_[0] * b * 34, g_.y + u_[1] * a * 52.5 + w_[1] * b * 34) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]), "c": (g_.x, g_.y), "u": u_, "L": 105.0, "W": 68.0, "y": ROSA["y"], "tipo": 0, "luz": True, "est": True})
-ARB_F = STRtree([c["q"] for c in CAMPOS]); log("campos de fútbol", len(D["campos"]), "en el mapa,", len(CAMPOS), "puestos; grandes", sum(c["L"] > 80 for c in CAMPOS))
+CAMPOS.append({"q": Polygon([(g_.x + u_[0] * a * 52.5 + w_[0] * b * 34, g_.y + u_[1] * a * 52.5 + w_[1] * b * 34) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]), "c": (g_.x, g_.y), "u": u_, "L": 105.0, "W": 68.0, "y": ROSA["y"], "dep": 0, "tipo": 0, "luz": True, "est": True})
+ARB_F = STRtree([c["q"] for c in CAMPOS]); log("campos de fútbol", len(D["campos"]), "en el mapa,", len(CAMPOS), "puestos; grandes", sum(c["L"] > 80 for c in CAMPOS), "por deporte", {k: sum(c["dep"] == k for c in CAMPOS) for k in range(5)})
+# ---------------------------------------------------------------- superficies, muros, vías de tren y objetos
+# firme: 0 losa, 1 asfalto, 2 tierra, 3 carril bici, 4 balasto, 5 piscina, 6 goma, 7 hormigón, 8 césped cuidado, 9 arena
+FIR, PISC, APAR, MUELLE = [], [], [], []
+for e in D["firmes"]:
+    c, k, p = e[:3]; q = Polygon([xz(u) for u in p], [[xz(u) for u in r] for r in (e[3] if len(e) > 3 else []) if len(r) > 3]); q = q if q.is_valid else q.buffer(0)
+    if q.is_empty or q.area < 6 or not MARCO.intersects(q):
+        continue
+    if c == 5:
+        PISC += [u for u in poligonos(q.simplify(.25)) if 6 < u.area < 3000]; continue
+    FIR.append((q, c))
+    if k == "parking" and q.area > 120:
+        APAR.append(q)
+    if k == "pier":
+        MUELLE.append(q)
+PEAT = []
+for f, a, k, p in D["sendas"]:
+    l = LineString([xz(u) for u in p])
+    if l.length < 3 or not MARCO.intersects(l):
+        continue
+    q = l.simplify(.3).buffer(a / 2, cap_style="flat", join_style="mitre", quad_segs=2); FIR.append((q if q.is_valid else q.buffer(0), f))
+    if k == "pedestrian" and l.length > 18:
+        PEAT.append(l)
+    if k == "pier" and l.length > 18:
+        MUELLE.append(q)
+TREN = [LineString([xz(u) for u in p]) for p in D["vias_tren"]]; TREN = [l for l in TREN if l.length > 2 and MARCO.intersects(l)]; FIR += [(l.buffer(1.9, cap_style="flat", quad_segs=2), 4) for l in TREN]
+MUROS = [({"muro": 0, "valla": 1, "seto": 2, "muralla": 4}[c], h, LineString([xz(u) for u in p]).simplify(.3)) for c, h, p in D["lineas"]]; MUROS = [m for m in MUROS if m[2].length > 1.5 and MARCO.intersects(m[2])]
+OB = ("banco", "contenedor", "fuente", "marquesina", "estatua", "juegos", "valla_publi", "kiosco", "bandera", "coche_aparcado", "velero", "lancha", "canasta", "red_tenis", "jaula_padel", "torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua")
+ALTO_OB = {"antena": 30.0, "deposito": 25.0, "chimenea": 35.0, "grua": 45.0, "torre_electrica": 32.0}
+OBJ = [(c, xz(q), t) for c, q, t in D["objetos"] if c in OB]
+nada = [Point(9e9, 9e9)]
+ARB_FI, ARB_PI, ARB_AP, ARB_MU, ARB_PE, ARB_TR, ARB_LI, ARB_OB = (STRtree(l or nada) for l in ([f[0] for f in FIR], PISC, APAR, MUELLE, PEAT, TREN, [m[2] for m in MUROS], [Point(o[1]) for o in OBJ]))
+log("superficies", len(FIR), "piscinas", len(PISC), "aparcamientos", len(APAR), "muelles", len(MUELLE), "peatonales", len(PEAT), "vías de tren", len(TREN), "muros", len(MUROS), "objetos", len(OBJ))
+# edificios singulares: los que city-3d recoge en la provincia, para iluminarlos como monumentos
+SING = set(); f_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../herramientas/city-3d/data/extracts/spain.json")
+if os.path.exists(f_):
+    for e in json.load(open(f_)):
+        if limite.contains(Point(xz((e[5], e[4])))) and e[10][0] in "wr" and not any(k in e[2].lower() for k in ("hotel", "terminal", "aparta")):
+            SING.add(int(e[10][1:]) * (1 if e[10][0] == "w" else -1))
+log("singulares", len(SING), "con edificio", sum(c[2] in SING for c in casas))
+#
 casas = [c + (k,) for k, c in enumerate(casas) if k not in set(fuera_)]; ARB_C = STRtree([c[0] for c in casas])
 
 
@@ -619,8 +702,14 @@ def tesela(tij):
             d = np.unique(ah.query(shapely.points([u[:2] for u in l]), predicate="dwithin", distance=13.0)[0]); l = [l[k] for k in d] or l
         return max(sum(alt(*u[:2]) for u in l) / len(l), min(alt(*u[:2]) for u in l)) - 0.05
 
-    for i in ARB_C.query(amplia):
-        p, h, ide, t, k0 = casas[i]
+    n0_, sing_ = 0, False
+    for i in [*ARB_C.query(amplia), -1]:
+        if sing_:
+            for e in edif[n0_:]:
+                e["foco"] = True
+        if i < 0:
+            break
+        p, h, ide, t, k0 = casas[i]; n0_, sing_ = len(edif), ide in SING
         if p.area < 14 or any(not vias[j]["tunel"] and lin[j].intersection(p).length > 2.0 for j in arbol_vias.query(p, predicate="intersects")):
             continue
         r = random.Random(ide); sem = r.randrange(1, 60); cen = p.representative_point(); zn = zona_de(cen.x, cen.y); pueblo = zn not in ("capital", "costa") or (zn == "costa" and 0 < h < 11)
@@ -701,7 +790,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": []}); est_ = defaultdict(float)
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": []}); est_ = defaultdict(float)
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -865,6 +954,20 @@ def tesela(tij):
                             break
             s += paso; ld = -ld
 
+    # calles peatonales: farolas cada 22 m
+    for i in ARB_PE.query(amplia):
+        L, s, ld = PEAT[i], 6.0, 1
+        while s < L.length - 2:
+            p, q = L.interpolate(s), L.interpolate(s + .5); d = math.dist(p.coords[0], q.coords[0]) or 1; t = ((q.x - p.x) / d, (q.y - p.y) / d)
+            if amplia.contains(p):
+                for l, e in ((ld, 2.6), (-ld, 2.6), (ld, 1.7), (-ld, 1.7)):
+                    nn = (-t[1] * l, t[0] * l); x, z = p.x + nn[0] * e, p.y + nn[1] * e
+                    if libre(x, z, MARGEN_FAROLA) and not en_casa(x, z, .3) and lejos(x, z, 14):
+                        puestas[(int(x // 20), int(z // 20))].append((x, z)); faro.append((x, z, -nn[0], -nn[1])); c = clave(x, z)
+                        if mio(c):
+                            cel[c]["l"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(-nn[0], 3), round(-nn[1], 3), 0]); est_["farolas_peat"] += 1
+                        break
+            s += 22; ld = -ld
     # ---------------- vegetación
     def planta(x, z, tipo, esc):
         c = clave(x, z)
@@ -896,17 +999,100 @@ def tesela(tij):
                     if libre(x, z, MARGEN_ARBOL) and not en_casa(x, z, 0.5) and lejos(x, z, 2.5):
                         planta(x, z, 1, rng.uniform(0.95, 1.3))
                 s += 11
+    # ---------------- objetos
+    lleno = defaultdict(int)
+
+    def pon_ob(tipo, x, z, giro, esc, tope=70):
+        c = clave(x, z)
+        if mio(c) and lleno[c] < tope:
+            lleno[c] += 1; est_[tipo] += 1; cel[c]["ob"].append([OB.index(tipo), round(x - c[0] * CELDA, 1), round(z - c[1] * CELDA, 1), round(giro, 2), round(esc, 2)])
+
+    def a_calle(x, z):
+        """Distancia a la calzada y rumbo hacia ella."""
+        if not trozos:
+            return 9e9, 0.0
+        j, d = ah.query_nearest(Point(x, z), return_distance=True); q = shapely.ops.nearest_points(trozos[j[0]], Point(x, z))[0]; return float(d[0]), math.atan2(q.x - x, q.y - z)
+
+    for i in ARB_OB.query(dentro):
+        tipo, (x, z), t = OBJ[i]; grande = OB.index(tipo) > 14; d, g = a_calle(x, z)
+        if d > (900 if grande else 110) or not libre(x, z, 1.6 if tipo in ("marquesina", "kiosco") else .8) or (not grande and en_casa(x, z, .3)):
+            continue
+        if tipo == "banco" and t.get("direction", "").isdigit():
+            a = math.radians(int(t["direction"])); g = math.atan2(math.sin(a), -math.cos(a))
+        pon_ob(tipo, x, z, g, min(max(num(t.get("height"), ALTO_OB[tipo]) / ALTO_OB[tipo], .3), 2.5) if tipo in ALTO_OB else 1.0, 200)
+    # coches aparcados: filas de plazas de 2,6 x 5 m con calles de 6 m
+    for i in ARB_AP.query(dentro):
+        g = APAR[i]; r = g.minimum_rotated_rectangle
+        if r.geom_type != "Polygon" or a_calle(g.centroid.x, g.centroid.y)[0] > 140:
+            continue
+        e = list(r.exterior.coords); a, b = (e[1][0] - e[0][0], e[1][1] - e[0][1]), (e[2][0] - e[1][0], e[2][1] - e[1][1]); a, b = (a, b) if math.hypot(*a) > math.hypot(*b) else (b, a)
+        L, W = math.hypot(*a), math.hypot(*b); a, b = (a[0] / L, a[1] / L), (b[0] / W, b[1] / W); c = r.centroid; hueco = g.buffer(-1.6); shapely.prepare(hueco); f = 2.6
+        while f < W - 1.5:
+            s = 2.0
+            while s < L - 1.5:
+                x, z = c.x + a[0] * (s - L / 2) + b[0] * (f - W / 2), c.y + a[1] * (s - L / 2) + b[1] * (f - W / 2); q = random.Random(int(x * 13) * 7919 + int(z * 13))
+                if q.random() < .34 and dentro.contains(Point(x, z)) and hueco.contains(Point(x, z)) and libre(x, z, 1.8) and not en_casa(x, z, 1.4):
+                    pon_ob("coche_aparcado", x, z, math.atan2(b[0], b[1]) + (math.pi if q.random() < .5 else 0), 1.0, 45)
+                s += 2.6
+            f += 11.0 if round((f - 2.6) / 16 % 1, 2) == 0 else 5.0
+    # barcos amarrados a los pantalanes
+    agua_ = [capas["w"][i] for i in ARB_K["w"].query(dentro)]
+    for i in ARB_MU.query(dentro) if agua_ else ():
+        g = MUELLE[i]
+        for q in poligonos(g):
+            l = q.exterior; s = 3.0
+            while s < l.length:
+                p, u = l.interpolate(s), l.interpolate((s + .4) % l.length); d = math.dist(p.coords[0], u.coords[0]) or 1; t = ((u.x - p.x) / d, (u.y - p.y) / d); rr = random.Random(int(p.x * 11) * 7919 + int(p.y * 11)); s += 5.4
+                for n_ in ((t[1], -t[0]), (-t[1], t[0])):
+                    x, z = p.x + n_[0] * 5.6, p.y + n_[1] * 5.6; k = Point(x, z)
+                    if rr.random() < .72 and dentro.contains(k) and not q.contains(k) and lejos(x, z, 4.2) and any(w.contains(k) for w in agua_) and all(MUELLE[j].distance(k) > 3.2 for j in ARB_MU.query(k.buffer(4))) and libre(x, z, 4):
+                        puestas[(int(x // 20), int(z // 20))].append((x, z)); pon_ob("velero" if rr.random() < .55 else "lancha", x, z, math.atan2(n_[0], n_[1]), rr.uniform(.75, 1.2), 90); break
+    # muros, vallas, setos y raíles
+    orilla = calzada.buffer(1.4, quad_segs=2) if not calzada.is_empty else None; cerca_ = huella.simplify(3).buffer(85, quad_segs=2) if not huella.is_empty else None
+
+    def lineal(l, tipo, h):
+        l = l.intersection(dentro)
+        if cerca_ is None:
+            return
+        l = l.intersection(cerca_).difference(orilla) if orilla is not None else l.intersection(cerca_)
+        for t in lineas(l):
+            if t.length > 1.2:
+                repartir(t, lambda c, q: cel[c]["mu"].append([tipo, round(h, 1)] + [w for a in q.coords for w in (round(a[0] - c[0] * CELDA, 1), round(a[1] - c[1] * CELDA, 1))]))
+
+    for i in ARB_LI.query(dentro):
+        tipo, h, l = MUROS[i]; lineal(l, tipo, min(h, 9.0) if h > .2 else (1.7, 1.6, 1.3, 0, 6.0)[tipo])
+    for i in ARB_TR.query(dentro):
+        lineal(TREN[i].simplify(.1), 3, 0.0)
+    # piscinas: vaso llano, a la cota de su esquina más alta
+    for i in ARB_PI.query(dentro):
+        q = PISC[i]; c_ = q.representative_point(); c = clave(c_.x, c_.y)
+        if mio(c) and cerca_ is not None and cerca_.contains(c_) and not en_casa(c_.x, c_.y, .1) and (orilla is None or orilla.distance(q) > 0):
+            l = list(shapely.geometry.polygon.orient(Polygon(q.exterior), 1.0).coords)[:-1]
+            if 3 <= len(l) <= 40 and len(cel[c]["pi"]) < 60:
+                cc = np.array(l); ix = [int(e) for e in mapbox_earcut.triangulate_float64(cc, np.array([len(cc)], dtype=np.uint32))]; est_["piscinas"] += 1
+                cel[c]["pi"].append([round(max(float(alt(*u)) for u in l) + .1, 2), [w for u in l for w in (round(u[0] - c[0] * CELDA, 1), round(u[1] - c[1] * CELDA, 1))], ix])
     # ---------------- porterías y focos de los campos
     for i in ARB_F.query(dentro):
         f_ = CAMPOS[i]; (cx, cz), (ux, uz), L, W = f_["c"], f_["u"], f_["L"], f_["W"]; c = clave(cx, cz)
         if not mio(c):
             continue
         est_["campos"] += 1; esc = 1.0 if L > 80 else .68 if L > 48 else .42
-        for s in (-1, 1):
+        dep = f_["dep"]
+        if dep in (2, 3):
+            n_ = max(1, int(W // (15 if dep == 2 else 10)))
+            for k_ in range(n_):
+                w_ = (k_ - (n_ - 1) / 2) * W / n_; x, z = cx - uz * w_, cz + ux * w_
+                if libre(x, z, 4.0):
+                    pon_ob("red_tenis" if dep == 2 else "jaula_padel", x, z, math.atan2(ux, uz), 1.0)
+        for s in (-1, 1) if dep == 1 else ():
+            e_ = min(L / 2 - .4, 14.0) + .3; x, z = cx + ux * s * e_, cz + uz * s * e_
+            if libre(x, z, .5):
+                pon_ob("canasta", x, z, math.atan2(-ux * s, -uz * s), 1.0)
+        for s in (-1, 1) if dep == 0 else ():
             x, z = cx + ux * s * (L / 2 - .6), cz + uz * s * (L / 2 - .6)
             if libre(x, z, .5):
                 cel[c]["po"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(float(alt(x, z)), 2), round(math.atan2(-ux * s, -uz * s), 3), esc])
-        if f_["luz"] and not f_["est"]:
+        if f_["luz"] and not f_["est"] and (dep < 4 and L * W > 160):
             for a, b in ((-.3, -1), (.3, -1), (-.3, 1), (.3, 1)) if L > 34 else ((0, -1), (0, 1)):
                 m_ = W / 2 + (3.0 if L > 80 else 1.3); x, z = cx + ux * a * L - uz * b * m_, cz + uz * a * L + ux * b * m_
                 if libre(x, z, 1.0) and not en_casa(x, z, .5) and not len(ARB_F.query(Point(x, z), predicate="dwithin", distance=.5)):
@@ -981,7 +1167,7 @@ def tesela(tij):
             a, b = i * G, j * G; tri += [[(a, b), (a + G, b), (a + G, b + G)], [(a, b), (a + G, b + G), (a, b + G)]]
     TRI = np.array(tri)
 
-    def triangular(g, r):
+    def triangular(g, r, dec=2):
         g = recortar(g, *r)
         if g.is_empty:
             return [], []
@@ -993,7 +1179,7 @@ def tesela(tij):
                 if p.area < 0.01:
                     continue
                 an = [np.array(a.coords)[:-1, :2] for a in [p.exterior, *p.interiors]]; an = [a for a in an if len(a) > 2]
-                cc = np.concatenate(an); k = [v.setdefault((round(a[0] - r[0], 2), round(a[1] - r[1], 2)), len(v)) for a in cc]
+                cc = np.concatenate(an); k = [v.setdefault((round(a[0] - r[0], dec), round(a[1] - r[1], dec)), len(v)) for a in cc]
                 if len(cc) == 3:
                     ix += k
                 else:
@@ -1028,6 +1214,17 @@ def tesela(tij):
             fx, fz, dx, dz = faro[i]; d = np.hypot(X - fx - dx * 1.6, Z - fz - dz * 1.6) / 19; luz += np.where(d < 1, (1 - d) ** 2, 0) * 0.95
         return np.dstack([(np.clip(luz, 0, 1) * 255).astype("u1"), verde, arena, np.asarray(w)])
 
+    # ---------------- superficies: cada una respeta a las que mandan más
+    fir_ = {}
+    if cerca_ is not None:
+        ocup = [calzada, acera] + [CAMPOS[i]["q"] for i in ARB_F.query(dentro)]; ocup = unary_union([g for g in ocup if not g.is_empty]); por = defaultdict(list)
+        for i in ARB_FI.query(dentro):
+            por[FIR[i][1]].append(FIR[i][0])
+        for tp in (6, 4, 3, 0, 1, 7, 9, 8, 2):
+            if por[tp]:
+                g = shapely.make_valid(unary_union(por[tp])).intersection(dentro).intersection(cerca_).difference(ocup.buffer(0)); g = unary_union([p for p in poligonos(g.simplify(.2)) if p.area > 1.5])
+                if not g.is_empty:
+                    fir_[tp] = g if g.is_valid else g.buffer(0); ocup = unary_union([ocup, fir_[tp]])
     sal = []; est = est_
     for i in range(TESELA):
         for j in range(TESELA):
@@ -1045,8 +1242,12 @@ def tesela(tij):
             for k_ in ARB_F.query(q, predicate="intersects"):
                 f_ = CAMPOS[k_]; g_ = f_["q"].difference(calzada) if not calzada.is_empty else f_["q"]; v_, ix_ = triangular(g_, r) if not g_.is_empty else ([], [])
                 if ix_:
-                    cp.append([round(f_["c"][0] - r[0], 2), round(f_["c"][1] - r[1], 2), round(f_["u"][0], 4), round(f_["u"][1], 4), round(f_["L"], 1), round(f_["W"], 1), f_["tipo"], 1 if f_["luz"] else 0, v_, ix_])
-            d["cp"] = cp
+                    cp.append([round(f_["c"][0] - r[0], 2), round(f_["c"][1] - r[1], 2), round(f_["u"][0], 4), round(f_["u"][1], 4), round(f_["L"], 1), round(f_["W"], 1), f_["tipo"], 1 if f_["luz"] else 0, v_, ix_, f_["dep"]])
+            d["cp"] = cp; d["fi"] = []
+            for tp, g_ in fir_.items():
+                v_, ix_ = triangular(g_, r, 1)
+                if ix_:
+                    d["fi"].append([tp, v_, ix_]); est_["triangulos_firme"] += len(ix_) // 3
             d = {k_: v_ for k_, v_ in d.items() if v_}
             tx = textura(*c); js = json.dumps(d, separators=(",", ":")).encode(); a = zlib.compress(js, 9); b = zlib.compress(tx.tobytes(), 9)
             sal.append((c[0], c[1], struct.pack("<III", len(js), len(a), tx.size) + a + b))
