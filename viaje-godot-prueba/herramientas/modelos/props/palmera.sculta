@@ -1,5 +1,5 @@
 # Palmera de paseo marítimo, metros
-tronco = sweep(circle2d(0.2, segs=7), [(0,0,0),(0.04,0,2.2),(0.12,0,4.6),(0.16,0,6.8)], scales=[1.35,0.9,0.8,1.05], up=(0,1,0)) | mat("tronco", color=(0.17,0.12,0.08), roughness=0.95)
+tronco = sweep(circle2d(0.2, segs=7), [(0,0,0),(0.04,0,2.2),(0.12,0,4.6),(0.16,0,6.8)], scales=[1.35,0.9,0.8,1.05], up=(0,1,0)) | mat("tronco", color=(0.34,0.25,0.17), roughness=0.95)
 _hoja = sheet([[(x, w*c, z - abs(c)*w*0.55) for c in [-1,0,1]] for (x,w,z) in [(0.0,0.08,0.0),(1.1,0.36,0.70),(2.2,0.34,0.45),(3.1,0.03,-0.6)]], t=0.012)
-_hm = _hoja | mat("hoja", color=(0.07,0.20,0.06), roughness=0.8)
+_hm = _hoja | mat("hoja", color=(0.17,0.36,0.12), roughness=0.8)
 copa = inst(_hm, at=[(0.16,0,6.75) for i in range(13)], rot=[(0, 22 if i%3==0 else (-14 if i%3==1 else 4), i*27.7) for i in range(13)])

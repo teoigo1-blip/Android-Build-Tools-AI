@@ -72,16 +72,24 @@ capas.append((im, a))
 
 def tienda(rotulo, fondo, cosas):
     im, a = capa(); d, e = ImageDraw.Draw(im), ImageDraw.Draw(a)
-    d.rectangle([0, 0, 512, 512], fill=(58, 56, 58)); d.rectangle([0, 478, 512, 512], fill=(90, 86, 82))
+    d.rectangle([0, 0, 512, 512], fill=(40, 39, 41)); d.rectangle([0, 478, 512, 512], fill=(90, 86, 82))
     d.rectangle([26, 40, 486, 104], fill=rotulo); e.rectangle([26, 40, 486, 104], fill=255)
     x = 60
     while x < 440:
-        w = int(rng.integers(16, 40)); d.rectangle([x, 56, x + w, 90], fill=(255, 255, 250)); x += w + 10
+        w = int(rng.integers(16, 40)); d.rectangle([x, 56, x + w, 90], fill=(238, 232, 220)); x += w + 10
     c = (30, 130, 482, 470); y, xx = np.mgrid[0:340, 0:452]
     v = (.55 + .45 * np.exp(-((y - 20) / 120.0) ** 2))[..., None] * np.array(fondo); im.paste(Image.fromarray(v.clip(0, 255).astype("u1")), (30, 130)); e.rectangle([30, 130, 481, 469], fill=255)
-    cosas(d); marco(im, a, c, 8, (30, 30, 33), False)
+    cosas(d)
+    # interior sobrio: menos saturación, viñeta, desenfoque y luz cálida cenital
+    v = np.asarray(im.crop((30, 130, 482, 470)).filter(ImageFilter.GaussianBlur(3.2))).astype(float)
+    g = v.mean(-1, keepdims=True); v = g + (v - g) * .42; yy, xx = np.mgrid[-1:1:340j, -1:1:452j]
+    v *= (np.clip(1.12 - .55 * np.abs(xx) ** 2.4 - .45 * np.clip(yy, 0, 1) ** 1.5, .15, 1.1) * .80)[..., None] * np.array([1.0, .93, .82])
+    im.paste(Image.fromarray(v.clip(0, 255).astype("u1")), (30, 130)); d = ImageDraw.Draw(im)
+    for x in range(80, 470, 90):
+        d.ellipse([x - 5, 142, x + 5, 149], fill=(255, 236, 200))
+    marco(im, a, c, 16, (14, 14, 16), False)
     for x in (180, 332):
-        d.rectangle([x - 4, 130, x + 4, 470], fill=(30, 30, 33)); e.rectangle([x - 4, 130, x + 4, 470], fill=0)
+        d.rectangle([x - 5, 130, x + 5, 470], fill=(14, 14, 16)); e.rectangle([x - 5, 130, x + 5, 470], fill=0)
     return im, a
 
 
@@ -97,10 +105,10 @@ def estantes(d):
             w, h = int(rng.integers(8, 24)), int(rng.integers(20, 56)); d.rectangle([x, y - h, x + w, y], fill=tuple(int(q) for q in rng.integers(60, 235, 3))); x += w + int(rng.integers(3, 9))
 
 
-capas.append(tienda((235, 40, 110), (255, 226, 190), ropa))          # 6 ropa
-capas.append(tienda((40, 170, 255), (225, 240, 255), estantes))      # 7 comercio
+capas.append(tienda((176, 58, 96), (255, 226, 190), ropa))          # 6 ropa
+capas.append(tienda((58, 126, 170), (225, 240, 255), estantes))      # 7 comercio
 # 8 bar
-im, a = tienda((255, 150, 30), (255, 190, 110), lambda d: [d.rectangle([40, 370, 470, 462], fill=(92, 52, 30))] + [d.ellipse([x, 190, x + 30, 220], fill=(255, 250, 220)) for x in (90, 235, 390)] + [d.ellipse([x, 300, x + 40, 345], fill=(60, 40, 35)) for x in (70, 140, 215, 300, 380)]); capas.append((im, a))
+im, a = tienda((196, 128, 56), (255, 190, 110), lambda d: [d.rectangle([40, 370, 470, 462], fill=(92, 52, 30))] + [d.ellipse([x, 190, x + 30, 220], fill=(255, 250, 220)) for x in (90, 235, 390)] + [d.ellipse([x, 300, x + 40, 345], fill=(60, 40, 35)) for x in (70, 140, 215, 300, 380)]); capas.append((im, a))
 # 9 portal
 im, a = capa(); c = (170, 110, 342, 490); interior(im, a, c, "plano"); marco(im, a, c, 16, (70, 48, 34), True); d = ImageDraw.Draw(im); d.rectangle([140, 80, 372, 96], fill=(222, 216, 204)); d.rectangle([0, 440, 150, 512], fill=(120, 116, 110)); d.rectangle([362, 440, 512, 512], fill=(120, 116, 110)); capas.append((im, a))
 # 10 cierre metálico
@@ -136,7 +144,16 @@ for q in range(16, W, 64):
 g.rectangle([0, 84, W, 88], fill=(70, 85, 120))
 s = np.asarray(im).astype(float) + np.asarray(n) + np.asarray(n.filter(ImageFilter.GaussianBlur(9))).astype(float) * 1.3
 s[256:] += s[255::-1] * .22          # reflejo tenue del suelo mojado
-Image.fromarray(s.clip(0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(.6)).save(D + "/entorno.png")
+eq = np.asarray(Image.fromarray(s.clip(0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(.6))).astype(float)
+# cubemap precalculado (orden +X -X +Y -Y +Z -Z, convención de OpenGL): una lectura directa, sin trigonometría en el shader
+F = 256; t = (np.arange(F) + .5) / F * 2 - 1; U, V = np.meshgrid(t, t); uno = np.ones_like(U)
+caras = [(uno, -V, -U), (-uno, -V, U), (U, uno, V), (U, -uno, -V), (U, -V, uno), (-U, -V, -uno)]
+cubo = np.zeros((F * 6, F, 3))
+for i, (dx, dy, dz) in enumerate(caras):
+    l = np.sqrt(dx * dx + dy * dy + dz * dz); px = ((np.arctan2(dx, dz) / (2 * np.pi) + .5) * W - .5) % W; py = np.clip((.5 - np.arcsin(dy / l) / np.pi) * H - .5, 0, H - 1.001)
+    x0, y0 = np.floor(px).astype(int), np.floor(py).astype(int); fx, fy = (px - x0)[..., None], (py - y0)[..., None]; x1 = (x0 + 1) % W
+    cubo[i * F:(i + 1) * F] = (eq[y0, x0 % W] * (1 - fx) + eq[y0, x1] * fx) * (1 - fy) + (eq[y0 + 1, x0 % W] * (1 - fx) + eq[y0 + 1, x1] * fx) * fy
+Image.fromarray(cubo.clip(0, 255).astype("u1")).save(D + "/cubo.png")
 
 # bocanada de humo suave (alfa) y ruido repetible
 def ruido(n, oct):

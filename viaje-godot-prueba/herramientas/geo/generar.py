@@ -275,6 +275,8 @@ arbol_huella = STRtree(trozos_huella)
 
 def libre(x, z, margen):
     p = Point(x, z)
+    if tableros and altos.dwithin(p, 4.5):       # nada de copas ni postes atravesando un paso elevado
+        return False
     i = arbol_huella.nearest(p)
     return trozos_huella[i].distance(p) >= margen
 
@@ -378,6 +380,11 @@ def recorte(i, margen):
     return unary_union(out) if out else None
 
 
+# huella de los tableros con hueco debajo
+tableros = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 0.5, cap_style="square") for v in vias for k in range(len(v["p"]) - 1) if min(v["h"][k], v["h"][k + 1]) > 1.5]
+altos = unary_union(tableros) if tableros else Polygon()
+shapely.prepare(altos)
+
 for i, v in enumerate(vias):
     L = LineString(v["p"])
     if L.length < 1:
@@ -418,6 +425,16 @@ for i, v in enumerate(vias):
                 l = l.difference(corta2)
             for t in lineas(l):
                 if t.length > 2:
+                    repartir(t, lambda c, q: celdas[c]["r"].append(plano(q, c)))
+    # bajo un paso elevado, la calle a nivel lleva barrera: evita acabar entre pilares, árboles y farolas de la mediana
+    if v["k"] > 0 and max(v["h"]) == 0 and len(altos) and L.distance(altos) < 9:
+        c3 = recorte(i, 1.5)
+        for lado in (-1, 1):
+            l = LineString(paralela(v, lado * (s + 0.45))).intersection(altos.buffer(9))
+            if c3 is not None:
+                l = l.difference(c3)
+            for t in lineas(l):
+                if t.length > 4:
                     repartir(t, lambda c, q: celdas[c]["r"].append(plano(q, c)))
     # tablero de los tramos con altura
     if max(v["h"]) > 0:
