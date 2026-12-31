@@ -427,7 +427,7 @@ for i, v in enumerate(vias):
                 if t.length > 2:
                     repartir(t, lambda c, q: celdas[c]["r"].append(plano(q, c)))
     # bajo un paso elevado, la calle a nivel lleva barrera: evita acabar entre pilares, árboles y farolas de la mediana
-    if v["k"] > 0 and max(v["h"]) == 0 and len(altos) and L.distance(altos) < 9:
+    if v["k"] > 0 and max(v["h"]) == 0 and tableros and L.distance(altos) < 9:
         c3 = recorte(i, 1.5)
         for lado in (-1, 1):
             l = LineString(paralela(v, lado * (s + 0.45))).intersection(altos.buffer(9))
