@@ -6,7 +6,7 @@ signal ajustes_cambiados
 const RUTA := "user://partida.json"
 const INICIAL := 12000
 const AJUSTES := {"control": "flechas", "sensibilidad": 1.0, "autogas": false, "ayuda": 1, "bordillos": true, "vibracion": true, "voz": true,
-	"vol_motor": 0.8, "vol_efectos": 0.9, "vol_musica": 0.55, "pista": 0, "trafico": 1, "peatones": true, "policia": true, "semaforos": true,
+	"vol_motor": 0.8, "vol_efectos": 0.9, "vol_musica": 0.55, "pista": 0, "trafico": 1, "policia": true, "semaforos": true,
 	"clima": "auto", "calidad": "auto", "ver_fps": true, "todo_gratis": false, "danos": true}
 const MAX_CARRERAS := 20
 

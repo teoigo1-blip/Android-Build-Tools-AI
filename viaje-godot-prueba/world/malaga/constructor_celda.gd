@@ -206,8 +206,8 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	# edificios
 	var toldos := []
 	var balcones := []
-	for e in d.get("b", []):
-		_edificio(e, h, muro, suelo, detalle, pared, toldos, balcones, tex)
+	for e in d.get("bb", []):
+		Edificios.poner(e, h, muro, suelo, detalle, pared, toldos, balcones, tex)
 	# objetos repetidos
 	var farolas := []
 	var arboles := []
@@ -229,7 +229,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], altura(h, q[0], q[1]) + 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
-	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "borde": borde, "paseo": d.get("pe", []), "piso": piso, "pared": pared, "tex": tex, "alturas": h,
+	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0}}
 
@@ -288,75 +288,6 @@ static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Ar
 		var y := Vector3(0, 6.0, 0)
 		suelo.cuadro(a + y, b + y, b2 + y, a2 + y, Vector3.DOWN, HORMIGON * Color(0.6, 0.6, 0.6, 1))
 		pared.append_array([a + y, b + y, b2 + y, a + y, b2 + y, a2 + y])
-
-static func _edificio(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, detalle: Lote, pared: PackedVector3Array, toldos: Array, balcones: Array, tex: PackedByteArray) -> void:
-	var sem := int(e[1])
-	var calle := int(e[2]) == 1
-	var plantas := maxi(1, roundi((float(e[0]) - 0.4) / 3.2))
-	var alto := 0.4 + 3.2 * plantas
-	var pts := PackedVector2Array()
-	var y_min := INF
-	var y0 := 0.0
-	for k in range(3, e.size(), 2):
-		pts.push_back(Vector2(e[k], e[k + 1]))
-		var y := altura(h, e[k], e[k + 1])
-		y_min = minf(y_min, y)
-		y0 += y
-	# el portal queda a la cota media; por debajo, un zócalo ciego hasta el punto más bajo
-	y0 = maxf(y0 / pts.size(), y_min) - 0.05
-	var col: Color = TONOS[sem % TONOS.size()]
-	col = col * (0.85 + 0.3 * azar(sem * 31 + pts.size()))
-	# estilo de ventana (0-5); los bloques altos y grandes tiran a moderno
-	var estilo: int = [0, 1, 1, 3, 0, 2][(sem / 7) % 6] if plantas < 9 else [2, 5, 0][sem % 3]
-	col.a = estilo / 8.0
-	var n := pts.size()
-	for k in n:
-		var a := pts[k]
-		var b := pts[(k + 1) % n]
-		var largo := a.distance_to(b)
-		if largo < 0.1:
-			continue
-		var g := (b - a) / largo
-		var fuera := Vector3(g.y, 0, -g.x)
-		var a0 := Vector3(a.x, y0, a.y)
-		var b0 := Vector3(b.x, y0, b.y)
-		var sube := Vector3(0, alto + 0.05, 0)
-		var huecos := roundi(largo / 3.0)
-		# UV: x en huecos, y en plantas. UV2: x = semilla del muro, y = 1 si da a la calle y tiene bajos comerciales
-		var t2 := Vector2(sem + k * 61, (1.0 if calle and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0))
-		var ux := float(maxi(huecos, 1))
-		var uy := float(plantas)
-		muro.cuadro(a0, b0, b0 + sube, a0 + sube, fuera, col, Vector2(0, 0), Vector2(ux, 0), Vector2(ux, uy), Vector2(0, uy), t2)
-		var y := Vector3(0, minf(alto, 7.0), 0)
-		var z := Vector3(0, y_min - y0 - 0.4, 0)
-		if z.y < -0.6:
-			muro.cuadro(a0 + z, b0 + z, b0, a0, fuera, col, Vector2(0, 0.02), Vector2(ux, 0.02), Vector2(ux, 0.10), Vector2(0, 0.10), Vector2(sem, 2.0))
-		pared.append_array([a0 + z, b0 + z, b0 + y, a0 + z, b0 + y, a0 + y])
-		if not calle or largo < 1.0:
-			continue
-		# cornisas: rompen la rejilla de ventanas y dan sombra
-		_franja(detalle, a0, b0, fuera, y0 + alto - 0.35, y0 + alto + 0.12, 0.30, alto, Color(col.r, col.g, col.b, 0.0) * 1.15)
-		if plantas > 1:
-			_franja(detalle, a0, b0, fuera, y0 + 3.42, y0 + 3.62, 0.14, 3.5, Color(col.r, col.g, col.b, 0.0) * 1.1)
-		if huecos == 0:
-			continue
-		var ancho := largo / huecos
-		var giro := Basis(Vector3.UP, atan2(fuera.x, fuera.z))
-		for w in huecos:
-			var c := a + g * (w + 0.5) * ancho
-			var brillo := luz(tex, clampf(c.x, 0, L), clampf(c.y, 0, L))
-			var r := azar(sem * 977 + k * 53 + w)
-			if plantas > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
-				var lona: Color = LONAS[(sem + w / 3) % LONAS.size()]
-				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, y0, c.y)), Color(brillo, lona.r * 1.6, lona.g * 1.6, lona.b * 1.6)])
-			if (estilo == 1 or estilo == 3) and (w + sem) % 2 == 0 and balcones.size() < 160:
-				for f in range(1, mini(plantas, 4)):
-					balcones.append([Transform3D(giro, Vector3(c.x, y0 + 0.4 + 3.2 * f + 0.02, c.y)), Color(brillo * 0.5, 1, 1, 1)])
-	var ind := Geometry2D.triangulate_polygon(pts)
-	var base := suelo.v.size()
-	for q in pts:
-		suelo.punto(Vector3(q.x, y0 + alto, q.y), Vector3.UP, Color(0.09, 0.08, 0.08, 0.0), Vector2(0, alto))
-	suelo.tapa(ind, base)
 
 static func _franja(l: Lote, a: Vector3, b: Vector3, fuera: Vector3, y0: float, y1: float, sale: float, rel: float, col: Color) -> void:
 	var g := (b - a).normalized() * sale

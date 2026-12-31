@@ -27,7 +27,9 @@ var in_nitro := false
 # quién es: solo el coche del jugador avisa a la cámara, al sonido y a los efectos
 var propio := true
 var agarre_suelo := 1.0          # lluvia
-var con_bordillo := true: set = _poner_bordillo
+var con_bordillo := true: set = _poner_bordillo      # ajuste del jugador
+var suelta_bordillo := false: set = _soltar_bordillo      # maniobrando despacio puede subirse (acera.gd)
+var tope_acera := INF            # m/s mientras está subido
 var bloqueado := false           # parrilla de salida
 signal golpe_a_coche(contra: float)
 signal choque(contra: float, punto: Vector3, normal: Vector3, bordillo: bool)
@@ -84,7 +86,15 @@ func _init() -> void:
 
 func _poner_bordillo(x: bool) -> void:
 	con_bordillo = x
-	collision_mask = (collision_mask | BORDILLO) if x else (collision_mask & ~BORDILLO)
+	_capa_bordillo()
+
+func _soltar_bordillo(x: bool) -> void:
+	if x != suelta_bordillo:
+		suelta_bordillo = x
+		_capa_bordillo()
+
+func _capa_bordillo() -> void:
+	collision_mask = (collision_mask | BORDILLO) if con_bordillo and not suelta_bordillo else (collision_mask & ~BORDILLO)
 
 # Otro coche nos empuja.
 func golpear(impulso: Vector3) -> void:
@@ -137,6 +147,8 @@ func _physics_process(dt: float) -> void:
 		caja.rpm = lerpf(caja.rpm, CajaCambios.RALENTI + 5200.0 * in_gas, 1.0 - exp(-7.0 * dt))
 		return
 	_conducir(dt)
+	if v.length() > tope_acera:
+		v = v.limit_length(maxf(tope_acera, v.length() - 14.0 * dt))
 	_mover(dt)
 	_suspension(dt)
 	rotation = Vector3(0, rumbo, 0)

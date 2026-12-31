@@ -1,0 +1,39 @@
+# Licencias y créditos
+
+## Datos del mapa
+- Calles, edificios, partes de edificio y lugares: © colaboradores de OpenStreetMap, licencia ODbL 1.0 (openstreetmap.org/copyright).
+- Plantas de los edificios: EUBUCCO v0.1, ODbL 1.0 (eubucco.com). En España procede de la Dirección General del Catastro.
+- Relieve: MDT25 © Instituto Geográfico Nacional de España, CC BY 4.0.
+- Los paquetes `malaga_*.mlg` son una base de datos derivada de OpenStreetMap y EUBUCCO, publicada también bajo ODbL 1.0.
+
+## Código
+- Tejados, medianeras, castillos y la forma de leer EUBUCCO (`world/malaga/edificios.gd`, `herramientas/geo/`) parten de **city-3d**, de Dani Marín:
+
+```
+MIT License
+
+Copyright (c) 2026 Dani Marín
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- Sculta (`herramientas/sculta/`): licencia MIT, incluida en su carpeta.
+
+## Modelos, texturas y sonido
+Hechos para este juego con las herramientas del repositorio. Los coches de policía llevan rotulación propia inspirada en las reales, sin escudos oficiales ni marcas de fabricante.

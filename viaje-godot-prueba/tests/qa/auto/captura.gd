@@ -97,6 +97,10 @@ func _process(dt: float) -> bool:
 					m._entrar()
 				"policia":
 					m.policia._empezar()
+				"cuerpo":      # cuerpo_nacional | cuerpo_civil: pone esa patrulla junto al jugador
+					m.policia.retirar()
+					m.policia.forzar = v[1]
+					m.policia._empezar()
 				"mis":
 					m._al_elegir("garaje", null)
 				"pestana":
@@ -113,10 +117,10 @@ func _process(dt: float) -> bool:
 			m._al_pulsar("mapa")
 		if modo == "garaje" and espera == 1:
 			m._al_pulsar("garaje")
-		if modo == "patrulla" and m.policia.patrullas.size() > 0:
+		if modo.begins_with("patrulla") and m.policia.patrullas.size() > 0:
 			m.camara.set_process(false)
 			var g3: Transform3D = m.policia.patrullas[0].get_global_transform_interpolated()
-			m.camara.position = g3.origin + g3.basis * Vector3(-3.6, 1.6, 4.4)
+			m.camara.position = g3.origin + g3.basis * (Vector3(3.4, 1.7, -4.4) if modo.ends_with("2") else Vector3(-3.6, 1.6, 4.4))
 			m.camara.look_at(g3.origin + Vector3(0, 0.6, 0))
 		if modo.begins_with("mira_"):      # mira_x_y_z_dx_dy_dz: cámara fija en un punto, mirando a otro
 			var w := modo.split("_")

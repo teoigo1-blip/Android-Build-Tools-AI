@@ -26,6 +26,8 @@ func _ready() -> void:
 	var solo := OS.get_environment("SOLO")
 	if solo == "" or solo.contains("bordillo"):
 		await bordillos()
+	if solo == "" or solo.contains("acera"):
+		await acera()
 	if solo == "" or solo.contains("carrera"):
 		await carreras()
 	if solo == "" or solo.contains("tienda"):
@@ -79,6 +81,83 @@ func bordillos() -> void:
 			m.set_physics_process(true)
 			n += 1
 	ok("los bordillos no dejan salir de la calle", salidas == 0, "%d intentos, %d salidas, máximo %.1f m más allá del borde" % [n, salidas, peor])
+
+# Despacio se puede subir a la acera para dar la vuelta; circular por ella, no.
+func acera() -> void:
+	var c: CocheArcade = m.coche
+	var g: Grafo = m.grafo
+	var vueltas := 0
+	var n := 0
+	var t_medio := 0.0
+	var devueltos := [0]
+	var f := func(): devueltos[0] += 1
+	m.acera.devolver.connect(f)
+	var orden := [0.0, 0.0]      # giro y gas que manda la prueba
+	m.conductor = func():
+		c.in_giro = orden[0]
+		c.in_gas = orden[1]
+		c.in_freno = 0.0
+	for p in [Vector3(-420, 0, -560), Vector3(-300, 0, -1200), Vector3(-900, 0, 300), Vector3(560, 0, -150)]:
+		var q := g.cercana(p, Vector3.ZERO, 300.0)
+		var via: int = q["arista"] * 2
+		var d := g.direccion(via)
+		m.reaparecer_en(g.punto_carril(via, 0, g.largo(via) * 0.5), atan2(d.x, d.z), "prueba")
+		orden[0] = 0.0
+		orden[1] = 0.0
+		await pasos(90)
+		while not m.mundo.lista(m.mundo.a_absoluta(c.global_position)) or m.mundo.ocupado():
+			await get_tree().physics_frame
+		var r0 := c.rumbo
+		var girado := 0.0
+		var ant := c.rumbo
+		orden[0] = -1.0
+		var t := 0
+		while absf(girado) < 2.9 and t < 60 * 12:
+			orden[1] = 1.0 if c.vel < 3.4 else 0.0
+			await get_tree().physics_frame
+			girado += wrapf(c.rumbo - ant, -PI, PI)
+			ant = c.rumbo
+			t += 1
+		n += 1
+		vueltas += 1 if absf(girado) >= 2.9 else 0
+		t_medio += t / 60.0
+	ok("dar la vuelta subiendo a la acera", vueltas == n and devueltos[0] == 0, "%d de %d, %.1f s de media" % [vueltas, n, t_medio / n])
+	# ahora intenta circular por ella: a fondo, recto por la acera, en mitad de varias calles largas
+	var cortados := 0
+	var tramos := 0
+	var maxima := 0.0
+	var lejos := 0.0
+	for p in [Vector3(-420, 0, -560), Vector3(-300, 0, -1200), Vector3(-900, 0, 300), Vector3(560, 0, -150)]:
+		var q := g.cercana(p, Vector3.ZERO, 300.0)
+		var e: int = q["arista"]
+		var via := e * 2
+		var d := g.direccion(via)
+		var w := Vector3(-d.z, 0, d.x)
+		orden[1] = 0.0
+		orden[0] = 0.0
+		m.reaparecer_en(g.punto_carril(via, 0, g.largo(via) * 0.3), atan2(d.x, d.z), "prueba")
+		await pasos(60)
+		while not m.mundo.lista(m.mundo.a_absoluta(c.global_position)) or m.mundo.ocupado():
+			await get_tree().physics_frame
+		var ini := g.nodos[g.a[e]].lerp(g.nodos[g.b[e]], 0.3) + w * (g.ancho[e] / 2.0 + 2.0)
+		c.global_position = m.mundo.a_local(ini) + Vector3(0, 0.2, 0)
+		orden[1] = 1.0
+		tramos += 1
+		var antes: int = devueltos[0]
+		for i in 60 * 16:
+			await get_tree().physics_frame
+			var abs: Vector3 = m.mundo.a_absoluta(c.global_position)
+			if m.acera.arriba and i > 60:
+				maxima = maxf(maxima, c.v.length())
+				lejos = maxf(lejos, Vector2(abs.x - ini.x, abs.z - ini.z).length())
+			if i % 60 == 0 and OS.has_environment("VER"):
+				print("  ", abs, " v ", c.v, " arriba ", m.acera.arriba, " rec ", m.acera._recorre, " t ", m.acera._t, " suelta ", c.suelta_bordillo)
+			if devueltos[0] > antes:
+				break
+		cortados += devueltos[0] - antes
+	ok("no se puede circular por la acera", cortados == tramos and maxima < 4.2 and lejos < 22.0, "%d de %d devueltos, máxima %.0f km/h, %.0f m como mucho" % [cortados, tramos, maxima * 3.6, lejos])
+	m.acera.devolver.disconnect(f)
+	m.conductor = Callable()
 
 func carreras() -> void:
 	ok("carreras de serie", m.menu.predefinidas.size() >= 6, str(m.menu.predefinidas.map(func(c): return "%s %.1f km" % [c["nombre"], c["km"]])))

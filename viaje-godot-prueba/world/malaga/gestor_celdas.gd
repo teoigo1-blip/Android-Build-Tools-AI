@@ -151,7 +151,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		return
 	var nodo := Node3D.new()
 	nodo.name = "Celda_%d_%d" % [id.x, id.y]
-	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"], "paseo": d["paseo"]}
+	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"]}
 	_cola.append(func():
 		nodo.position = Vector3(id.x * L, 0, id.y * L) - origen
 		add_child(nodo)

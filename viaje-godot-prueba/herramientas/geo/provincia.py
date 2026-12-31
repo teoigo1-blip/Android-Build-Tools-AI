@@ -364,7 +364,7 @@ def hitos():
     vistos = [(h["x"], h["z"]) for h in out]; n = 0
     for nom, p in sorted(D["castillos"], key=lambda e: -len(e[1])):
         g = Polygon([xz(q) for q in p]).buffer(0)
-        if g.is_empty or not 500 < g.area < 60000 or not limite.contains(g.centroid) or any(math.dist(g.centroid.coords[0], v) < 260 for v in vistos):
+        if g.is_empty or not 500 < g.area < 60000 or not limite.contains(g.centroid) or any(math.dist(g.centroid.coords[0], v) < 260 for v in vistos) or any(k in (nom or "").lower() for k in ("palacio", "casa")):
             continue
         q = Polygon(max(poligonos(g), key=lambda q: q.area).exterior).simplify(4.0)
         while len(q.exterior.coords) > 24:

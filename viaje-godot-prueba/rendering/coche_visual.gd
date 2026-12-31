@@ -29,6 +29,7 @@ var _neon_suelo: MeshInstance3D
 var _neon_mat: ShaderMaterial
 var _faros_suelo: MeshInstance3D
 var _sombra: MeshInstance3D
+var patrulla := false
 var _llamas: Array[MeshInstance3D] = []
 var _llama_mat: ShaderMaterial
 var _aleron: Node3D
@@ -163,6 +164,11 @@ func _pasar_golpes() -> void:
 		m.set_shader_parameter("golpes", a)
 		m.set_shader_parameter("n_golpes", _golpes.size())
 
+func poner_librea(n: String) -> void:
+	patrulla = true
+	_pintura.set_shader_parameter("librea", Materiales.tex(n))
+	_pintura.set_shader_parameter("con_librea", true)
+
 func aplicar(t: Dictionary) -> void:
 	if partes.is_empty():
 		return
@@ -227,7 +233,7 @@ func _physics_process(dt: float) -> void:
 	_freno = move_toward(_freno, 1.0 if frena else 0.0, dt * 9.0)
 	_piloto.emission_energy_multiplier = lerpf(1.3, 6.5, _freno)
 	for l in _llamas:
-		l.visible = coche.con_nitro
+		l.visible = coche.con_nitro and not patrulla
 	var a := mundo.a_absoluta(coche.global_position)
 	_luz = lerpf(_luz, mundo.luz(a), 1.0 - exp(-8.0 * dt))
 	for m in [_pintura, _llanta, _negro, _carbono]:

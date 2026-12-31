@@ -8,8 +8,9 @@ uniform samplerCube cubo : source_color, filter_linear_mipmap;
 varying vec3 loc;
 varying vec3 mun;
 varying vec3 nor;
+varying vec2 en_teja;
 varying float alto;      // metros sobre el terreno (UV2.y)
-void vertex() { alto = UV2.y; loc = VERTEX; mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; nor = NORMAL; }
+void vertex() { en_teja = UV; alto = UV2.y; loc = VERTEX; mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; nor = NORMAL; }
 void fragment() {
 	vec4 m = texture(celda, (0.5 + loc.xz * 0.635) / 128.0);
 	float g = texture(ruido, loc.xz * 0.06).r;
@@ -26,6 +27,14 @@ void fragment() {
 			c = mix(c, vec3(0.004, 0.012, 0.02), m.a);
 			brillo = textureLod(cubo, reflect(v, n), 2.0).rgb * (0.12 + 0.6 * pow(1.0 - abs(dot(v, n)), 4.0)) * m.a;
 		}
+	} else if (COLOR.a > 0.2 && COLOR.a < 0.3) {
+		// teja árabe: canales pendiente abajo e hiladas, con manchas; de lejos queda solo el tono
+		float cerca = smoothstep(70.0, 22.0, -VERTEX.z);
+		float canal = sin(en_teja.x * 26.0) * 0.5 + 0.5;
+		float hilada = fract(en_teja.y * 2.6);
+		c *= mix(1.0, (0.62 + 0.55 * canal) * (0.78 + 0.30 * hilada), cerca);
+		c *= 0.80 + 0.40 * texture(ruido, en_teja * 0.11).r;
+		c *= mix(0.78, 1.0, smoothstep(0.0, 1.2, en_teja.y));      // el borde del alero, más sucio
 	} else {
 		// losetas, solo cerca
 		float lejos = clamp(1.0 + VERTEX.z / 26.0, 0.0, 1.0);

@@ -7,6 +7,8 @@ render_mode shadows_disabled;
 uniform vec3 color : source_color = vec3(0.6, 0.02, 0.02);
 uniform vec3 color2 : source_color = vec3(0.9, 0.9, 0.9);
 uniform vec3 color3 : source_color = vec3(0.5, 0.5, 0.5);
+uniform bool con_librea = false;
+uniform sampler2D librea : source_color, filter_linear_mipmap, repeat_disable;      // coches patrulla: ver herramientas/texturas/patrullas.py
 uniform int vinilo = 0;
 uniform float carbono = 0.0;
 uniform sampler2D vinilos : filter_linear_mipmap, repeat_disable;
@@ -37,7 +39,15 @@ void fragment() {
 	vec3 v = (INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz;
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 base = color;
-	if (vinilo > 4) {
+	if (con_librea) {
+		vec3 a = abs(nl);
+		vec2 u;
+		float alto = clamp(1.0 - loc.y / 1.6, 0.004, 0.996) * 320.0;
+		if (a.y > 0.62) u = vec2((2.4 - loc.z) / 4.8 * 1024.0, 640.0 + clamp((loc.x + 1.05) / 2.1, 0.004, 0.996) * 448.0);
+		else if (a.z > 0.80) u = nl.z < 0.0 ? vec2(clamp((1.05 - loc.x) / 2.1, 0.0, 1.0) * 448.0, 1088.0 + alto) : vec2(700.0, 1100.0);
+		else u = vec2((2.4 - loc.z * sign(nl.x)) / 4.8 * 1024.0, (nl.x > 0.0 ? 0.0 : 320.0) + alto);
+		base = texture(librea, u / vec2(1024.0, 1408.0)).rgb;
+	} else if (vinilo > 4) {
 		// el dibujo se refleja en cada costado (siempre con el morro delante); los rótulos no, para que se lean en los dos
 		float u = (2.4 - loc.z) / 4.8;
 		float fila = float(vinilo - 5);

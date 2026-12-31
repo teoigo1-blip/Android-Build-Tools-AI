@@ -83,8 +83,8 @@ COCHES = {
         puertas=[(.45, -.80)], ventanas=[[(.36, .975), (-.06, 1.145), (-.62, 1.195), (-.70, .975)], [(-.78, .975), (-.70, 1.19), (-1.05, 1.14), (-1.32, 1.03), (-1.28, .975)]],
         parabrisas=(.55, -.06), luneta=(-1.05, -1.82), faro="oval"),
 }
-from tuning import TUNING
-COCHES.update(TUNING)
+from tuning import PATRULLAS, TUNING
+COCHES.update(TUNING | PATRULLAS)
 TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina"}
 
 
@@ -183,6 +183,10 @@ def hacer(nombre):
             o.append("_parr = extrude2d(fillet2d([(-%g,%g,0.03),(%g,%g,0.03),(%g,%g,0.04),(-%g,%g,0.04)]), %g, %g, plane=\"xz\")" % (an, zp + al / 2, an, zp + al / 2, an * .88, zp - al / 2, an * .88, zp - al / 2, -(L1 + .1), -(L1 - .30)))
             o.append("parrilla = _cuerpo | intersect(_parr) | move(0,0.03,0) | %s" % HU)
             k = max(2, int(al / .022)); o.append("barras = _cuerpo | move(0,0.012,0) | intersect(_parr) | intersect(union([box(2,1.2,0.007, at=(0,%g,z)) for z in [%s]])) | %s" % (-L1, ",".join("%g" % (zp - al / 2 + al * (i + .5) / k) for i in range(k)), HU.replace("0.006,0.006,0.007", "0.10,0.10,0.11")))
+    if c.get("rejilla"):         # coches de serie: parrilla negra sobrepuesta
+        an, al, dz = c["rejilla"]; zp = zf - .10 + dz
+        o.append("_parr = extrude2d(fillet2d([(-%g,%g,0.05),(%g,%g,0.05),(%g,%g,0.06),(-%g,%g,0.06)]), %g, %g, plane=\"xz\")" % (an, zp + al / 2, an, zp + al / 2, an * .72, zp - al / 2, an * .72, zp - al / 2, -(L1 + .1), -(L1 - .30)))
+        o.append("parrilla = _cuerpo | intersect(_parr) | move(0,-0.006,0) | mat(\"trim\", color=(0.006,0.006,0.007), metallic=0.1, roughness=0.6)")
     juntas = []
     for a, b in c["puertas"]:
         zz = float(alto(a)) + .1

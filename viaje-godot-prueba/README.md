@@ -8,6 +8,6 @@ Tabla de control, contratos y parámetros: `docs/CONTRATOS.md`. APK: workflow **
 - `herramientas/texturas/texturas.py` pinta las texturas propias.
 - `herramientas/sonido/sonido.py` sintetiza motores, efectos y música (sin muestras ajenas).
 
-Límites conocidos: alturas de edificio estimadas cuando OSM no las trae; relieve de 25 m suavizado; los talleres, concesionarios y semáforos son los que figuran en OpenStreetMap.
+Límites conocidos: altura de edificio estimada donde no consta ni en OSM ni en el catastro; relieve de 25 m suavizado; los talleres, concesionarios y semáforos son los que figuran en OpenStreetMap.
 
-Mapa © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0).
+Mapa © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0). Plantas de edificios: EUBUCCO v0.1 (ODbL). Detalle en `docs/LICENCIAS.md`.

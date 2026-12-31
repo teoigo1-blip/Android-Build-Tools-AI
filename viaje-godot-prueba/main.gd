@@ -37,7 +37,6 @@ var _carga: Label
 var carrera := Carrera.new()
 var lugares := Lugares.new()
 var policia := Policia.new()
-var peatones := Peatones.new()
 var semaforos := Semaforos.new()
 var clima := Clima.new()
 var hitos := Hitos.new()
@@ -46,6 +45,7 @@ var red := Red.new()
 var menu := Menu.new()
 var guia := Guia.new()
 var ayuda := Ayuda.new()
+var acera := Acera.new()
 var extras := {}
 var conductor := Callable()      # las pruebas automáticas conducen por aquí
 var _ultima := []                # [definición, opciones] de la última carrera
@@ -112,8 +112,6 @@ func _ready() -> void:
 	trafico.semaforos = semaforos
 	add_child(semaforos)
 	semaforos.preparar(mundo, extras.get("semaforos", []))
-	add_child(peatones)
-	peatones.preparar(mundo, coche)
 	add_child(hitos)
 	hitos.preparar(mundo, extras.get("hitos", []))
 	add_child(clima)
@@ -161,6 +159,9 @@ func _ready() -> void:
 	guia.grafo = grafo
 	ayuda.grafo = grafo
 	ayuda.mundo = mundo
+	acera.preparar(coche, mundo, grafo)
+	acera.aviso.connect(func(t): hud.avisar(t, 2.5))
+	acera.devolver.connect(func(): reaparecer("acera"); hud.avisar("De vuelta a la calzada", 2.0))
 	piloto.grafo = grafo
 	piloto.mundo = mundo
 	piloto.nueva(ruta_a(1, true))
@@ -169,7 +170,7 @@ func _ready() -> void:
 	capa.queue_free()
 	_al_cambiar_coche()
 	_aplicar_ajustes()
-	hud.credito = "Mapa © OpenStreetMap · Relieve © IGN"
+	hud.credito = "Mapa © OpenStreetMap, EUBUCCO · Relieve © IGN"
 	listo = true
 	hud.visible = false
 	sonido.callado = true
@@ -290,7 +291,7 @@ func _conectar_juego() -> void:
 		if hud.lugar != "":
 			hud.avisar(("Taller" if t == "t" else "Concesionario") + (" · " + s["calle"] if s.get("calle", "") != "" else ""), 3.0))
 	lugares.repostado.connect(func(): sonido.golpe("control"); hud.avisar("Nitro lleno", 1.6))
-	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la policía!", 3.0))
+	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la %s!" % (Policia.CUERPOS[policia.patrullas[0].cuerpo]["nombre"] if not policia.patrullas.is_empty() else "policía"), 3.0))
 	policia.escapado.connect(func(p): sonido.golpe("victoria", -4.0); hud.avisar("¡Te has escapado!  +" + Partida.euros(p), 4.0))
 	policia.atrapado.connect(func(p): sonido.golpe("derrota", -4.0); hud.avisar("Te han pillado  -" + Partida.euros(p), 4.0))
 	Partida.ajustes_cambiados.connect(_aplicar_ajustes)
@@ -437,7 +438,6 @@ func _aplicar_ajustes() -> void:
 	if not trafico.activo:
 		trafico.retirar_todos()
 	semaforos.activos = a["semaforos"]
-	peatones.activos = a["peatones"]
 	policia.activa = a["policia"] and not corre and not red.activa()
 	if not a["danos"]:
 		visual.reparar()
@@ -528,6 +528,7 @@ func _hundido(p: Vector3) -> bool:
 	return not coche.en_suelo and p.y < mundo.altura(p) - 9.0
 
 func reaparecer_en(p: Vector3, rumbo: float, motivo: String) -> void:
+	acera.bajar()
 	coche.colocar(mundo.a_local(p) + Vector3(0, 0.05, 0), rumbo, motivo)
 	camara.reiniciar()
 
@@ -570,6 +571,7 @@ func _physics_process(dt: float) -> void:
 		hud.mandar(coche)
 		if not coche.bloqueado:
 			ayuda.aplicar(coche, carrera.recorrido if carrera.corriendo() else null, carrera.s, dt)
+	acera.paso(not carrera.activa() and not automatico, dt)
 	# si la celda siguiente aún no está montada, no se deja al coche entrar a ciegas
 	if not mundo.lista(p + coche.v * 0.6):
 		coche.v *= exp(-3.0 * dt)

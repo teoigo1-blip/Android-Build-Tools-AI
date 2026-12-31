@@ -15,12 +15,14 @@ void fragment() {
 	float luz = texture(celda, (0.5 + loc.xz * 0.635) / 128.0).r;
 	vec2 id = floor(UV + 0.0001), q = clamp(UV - id, 0.004, 0.996);
 	float s = floor(dat.x + 0.5);
-	float calle = mod(floor(dat.y + 0.5), 2.0);
-	bool ciego = dat.y > 1.5;
+	int marca = int(dat.y + 0.5);      // 1 calle, 2 sin huecos, 4 monumento iluminado
+	float calle = float(marca & 1);
+	bool ciego = (marca & 2) > 0;
+	bool foco = (marca & 4) > 0;
 	float az = azar(vec2(id.x + 3.0, s * 0.37 + 1.0)), az2 = azar(id + s * 0.173 + 0.5);
 	float capa = floor(COLOR.a * 8.0 + 0.5);
 	bool baja = UV.y < 1.0;
-	if (ciego) capa = baja ? 11.0 : -1.0;
+	if (ciego) capa = baja && !foco ? 11.0 : -1.0;
 	else if (baja) {
 		if (calle > 0.5) capa = az < 0.18 ? 6.0 : az < 0.36 ? 7.0 : az < 0.52 ? 8.0 : az < 0.68 ? 9.0 : az < 0.88 ? 10.0 : 11.0;
 		else capa = az < 0.18 ? 9.0 : 11.0;
@@ -31,9 +33,27 @@ void fragment() {
 	vec4 t = vec4(0.52, 0.52, 0.52, 0.0);
 	if (capa >= 0.0) t = textureGrad(capas, vec3(q.x, 1.0 - q.y, capa), dx, dy);
 	vec3 c = t.rgb * 1.9 * muro;
+	// chorretones bajo los alféizares y manchas grandes: la pared deja de ser lisa
+	float sucio = azar(vec2(floor(UV.x * 7.0), s));
+	c *= 1.0 - 0.13 * step(0.72, sucio) * smoothstep(1.0, 0.0, q.y) * float(!baja);
+	if (foco) {
+		// sillares
+		vec2 b = vec2(UV.x * 3.0 / 0.95 + 0.5 * mod(floor(alto / 0.48), 2.0), alto / 0.48);
+		vec2 l = abs(fract(b) - 0.5);
+		float cerca = smoothstep(60.0, 15.0, -VERTEX.z);
+		c *= (0.88 + 0.20 * azar(floor(b))) * (1.0 - 0.28 * cerca * step(0.46, max(l.x * 0.97, l.y)));
+	}
 	vec3 emite = vec3(0.0);
 	if (t.a > 0.02) {
 		vec3 v = normalize(mun - CAMERA_POSITION_WORLD);
+		if (!baja && -VERTEX.z < 55.0) {
+			// jamba: el cristal queda 15 cm por dentro del muro
+			vec3 ej = normalize(cross(vec3(0.0, 1.0, 0.0), nor));
+			vec2 hondo = vec2(dot(v, ej), v.y) / max(abs(dot(v, nor)), 0.3) * vec2(-0.05, -0.047);
+			vec2 z = clamp(q + hondo, vec2(0.004), vec2(0.996));
+			if (textureGrad(capas, vec3(z.x, 1.0 - z.y, capa), dx, dy).a < 0.4) t.a = 0.0;
+			if (t.a == 0.0) c = muro * (abs(hondo.x) > abs(hondo.y) ? 0.42 : 0.30);
+		}
 		float cosv = 1.0 - abs(dot(v, nor));
 		float f = 0.09 + 0.75 * cosv * cosv * cosv * cosv;
 		vec3 refl = textureLod(cubo, reflect(v, nor), 1.0).rgb * f;
@@ -59,6 +79,7 @@ void fragment() {
 		c = mix(c, vec3(0.012, 0.016, 0.026), t.a);
 		emite = (dentro + refl) * t.a;
 	}
+	vec3 monumental = foco ? vec3(1.0, 0.78, 0.50) * (0.28 + 1.25 * exp(-alto / 13.0)) * (0.65 + 0.35 * abs(dot(nor, vec3(0.8, 0.0, 0.6)))) : vec3(0.0);
 	float bajos = calle * exp(-max(alto - 3.4, 0.0) * 0.6) * 0.06;
-	ALBEDO = emite + c * (ambiente(nor) * 0.95 + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + faros(mun, nor));
+	ALBEDO = emite + c * (ambiente(nor) * 0.95 + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + monumental + faros(mun, nor));
 }

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddvkpysc2thb5"
-path="res://.godot/imported/peaton.glb-e01c9b57eb90186deb75c6bb3e3c7e90.scn"
+uid="uid://csuek56bgcd0k"
+path="res://.godot/imported/patrulla.glb-2923023259b9f5f2e307cb140645e8e6.scn"
 
 [deps]
 
-source_file="res://assets/3d/peaton.glb"
-dest_files=["res://.godot/imported/peaton.glb-e01c9b57eb90186deb75c6bb3e3c7e90.scn"]
+source_file="res://assets/cars/patrulla.glb"
+dest_files=["res://.godot/imported/patrulla.glb-2923023259b9f5f2e307cb140645e8e6.scn"]
 
 [params]
 

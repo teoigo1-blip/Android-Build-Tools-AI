@@ -4,9 +4,11 @@ extends Node3D
 signal nivel_cambiado(n: int)
 signal escapado(premio: int)
 signal atrapado(multa: int)
-const FICHA := {"id": "patrulla", "nombre": "Patrulla", "modelo": "res://assets/cars/jdm_berlina.glb", "arquetipo": "jdm",
-	"stats": {"motor": 1.25, "vmax": 238.0, "agarre": 1.15, "derrape": 0.9, "peso": 1.2},
-	"aspecto": {"pintura": "#eef0f2", "acabado": "solido", "llantas": "#17171a", "aleron": "", "vinilo": 3, "vinilo_color": "#0a1a5c", "neon": ""}}
+const STATS := {"motor": 1.25, "vmax": 238.0, "agarre": 1.15, "derrape": 0.9, "peso": 1.2}
+const ASPECTO := {"pintura": "#eef0f2", "acabado": "solido", "llantas": "#17171a", "aleron": "", "vinilo": 0, "vinilo_color": "#0a1a5c", "neon": ""}
+# Policía Nacional en las ciudades; Guardia Civil en pueblos, carreteras y autovías.
+const CUERPOS := {"nacional": {"id": "nacional", "nombre": "Policía Nacional", "modelo": "res://assets/cars/patrulla.glb", "stats": STATS, "aspecto": ASPECTO},
+	"civil": {"id": "civil", "nombre": "Guardia Civil", "modelo": "res://assets/cars/patrulla_todo.glb", "stats": STATS, "aspecto": ASPECTO}}
 
 class Patrulla extends CocheArcade:
 	var visual := CocheVisual.new()
@@ -14,6 +16,7 @@ class Patrulla extends CocheArcade:
 	var luces: MeshInstance3D
 	var brillo: MeshInstance3D
 	var sirena := AudioStreamPlayer3D.new()
+	var cuerpo := ""
 	var persigue := false
 	var t_ruta := 0.0
 	var t_parado := 0.0
@@ -41,7 +44,8 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	coche = c
 	mundo = m
 	grafo = g
-	_catalogo = CatalogoCoches.validar(FICHA)
+	for c2 in CUERPOS:
+		_catalogo[c2] = CatalogoCoches.validar(CUERPOS[c2])
 	_mat_luces = Materiales.crear("luces_policia")
 	Eventos.origen_movido.connect(func(d):
 		for p in patrullas:
@@ -71,11 +75,18 @@ func _empezar() -> void:
 	_perdido = 0.0
 	_preso = 0.0
 	_choques = []
-	_poner_nivel(1)
 	for p in patrullas:
 		p.persigue = true
 	if patrullas.is_empty():
 		_nueva(-1.0, true)
+	_poner_nivel(1)
+
+var forzar := ""                  # solo para las capturas
+func cuerpo_en(p: Vector3, arista: int) -> String:
+	if forzar != "":
+		return forzar
+	var urbana := grafo.clase[arista] > 1 and grafo.limite[arista] <= 60
+	return "nacional" if urbana and Almacen.zona_de(p) in ["capital", "costa"] else "civil"
 
 # Sitio en un carril a cierta distancia: delante (+1) o detrás (-1) del jugador.
 func _nueva(lado: float, persigue: bool) -> void:
@@ -105,7 +116,10 @@ func _nueva(lado: float, persigue: bool) -> void:
 				continue
 			var h := l[1] - w if l[1].distance_to(w) > 3.0 else l[2] - w
 			g = Vector3(h.x, 0, h.z).normalized()
+		var cuerpo := cuerpo_en(w, c["arista"])
+		var ficha: Dictionary = _catalogo[cuerpo]
 		var p := Patrulla.new()
+		p.cuerpo = cuerpo
 		add_child(p)
 		p.propio = false
 		p.collision_layer = 8
@@ -113,9 +127,10 @@ func _nueva(lado: float, persigue: bool) -> void:
 		p.visual.propio = false
 		p.add_child(p.visual)
 		p.visual.preparar(p, mundo)
-		p.visual.poner(_catalogo)
-		p.visual.aplicar(_catalogo["aspecto"])
-		p.poner_ficha(_catalogo["stats"])
+		p.visual.poner(ficha)
+		p.visual.aplicar(ficha["aspecto"])
+		p.visual.poner_librea(cuerpo)
+		p.poner_ficha(ficha["stats"])
 		p.piloto.grafo = grafo
 		p.piloto.mundo = mundo
 		p.piloto.tope = 46.0
@@ -124,6 +139,10 @@ func _nueva(lado: float, persigue: bool) -> void:
 		p.luces.material_override = _mat_luces
 		p.luces.position = Vector3(0, p.visual.partes["caja"].end.y - 0.02, -0.15)
 		p.visual.chasis.add_child(p.luces)
+		var rejilla: MeshInstance3D = p.luces.duplicate()      # destellos de la parrilla
+		rejilla.scale = Vector3(0.62, 0.35, 0.35)
+		rejilla.position = Vector3(0, 0.56 if cuerpo == "nacional" else 0.66, p.visual.partes["caja"].end.z - 0.05)
+		p.visual.chasis.add_child(rejilla)
 		p.brillo = MeshInstance3D.new()
 		var pl := PlaneMesh.new()
 		pl.size = Vector2(9, 9)

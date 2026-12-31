@@ -3,7 +3,7 @@ extends Node
 # Descarga de zonas en segundo plano, con comprobación de integridad antes de activarlas.
 signal progreso(id: String, parte: float)
 signal terminada(id: String, error: String)
-const ORIGEN := "https://github.com/teoigo1-blip/Android-Build-Tools-AI/releases/download/malaga-datos-3/"
+const ORIGEN := "https://github.com/teoigo1-blip/Android-Build-Tools-AI/releases/download/malaga-datos-4/"
 
 var almacen: Almacen
 var activa := ""

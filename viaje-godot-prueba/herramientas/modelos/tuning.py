@@ -5,11 +5,11 @@ Medidas en metros. L = largo (morro positivo). Ninguna copia un modelo comercial
 from scipy.interpolate import PchipInterpolator as P
 
 
-def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82, wb=.075, faro="recto", puertas=2, **kit):
+def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82, wb=.075, faro="recto", puertas=2, suelo=.15, rejilla=None, **kit):
     """hn/hc/hd/hr: alto de morro, base del parabrisas, maletero y techo. La, Lf, Lr, Lc: pie y cima del parabrisas, cima y pie de la luneta. Lb: montante central."""
     hf = max(hc - .05, 2 * R + .135); hz = max(hd - .015, 2 * R + .16)
     alto = {L0: hd - .06, L0 + .16: hd, ej[1]: max(hz, hd), (Lb + La) / 2 - .35: hc + .012, La + .04: hc, ej[0]: hf, (ej[0] + L1 - .34) / 2: (hf * .55 + (hn + .09) * .45), L1 - .34: hn + .075, L1 - .13: hn, L1: hn - .115}
-    bajo = {L0: .33, L0 + .3: .22, ej[1]: .15, ej[0]: .15, L1 - .25: .15, L1: .165}
+    bajo = {L0: suelo + .18, L0 + .3: suelo + .07, ej[1]: suelo, ej[0]: suelo, L1 - .25: suelo, L1: suelo + .015}
     ancho = {L0: w * wz, L0 + .24: w * .945, ej[1]: w, (ej[0] + ej[1]) / 2 - .1: w * .93, (ej[0] + ej[1]) / 2 + .5: w * .925, ej[0]: w * .985, L1 - .40: w * .905, L1 - .14: w * (wn + .13), L1: w * wn}
     m = (Lf + Lr) / 2
     techo = {La: hc - .015, La - .16: hc + .085, Lf + .16: hr - .085, Lf: hr - .03, m: hr, Lr: hr - .035}
@@ -35,7 +35,7 @@ def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82,
     ven = [lateral(ini, Lb, z0), lateral(Lb - .08, max(fin, Lr - .55) if puertas == 2 else fin, z0)]
     pu = [(La - .10, Lb + .02)] if puertas == 2 else [(La - .12, Lb + .02), (Lb + .02, max(ej[1] + R + .10, Lb - .82))]
     return dict(alto=alto, bajo=bajo, ancho=ancho, techo=techo, base=base, ejes=ej, rueda=R, n=11, puertas=pu, ventanas=ven, parabrisas=(La - .12, Lf + .10),
-                luneta=(Lr - .06, Lc + .16), faro=faro, hebras=10, kit=dict(kit))
+                luneta=(Lr - .06, Lc + .16), faro=faro, rejilla=rejilla, hebras=10, kit=dict(kit))
 
 
 TUNING = {
@@ -63,4 +63,10 @@ TUNING = {
     "indigo": perfil(2.30, -2.20, .66, .91, .97, 1.26, .92, .06, -.56, -1.92, .955, (1.40, -1.34), .34, -.48, wn=.62, faro="triple", parrilla=(.36, .04, .02), llanta="malla", piloto="barra", toma="ninguna", escape="doble", canards=True),
     # compacto alto de cinco puertas
     "grillo": perfil(1.96, -1.90, .78, 1.00, 1.08, 1.47, 1.02, .30, -1.18, -1.66, .92, (1.23, -1.21), .335, -.10, wn=.70, wz=.84, faro="oval", parrilla=(.36, .055, .01), llanta="cinco", piloto="alto", toma="ranuras", escape="lateral", puertas=4),
+}
+
+# Coches patrulla: carrocerías propias, sin preparar. Un compacto deportivo de cinco puertas y un todocamino con caída de cupé.
+PATRULLAS = {
+    "patrulla": perfil(2.18, -2.18, .71, .97, 1.08, 1.43, 1.06, .20, -1.20, -1.98, .925, (1.36, -1.32), .335, -.16, wn=.66, wz=.84, faro="fino", puertas=4, rejilla=(.42, .19, -.02)),
+    "patrulla_todo": perfil(2.20, -2.22, .84, 1.10, 1.18, 1.56, 1.06, .18, -1.05, -2.00, .945, (1.36, -1.34), .365, -.16, wn=.70, wz=.86, faro="triple", puertas=4, suelo=.24, rejilla=(.40, .24, -.03)),
 }

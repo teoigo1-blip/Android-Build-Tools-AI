@@ -293,7 +293,6 @@ func _ajustes() -> void:
 	_ajuste(a, "Daños", "danos", [[true, "Sí"], [false, "No"]])
 	Tema.texto(a, "Ciudad", 20, Tema.AMBAR)
 	_ajuste(a, "Tráfico", "trafico", [[0, "Nada"], [1, "Normal"], [2, "Mucho"]])
-	_ajuste(a, "Peatones", "peatones", [[true, "Sí"], [false, "No"]])
 	_ajuste(a, "Semáforos", "semaforos", [[true, "Sí"], [false, "No"]])
 	_ajuste(a, "Policía", "policia", [[true, "Sí"], [false, "No"]])
 	_ajuste(a, "Tiempo", "clima", [["auto", "Cambia"], ["seco", "Seco"], ["lluvia", "Lluvia"]])
