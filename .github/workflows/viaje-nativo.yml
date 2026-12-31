@@ -1,54 +1,65 @@
-name: Viaje nativo APK
+name: Viaje sonda
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'viaje-nativo/**'
-      - '.github/workflows/viaje-nativo.yml'
+    paths: ['.github/workflows/viaje-nativo.yml']
 jobs:
-  apk:
+  sonda:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: sin_calcos, ref: d06ccbdd7570474d8bc220b5ff258b530cc3ca86 }
+          - { nombre: sin_mipmap, ref: d06ccbdd7570474d8bc220b5ff258b530cc3ca86 }
+          - { nombre: sin_coches, ref: d06ccbdd7570474d8bc220b5ff258b530cc3ca86 }
+          - { nombre: coche_plano, ref: d06ccbdd7570474d8bc220b5ff258b530cc3ca86 }
+          - { nombre: v37, ref: 282fc92fc689c9644f28eefea2a1e1eba42a1cdd }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - name: Variante
+        run: |
+          cat > /tmp/v.py <<'FIN'
+          import sys
+          d='viaje-nativo/app/src/main/java/es/javier/viaje/'
+          def rep(f,a,b):
+              s=open(d+f).read(); assert s.count(a)==1,(f,a); open(d+f,'w').write(s.replace(a,b))
+          v=sys.argv[1]
+          if v=='sin_calcos': rep('Dibujo.java','        calcos();\n','')
+          if v=='sin_mipmap':
+              rep('Dibujo.java','        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_CUBE_MAP);\n        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);\n    }\n\n    private void cielo','        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);\n    }\n\n    private void cielo')
+              rep('Dibujo.java','GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);\n        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);\n        GLES30.glGenFramebuffers','GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);\n        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);\n        GLES30.glGenFramebuffers')
+          if v=='sin_coches': rep('Dibujo.java','    private void coches(boolean sombra, int progPrevio, int um) {\n','    private void coches(boolean sombra, int progPrevio, int um) {\n        if (!sombra) return;\n')
+          if v=='coche_plano': rep('SombreadoresCoche.java','+ "void main(){\\n"\n            + " vec3 n=normalize(vN); vec3 v','+ "void main(){ if(uTarde>-1.){ o=vec4(vC,1.); return; }\\n"\n            + " vec3 n=normalize(vN); vec3 v')
+          FIN
+          python3 /tmp/v.py ${{ matrix.nombre }}
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      # misma firma entre compilaciones mientras dure la caché, para poder actualizar sin desinstalar
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: viaje-nativo-firma-debug
-      - run: cd viaje-nativo && gradle --no-daemon :app:assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: viaje-nativo-apk
-          path: viaje-nativo/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - run: cd viaje-nativo && gradle --no-daemon -q :app:assembleDebug
       - name: Activar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Probar en emulador
-        uses: reactivecircus/android-emulator-runner@v2
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Script
+        run: |
+          cat > /tmp/sonda.sh <<'FIN'
+          adb install -r viaje-nativo/app/build/outputs/apk/debug/app-debug.apk
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb logcat -c
+          (adb logcat -v time > /tmp/log.txt &)
+          adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true --ei hora 1
+          for i in 1 2 3 4 5 6 7 8; do sleep 20; if adb get-state >/dev/null 2>&1; then echo "VIVO $i"; else echo "MUERTO $i"; break; fi; done
+          grep -E "FATAL|Viaje|AndroidRuntime" /tmp/log.txt | tail -15
+          true
+          FIN
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
-          script: sh viaje-nativo/probar.sh
-      - name: Publicar capturas de la prueba
-        if: always()
-        run: |
-          [ -d capturas ] || exit 0
-          cp -r capturas /tmp/capturas
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan viaje-capturas
-          git rm -rqf .
-          rm -rf capturas && cp -r /tmp/capturas capturas
-          git add capturas
-          git commit -qm "Capturas de la prueba en emulador"
-          git push -f origin viaje-capturas
+          script: sh /tmp/sonda.sh
