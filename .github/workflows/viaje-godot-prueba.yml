@@ -6,6 +6,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Godot 4.7.2 y plantillas
@@ -34,9 +35,17 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --editor --path . --import --quit
-          godot --headless --editor --path . --script res://ci/configure_android.gd
+          # las rutas del SDK se escriben a mano: el script de editor se queda colgado en 4.7
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<FIN
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          FIN
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/viaje-godot.apk
+          timeout 600 godot --headless --path . --export-debug "Android" build/viaje-godot.apk
           test -s build/viaje-godot.apk
       - uses: actions/upload-artifact@v4
         with: { name: viaje-godot-apk, path: viaje-godot-prueba/build/*.apk, if-no-files-found: error }
