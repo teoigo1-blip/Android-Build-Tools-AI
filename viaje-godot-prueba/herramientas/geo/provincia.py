@@ -330,8 +330,8 @@ ARB_C = STRtree([c[0] for c in casas]); log(len(casas), "edificios")
 arboles = [(xz(q), i) for q, i in D["arboles"]]; pasos = [(xz(q), i) for q, i in D["pasos"]]
 ARB_A = STRtree([Point(q) for q, _ in arboles]); ARB_P = STRtree([Point(q) for q, _ in pasos])
 capas = {c: [] for c in "awbog"}
-for c, p in D["areas"]:
-    q = Polygon([xz(u) for u in p])
+for c, p, *hue in D["areas"]:
+    q = Polygon([xz(u) for u in p], [[xz(u) for u in h] for h in (hue[0] if hue else []) if len(h) > 3])
     q = q if q.is_valid else q.buffer(0)
     if not q.is_empty and MARCO.intersects(q):
         capas[c].append(q)
@@ -1055,6 +1055,11 @@ def tesela(tij):
         if cerca_ is None:
             return
         l = l.intersection(cerca_).difference(orilla) if orilla is not None else l.intersection(cerca_)
+        if tipo < 3 and not l.is_empty and edif:
+            # pegado a una fachada sobra: taparía portales y escaparates
+            js = ae.query(l, predicate="dwithin", distance=3.2)
+            if len(js):
+                l = l.difference(unary_union([edif[j]["p"].buffer(3.2, quad_segs=1) for j in js]))
         for t in lineas(l):
             if t.length > 1.2:
                 repartir(t, lambda c, q: cel[c]["mu"].append([tipo, round(h, 1)] + [w for a in q.coords for w in (round(a[0] - c[0] * CELDA, 1), round(a[1] - c[1] * CELDA, 1))]))

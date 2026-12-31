@@ -82,7 +82,7 @@ class Limite(osmium.SimpleHandler):
 l = Limite(); l.apply_file(sys.argv[2]); assert l.p is not None, "sin límite provincial"
 d["limite"] = l.p
 print("provincia", l.p.bounds, flush=True)
-fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(osmium.filter.KeyFilter("building", "building:part", "historic", "amenity", "leisure", "man_made", "place", "highway", "aeroway")).with_filter(osmium.filter.KeyFilter("building:part", "highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made", "power", "barrier", "railway", "aeroway", "golf", "advertising"))
+fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(osmium.filter.KeyFilter("building", "building:part", "historic", "amenity", "leisure", "man_made", "place", "highway", "aeroway", "natural", "landuse", "waterway")).with_filter(osmium.filter.KeyFilter("building:part", "highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made", "power", "barrier", "railway", "aeroway", "golf", "advertising"))
 for o in fp:
     t = o.tags
     n_ = t.get("name", "")
@@ -99,6 +99,10 @@ for o in fp:
                 elif t.get("historic") in ("castle", "fort", "citywalls", "city_wall"):
                     d["castillos"].append((n_, p))
                 else:
+                    # parques, bosques, ríos y embalses dibujados como relación
+                    for k, c in AREAS.items():
+                        if t.get(k[0]) == k[1]:
+                            d["areas"].append((c, p, hue)); break
                     for k, c in FIRMES.items():
                         if t.get(k[0]) == k[1] and k[1] not in ("track", "swimming_pool") and t.get("parking") not in ("underground", "multi-storey", "rooftop") and t.get("tunnel") in (None, "no"):
                             d["firmes"].append((c, k[1], p, hue)); break
