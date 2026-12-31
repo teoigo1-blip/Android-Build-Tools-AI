@@ -40,7 +40,7 @@ final class Coches {
         int pintura = new int[]{Malla.PINTURA, Malla.METAL, Malla.MATE, Malla.CROMO}[t.v[Tuning.ACABADO]];
         if (k != 4) turismo(m, k, color, true, t, pintura);
         else furgoneta(m, color, pintura, t);
-        neon(m, Tuning.NEONES[t.v[Tuning.NEON]]);
+        opticas(m);
         return m.datos();
     }
 
@@ -62,11 +62,14 @@ final class Coches {
             for (float z : new float[]{-1.6f, 1.6f}) llanta(m, x, .42f, z, .42f, .3f, Tuning.LLANTA[t.v[Tuning.LLANTAS]], true);
     }
 
-    private static void neon(Malla m, int color) {
-        if (color == 0) return;
-        for (int l = -1; l <= 1; l += 2) m.caja(l * .76f, .19f, 0, .07f, .045f, 1.7f, color, Malla.LUZ);
-        m.caja(0, .2f, 1.75f, 1.1f, .045f, .07f, color, Malla.LUZ);
-        m.caja(0, .2f, -1.75f, 1.1f, .045f, .07f, color, Malla.LUZ);
+    /** Las luces rojas pasan a ser pilotos con lente y las blancas, faros. El neón es un calco en el suelo. */
+    private static void opticas(Malla m) {
+        for (int i = 0; i < m.n; i += Malla.PASO) {
+            if ((int) m.d[i + 11] != Malla.LUZ) continue;
+            float r = m.d[i + 6], g = m.d[i + 7], b = m.d[i + 8];
+            if (r > .6f && g < .25f) m.d[i + 11] = Malla.PILOTO;
+            else if (r > .9f && g > .9f && b > .65f && b < .85f) m.d[i + 11] = Malla.FARO;
+        }
     }
 
     private static final int LADOS = 24;
@@ -443,21 +446,21 @@ final class Coches {
         for (int i = 0; i < n; i++) {
             double a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
             float sa = (float) Math.sin(a), ca = (float) Math.cos(a), sb = (float) Math.sin(b), cb = (float) Math.cos(b);
-            aro(m, dentro, r * .97f, fuera - lado * .035f, r, y, z, sa, ca, sb, cb, 0x101114, Malla.LISO, 0);
-            aro(m, fuera - lado * .035f, r, fuera, r * .9f, y, z, sa, ca, sb, cb, 0x141518, Malla.LISO, lado * .5f);
-            aro(m, fuera, r * .9f, fuera, r * .68f, y, z, sa, ca, sb, cb, 0x17181c, Malla.LISO, lado);
-            aro(m, fuera, r * .68f, fuera - lado * .012f, r * .61f, y, z, sa, ca, sb, cb, metal, Malla.PINTURA, lado);
+            aro(m, dentro, r * .97f, fuera - lado * .035f, r, y, z, sa, ca, sb, cb, 0x101114, Malla.GOMA, 0);
+            aro(m, fuera - lado * .035f, r, fuera, r * .9f, y, z, sa, ca, sb, cb, 0x141518, Malla.GOMA, lado * .5f);
+            aro(m, fuera, r * .9f, fuera, r * .68f, y, z, sa, ca, sb, cb, 0x17181c, Malla.GOMA, lado);
+            aro(m, fuera, r * .68f, fuera - lado * .012f, r * .61f, y, z, sa, ca, sb, cb, metal, Malla.LLANTA, lado);
             aro(m, fuera - lado * .05f, r * .61f, fuera - lado * .05f, 0, y, z, sa, ca, sb, cb, 0x17181c, Malla.LISO, lado);
-            aro(m, fuera - lado * .035f, r * .46f, fuera - lado * .035f, r * .2f, y, z, sa, ca, sb, cb, 0x7d828a, Malla.PINTURA, lado);
+            aro(m, fuera - lado * .035f, r * .46f, fuera - lado * .035f, r * .2f, y, z, sa, ca, sb, cb, 0x7d828a, Malla.LLANTA, lado);
             if (freno && i >= 2 && i < 8) aro(m, fuera - lado * .025f, r * .52f, fuera - lado * .025f, r * .3f, y, z, sa, ca, sb, cb, 0xd4211a, Malla.PINTURA, lado);
-            aro(m, fuera + lado * .002f, r * .16f, fuera + lado * .002f, 0, y, z, sa, ca, sb, cb, 0xcfd3da, Malla.PINTURA, lado);
+            aro(m, fuera + lado * .002f, r * .16f, fuera + lado * .002f, 0, y, z, sa, ca, sb, cb, 0xcfd3da, Malla.LLANTA, lado);
         }
         for (int s = 0; s < 5; s++)
             for (int d = -1; d <= 1; d += 2) {
                 double a = s * 2 * Math.PI / 5 + d * .12, b = s * 2 * Math.PI / 5 + d * .19;
                 float[][] q = {{r * .12f, (float) (a - .09 / 1), 0}, {r * .12f, (float) (a + .09), 0}, {r * .63f, (float) (b + .055), 0}, {r * .63f, (float) (b - .055), 0}};
                 for (int i : new int[]{0, 1, 2, 0, 2, 3})
-                    m.v(fuera - lado * .004f, y + q[i][0] * (float) Math.sin(q[i][1]), z + q[i][0] * (float) Math.cos(q[i][1]), lado, 0, 0, metal, 0, 0, Malla.PINTURA);
+                    m.v(fuera - lado * .004f, y + q[i][0] * (float) Math.sin(q[i][1]), z + q[i][0] * (float) Math.cos(q[i][1]), lado, 0, 0, metal, 0, 0, Malla.LLANTA);
             }
     }
 
@@ -488,8 +491,11 @@ final class Coches {
         for (int i = 0; i < t.n; i += Malla.PASO) {
             float lx = t.d[i], lz = t.d[i + 2], nx = t.d[i + 3], nz = t.d[i + 5];
             int c = ((int) (t.d[i + 6] * 255 + .5f) << 16) | ((int) (t.d[i + 7] * 255 + .5f) << 8) | (int) (t.d[i + 8] * 255 + .5f);
+            // en los coches aparcados (dibujados con la ciudad) se usan los materiales generales
+            int mat = (int) t.d[i + 11];
+            mat = mat == Malla.GOMA ? Malla.LISO : mat == Malla.LLANTA ? Malla.PINTURA : mat == Malla.PILOTO || mat == Malla.FARO ? Malla.LUZ : mat;
             m.v(x + lx * uz + lz * ux, y + t.d[i + 1], z - lx * ux + lz * uz, nx * uz + nz * ux, t.d[i + 4], -nx * ux + nz * uz,
-                    c, 0, 0, (int) t.d[i + 11]);
+                    c, 0, 0, mat);
         }
     }
 

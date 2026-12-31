@@ -95,9 +95,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
         brilloB = new Lienzo(w / 5, h / 5, false);
     }
     private int texRuido;
-    private final float[] otros = new float[48], otrosY = new float[12];
-    private int nCerca;
-    private int progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
+    private int progCoche, progEnt, progCalco, texCoche, progMundo, progSombra, progCielo, texSombra, fboSombra, vboCoche, verticesCoche, cocheCargado = -1;
     private static final int SOMBRA = 1024, CUBO = 128;
     private int ancho = 1, alto = 1, cuadros;
     private long antes, desdeFps;
@@ -147,6 +145,11 @@ final class Dibujo implements GLSurfaceView.Renderer {
         horaCubo = -1;
         texCubo = 0;
         progSombra = programa(Sombreadores.VS_SOMBRA, Sombreadores.FS_SOMBRA);
+        progCoche = programa(SombreadoresCoche.VS, SombreadoresCoche.FS);
+        progEnt = programa(Sombreadores.VS_PANTALLA, SombreadoresCoche.FS_ENTORNO);
+        progCalco = programa(SombreadoresCoche.VS_CALCO, SombreadoresCoche.FS_CALCO);
+        texCoche = 0;
+        for (int i = 0; i < 9; i++) siluetaOtros[i] = null;
         progCielo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_CIELO);
         progBrillo = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_BRILLO);
         progFinal = programa(Sombreadores.VS_PANTALLA, Sombreadores.FS_FINAL);
@@ -262,31 +265,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 }
         int rec = GLES30.glGetUniformLocation(prog, "uRecorta");
         if (rec >= 0) GLES30.glUniform1f(rec, 0);
-        Matrix.setIdentityM(modelo, 0);
-        Matrix.translateM(modelo, 0, juego.x, juego.suelo + .1f + juego.acera, juego.z);
-        Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.ang), 0, 1, 0);
-        Matrix.rotateM(modelo, 0, (float) -Math.toDegrees(Math.atan(juego.pendiente)), 1, 0, 0);
-        Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.alabeo), 0, 0, 1);
-        Matrix.rotateM(modelo, 0, (float) Math.toDegrees(juego.cabeceo), 1, 0, 0);
-        if (cocheCargado < 0) Matrix.rotateM(modelo, 0, 90 * giroModelo, 0, 1, 0);
-        GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
-        atributos(vboCoche);
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, verticesCoche);
-        if (!sombra && juego.usandoNitro) fuego(um, t0);
+        coches(sombra, prog, um);
         Carrera ca = juego.carrera;
-        if (ca != null)
-            for (Carrera.Corredor o : ca.otros) {
-                if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 60 : 320)) continue;
-                int[] v = rivales.get(o.coche + ":" + o.tuning);
-                if (v == null) continue;
-                Matrix.setIdentityM(modelo, 0);
-                Matrix.translateM(modelo, 0, o.x, juego.mundo.piso(o.x, o.z, juego.suelo) + .1f, o.z);
-                Matrix.rotateM(modelo, 0, (float) Math.toDegrees(o.ang), 0, 1, 0);
-                GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
-                atributos(v[0]);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, v[1]);
-                if (!sombra && o.nitro) fuego(um, t0 + o.id);
-            }
         Matrix.setIdentityM(modelo, 0);
         GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
         if (ca != null && nPista > 0) {
@@ -296,17 +276,6 @@ final class Dibujo implements GLSurfaceView.Renderer {
         if (!sombra && nHuellasG > 0) {
             atributos(vboHuellas);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nHuellasG);
-        }
-        for (Trafico.Otro o : juego.trafico.coches) {
-            if (Math.hypot(o.x - juego.x, o.z - juego.z) > (sombra ? 45 : 180)) continue;
-            // un coche que se cruce con el objetivo no se dibuja
-            if (!sombra && Math.hypot(o.x - cx, o.z - cz) < 3.2f) continue;
-            Matrix.setIdentityM(modelo, 0);
-            Matrix.translateM(modelo, 0, o.x, o.y, o.z);
-            Matrix.rotateM(modelo, 0, (float) Math.toDegrees(o.ang), 0, 1, 0);
-            GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
-            atributos(vboOtros[o.tipo]);
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nOtros[o.tipo]);
         }
         GLES30.glUniformMatrix4fv(um, 1, false, identidad, 0);
         if (!sombra && !tunel) {
@@ -318,6 +287,157 @@ final class Dibujo implements GLSurfaceView.Renderer {
     }
 
     private double t0;
+
+    /** Un coche a dibujar: su malla, su matriz y el estado de sus luces. */
+    private static final class Auto {
+        int vbo, n, neon;
+        boolean freno, nitro, propio;
+        int id;
+        Silueta s;
+        final float[] m = new float[16], suelo = new float[16];
+    }
+
+    private final java.util.List<Auto> autos = new java.util.ArrayList<>();
+    private final Silueta[] siluetaOtros = new Silueta[9];
+    private final java.util.Map<String, Silueta> siluetas = new java.util.HashMap<>();
+    private Silueta silueta;
+    private float[] datosCoche;
+    private int giroSilueta = -1;
+
+    private Auto auto(float x, float y, float z, float ang, int vbo, int n, Silueta s) {
+        Auto a = new Auto();
+        a.vbo = vbo; a.n = n; a.s = s;
+        Matrix.setIdentityM(a.m, 0);
+        Matrix.translateM(a.m, 0, x, y, z);
+        Matrix.rotateM(a.m, 0, (float) Math.toDegrees(ang), 0, 1, 0);
+        System.arraycopy(a.m, 0, a.suelo, 0, 16);
+        autos.add(a);
+        return a;
+    }
+
+    /** Lista de coches de este cuadro. La malla apoya en +0,05 para que las ruedas toquen el asfalto. */
+    private void reunir() {
+        autos.clear();
+        int giro = cocheCargado < 0 ? giroModelo : 0;
+        if (silueta == null || giro != giroSilueta) {
+            silueta = Silueta.de(datosCoche, giro);
+            giroSilueta = giro;
+        }
+        Auto yo = auto(juego.x, juego.suelo + .15f + juego.acera, juego.z, juego.ang, vboCoche, verticesCoche, silueta);
+        Matrix.rotateM(yo.m, 0, (float) -Math.toDegrees(Math.atan(juego.pendiente)), 1, 0, 0);
+        System.arraycopy(yo.m, 0, yo.suelo, 0, 16);  // los calcos siguen la pendiente, no el balanceo
+        Matrix.rotateM(yo.m, 0, (float) Math.toDegrees(juego.alabeo), 0, 0, 1);
+        Matrix.rotateM(yo.m, 0, (float) Math.toDegrees(juego.cabeceo), 1, 0, 0);
+        if (giro != 0) Matrix.rotateM(yo.m, 0, 90 * giro, 0, 1, 0);
+        yo.propio = true;
+        yo.freno = juego.freno;
+        yo.nitro = juego.usandoNitro;
+        yo.neon = Tuning.NEONES[Tuning.leer(tuning).v[Tuning.NEON]];
+        Carrera ca = juego.carrera;
+        if (ca != null)
+            for (Carrera.Corredor o : ca.otros) {
+                if (Math.hypot(o.x - juego.x, o.z - juego.z) > 320) continue;
+                String k = o.coche + ":" + o.tuning;
+                int[] v = rivales.get(k);
+                if (v == null) continue;
+                Auto a = auto(o.x, juego.mundo.piso(o.x, o.z, juego.suelo) + .15f, o.z, o.ang, v[0], v[1], siluetas.get(k));
+                a.nitro = o.nitro;
+                a.id = o.id;
+                a.neon = Tuning.NEONES[Tuning.leer(o.tuning).v[Tuning.NEON]];
+            }
+        for (Trafico.Otro o : juego.trafico.coches) {
+            if (Math.hypot(o.x - juego.x, o.z - juego.z) > 180) continue;
+            auto(o.x, o.y + .05f, o.z, o.ang, vboOtros[o.tipo], nOtros[o.tipo], siluetaOtros[o.tipo]).freno = o.frena;
+        }
+    }
+
+    private void coches(boolean sombra, int progPrevio, int um) {
+        if (!sombra) {
+            GLES30.glUseProgram(progCoche);
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE3);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCoche);
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        }
+        int prog = sombra ? progPrevio : progCoche;
+        int m = u(prog, "uM");
+        for (Auto a : autos) {
+            double d = Math.hypot(a.m[12] - juego.x, a.m[14] - juego.z);
+            if (sombra && d > 55) continue;
+            // un coche que se cruce con el objetivo no se dibuja
+            if (!sombra && !a.propio && Math.hypot(a.m[12] - cx, a.m[14] - cz) < 3.2f) continue;
+            GLES30.glUniformMatrix4fv(m, 1, false, a.m, 0);
+            if (!sombra) {
+                GLES30.glUniform1f(u(progCoche, "uFreno"), a.freno ? 1 : 0);
+                // las farolas solo se reflejan en los coches cercanos
+                GLES30.glUniform1i(u(progCoche, "uNFarol"), d < 30 ? Math.min(4, nFarol) : 0);
+            }
+            atributos(a.vbo);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, a.n);
+        }
+        if (sombra) return;
+        GLES30.glUseProgram(progPrevio);
+        for (Auto a : autos)
+            if (a.nitro) {
+                System.arraycopy(a.m, 0, modelo, 0, 16);
+                GLES30.glUniformMatrix4fv(um, 1, false, modelo, 0);
+                fuego(um, t0 + a.id);
+            }
+    }
+
+    private void calco(int tipo, float x, float y, float z, float ancho, float largo, float r, float g, float b) {
+        GLES30.glUniform1i(u(progCalco, "uTipo"), tipo);
+        GLES30.glUniform3f(u(progCalco, "uPos"), x, y, z);
+        GLES30.glUniform2f(u(progCalco, "uTam"), ancho, largo);
+        GLES30.glUniform3f(u(progCalco, "uColor"), r, g, b);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6);
+    }
+
+    /** Sombra de contacto, neón, resplandor de freno, haces y destellos: cuadros mezclados sobre el asfalto. */
+    private void calcos() {
+        GLES30.glUseProgram(progCalco);
+        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        GLES30.glUniformMatrix4fv(u(progCalco, "uVP"), 1, false, vp, 0);
+        GLES30.glUniform3f(u(progCalco, "uDer"), vista[0], vista[4], vista[8]);
+        GLES30.glUniform3f(u(progCalco, "uArr"), vista[1], vista[5], vista[9]);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glDepthMask(false);
+        GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL);
+        GLES30.glPolygonOffset(-2, -4);
+        boolean oscuro = hora == 2 || juego.enTunel, luces = oscuro || hora == 1;
+        for (Auto a : autos) {
+            double d = Math.hypot(a.m[12] - juego.x, a.m[14] - juego.z);
+            if (d > 90 || (!a.propio && Math.hypot(a.m[12] - cx, a.m[14] - cz) < 3.2f)) continue;
+            Silueta s = a.s;
+            float centro = (s.delante + s.atras) / 2, medioLargo = (s.delante - s.atras) / 2;
+            GLES30.glUniformMatrix4fv(u(progCalco, "uM"), 1, false, a.suelo, 0);
+            GLES30.glUniform2f(u(progCalco, "uRuedas"), s.ejeX, s.ejeZ);
+            GLES30.glBlendFunc(GLES30.GL_ZERO, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+            calco(0, 0, .012f, centro, s.medio + .55f, medioLargo + .6f, 0, 0, 0);
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE);
+            if (a.neon != 0) {
+                float k = hora == 2 ? .75f : hora == 1 ? .55f : .3f;
+                calco(1, 0, .02f, centro, s.medio + 1f, medioLargo + .9f, ((a.neon >> 16) & 255) / 255f * k, ((a.neon >> 8) & 255) / 255f * k, (a.neon & 255) / 255f * k);
+            }
+            if (a.freno) calco(2, 0, .025f, s.atras - .9f, s.medio + .7f, 1.5f, oscuro ? .75f : .4f, .03f, .01f);
+            if (luces && d < 70) {
+                float k = oscuro ? .34f : .12f;
+                // el haz del jugador ya lo pinta la ciudad de noche
+                if (!a.propio || !oscuro) calco(3, 0, .03f, s.delante + 4f, 2.4f, 4.2f, k, k * .9f, k * .7f);
+                // el destello solo se ve de frente
+                float ax = a.suelo[8], az = a.suelo[10];
+                float deFrente = (cx - a.m[12]) * ax + (cz - a.m[14]) * az;
+                if (deFrente > 0) {
+                    GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
+                    for (int lado = -1; lado <= 1; lado += 2)
+                        calco(4, lado * s.faro[0], s.faro[1], s.faro[2] + .08f, .75f, .45f, k * 2.6f, k * 2.4f, k * 2f);
+                    GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL);
+                }
+            }
+        }
+        GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL);
+        GLES30.glDepthMask(true);
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
     private final Efectos efectos = new Efectos();
     private int vboFx;
     private final FloatBuffer bufferFx = ByteBuffer.allocateDirect(Efectos.VERTICES * Malla.PASO * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -364,6 +484,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
                 String k = o.coche + ":" + o.tuning;
                 if (rivales.containsKey(k)) continue;
                 float[] d = Coches.crear(o.coche, Tuning.leer(o.tuning));
+                siluetas.put(k, Silueta.de(d, 0));
                 rivales.put(k, new int[]{subir(d), d.length / Malla.PASO});
                 break;
             }
@@ -437,6 +558,8 @@ final class Dibujo implements GLSurfaceView.Renderer {
             if (vboCoche != 0) GLES30.glDeleteBuffers(1, new int[]{vboCoche}, 0);
             float[] d = imp != null ? imp : Coches.crear(quiero, Tuning.leer(tu));
             tuningCargado = tu;
+            datosCoche = d;
+            silueta = null;
             vboCoche = subir(d);
             verticesCoche = d.length / Malla.PASO;
             cocheCargado = quiero;
@@ -446,14 +569,12 @@ final class Dibujo implements GLSurfaceView.Renderer {
             if (vboOtros[i] == 0) {
                 float[] d = Coches.crear(new int[]{6, 6, 7, 2, 3, 15, 11, 5, 4}[i]);
                 vboOtros[i] = subir(d);
+                siluetaOtros[i] = Silueta.de(d, 0);
                 nOtros[i] = d.length / Malla.PASO;
             }
         cercanos();
-        nCerca = 0;
-        for (Trafico.Otro o : juego.trafico.coches) sombraDe(o.x, o.y, o.z, o.ang);
-        if (juego.carrera != null)
-            for (Carrera.Corredor o : juego.carrera.otros) sombraDe(o.x, juego.mundo.piso(o.x, o.z, juego.suelo) + .1f, o.z, o.ang);
         preparar();
+        reunir();
 
         lienzos();
         float x = juego.x, z = juego.z, y = juego.suelo;
@@ -462,7 +583,10 @@ final class Dibujo implements GLSurfaceView.Renderer {
         float[] sol = h == 1 ? new float[]{.55f, .24f, .62f} : h == 2 ? new float[]{-.4f, .6f, .5f} : new float[]{.45f, .72f, .32f};
         float l = (float) Math.sqrt(sol[0] * sol[0] + sol[1] * sol[1] + sol[2] * sol[2]);
         for (int i = 0; i < 3; i++) sol[i] /= l;
-        if (h != horaCubo) cubo(sol, h);
+        if (h != horaCubo || texCoche == 0) {
+            cubo(sol, h);
+            entornoCoches(h);
+        }
 
         boolean conSombra = sombras && calidad > 0 && !juego.enTunel;
         if (conSombra) {
@@ -533,6 +657,7 @@ final class Dibujo implements GLSurfaceView.Renderer {
 
         escenaL.usar();
         mundo(sol, t2, conSombra, t);
+        calcos();
         particulas();
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
@@ -616,6 +741,46 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
     }
 
+    /** Cubemap de reflejos de los coches: se calcula una vez por cambio de hora. */
+    private void entornoCoches(int hora) {
+        final int lado = 128;
+        int[] t = new int[1];
+        if (texCoche == 0) {
+            GLES30.glGenTextures(1, t, 0);
+            texCoche = t[0];
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCoche);
+        for (int c = 0; c < 6; c++)
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + c, 0, GLES30.GL_RGBA8, lado, lado, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glGenFramebuffers(1, t, 0);
+        int fbo = t[0];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
+        GLES30.glViewport(0, 0, lado, lado);
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
+        GLES30.glUseProgram(progEnt);
+        GLES30.glUniform1f(u(progEnt, "uTarde"), hora == 1 ? 1 : 0);
+        GLES30.glUniform1f(u(progEnt, "uNoche"), hora == 2 ? 1 : 0);
+        float[][] caras = {{1, 0, 0, 0, -1, 0}, {-1, 0, 0, 0, -1, 0}, {0, 1, 0, 0, 0, 1}, {0, -1, 0, 0, 0, -1}, {0, 0, 1, 0, -1, 0}, {0, 0, -1, 0, -1, 0}};
+        float[] p = new float[16], v = new float[16], m = new float[16], mi = new float[16];
+        Matrix.perspectiveM(p, 0, 90, 1, .1f, 10);
+        for (int c = 0; c < 6; c++) {
+            float[] k = caras[c];
+            Matrix.setLookAtM(v, 0, 0, 0, 0, k[0], k[1], k[2], k[3], k[4], k[5]);
+            Matrix.multiplyMM(m, 0, p, 0, v, 0);
+            Matrix.invertM(mi, 0, m, 0);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + c, texCoche, 0);
+            GLES30.glUniformMatrix4fv(u(progEnt, "uInv"), 1, false, mi, 0);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
+        }
+        GLES30.glDeleteFramebuffers(1, new int[]{fbo}, 0);
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_CUBE_MAP);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+    }
+
     private void cielo(float[] inversa, float[] sol, float ox, float oy, float oz, float dx, float dz, float entorno) {
         GLES30.glUseProgram(progCielo);
         GLES30.glUniformMatrix4fv(u(progCielo, "uInv"), 1, false, inversa, 0);
@@ -630,13 +795,6 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(u(progCielo, "uRuido"), 2);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
-    }
-
-    private void sombraDe(float x, float y, float z, float ang) {
-        if (nCerca >= 12 || Math.hypot(x - juego.x, z - juego.z) > 60) return;
-        otros[4 * nCerca] = x; otros[4 * nCerca + 1] = z;
-        otros[4 * nCerca + 2] = (float) Math.sin(ang); otros[4 * nCerca + 3] = (float) Math.cos(ang);
-        otrosY[nCerca++] = y - .1f;
     }
 
     /** Elige los tramos de túnel y las farolas más próximos para el sombreador. */
@@ -676,12 +834,28 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);
         GLES30.glDepthFunc(GLES30.GL_LEQUAL);
         for (int p : new int[]{progMundo, progOpaco}) uniformes(p, sol, t2, conSombra, t);
+        uniformesCoche(sol, t2, conSombra);
         int p = juego.verTunel ? progMundo : progOpaco;
         GLES30.glUseProgram(p);
         escena(p, false);
         for (int i = 0; i < 5; i++) GLES30.glDisableVertexAttribArray(i);
         Matrix.invertM(inv, 0, vp, 0);
         cielo(inv, sol, cx, cy, cz, cx, cz, 0);
+    }
+
+    private void uniformesCoche(float[] sol, boolean t2, boolean conSombra) {
+        GLES30.glUseProgram(progCoche);
+        GLES30.glUniformMatrix4fv(u(progCoche, "uVP"), 1, false, vp, 0);
+        GLES30.glUniformMatrix4fv(u(progCoche, "uLuz"), 1, false, luzVP, 0);
+        GLES30.glUniform3f(u(progCoche, "uOjo"), cx, cy, cz);
+        GLES30.glUniform3f(u(progCoche, "uSol"), sol[0], sol[1], sol[2]);
+        GLES30.glUniform1f(u(progCoche, "uTarde"), t2 ? 1 : 0);
+        GLES30.glUniform1f(u(progCoche, "uNoche"), hora == 2 ? 1 : 0);
+        GLES30.glUniform1f(u(progCoche, "uEnTunel"), juego.enTunel ? 1 : 0);
+        GLES30.glUniform1f(u(progCoche, "uConSombra"), conSombra ? 1 : 0);
+        if (nFarol > 0) GLES30.glUniform3fv(u(progCoche, "uFarol"), Math.min(4, nFarol), faroles, 0);
+        GLES30.glUniform1i(u(progCoche, "uEnt"), 3);
+        GLES30.glUniform1i(u(progCoche, "uSombra"), 0);
     }
 
     private void uniformes(int p, float[] sol, boolean t2, boolean conSombra, double t) {
@@ -709,8 +883,6 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(p, "uTiempo"), (float) (t % 1000));
         GLES30.glUniform1f(u(p, "uFreno"), juego.freno ? 1 : 0);
         GLES30.glUniform1f(u(p, "uConSombra"), conSombra ? 1 : 0);
-        int neon = Tuning.NEONES[Tuning.leer(tuning).v[Tuning.NEON]];
-        GLES30.glUniform3f(u(p, "uNeon"), ((neon >> 16) & 255) / 255f, ((neon >> 8) & 255) / 255f, (neon & 255) / 255f);
         GLES30.glUniform2i(u(p, "uFase"), Juego.fase(0, t), Juego.fase(1, t));
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
@@ -722,10 +894,5 @@ final class Dibujo implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(u(p, "uSombra"), 0);
         GLES30.glUniform2f(u(p, "uDesp"), cx, cz);
         GLES30.glUniform1i(u(p, "uRuido"), 2);
-        GLES30.glUniform1i(u(p, "uNOtros"), nCerca);
-        if (nCerca > 0) {
-            GLES30.glUniform4fv(u(p, "uOtros"), nCerca, otros, 0);
-            GLES30.glUniform1fv(u(p, "uOtrosY"), nCerca, otrosY, 0);
-        }
     }
 }

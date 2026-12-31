@@ -38,6 +38,15 @@ Sin probar en móviles reales: el multijugador entre dos teléfonos.
 - Tres capas de fondo con paralaje, sombras bajo los demás coches, polvo, hojas y pavesas, chispas que rebotan y estelas de los pilotos.
 - Micropausa en los choques, botones con textura metálica y marcador animado.
 
+## 3.7
+
+Solo coches (jugador, rivales, tráfico e importados):
+
+- Sombreador propio: pintura metálica con barniz, cristal tintado, goma, llantas, pilotos con lente y núcleo, faros.
+- Cubemap de ciudad (según la hora) solo para sus reflejos.
+- Sombra de contacto, neón difuminado, resplandor de freno, haces y destellos como calcos.
+- `.glb`: materiales según los nombres de material, malla y nodo, y suavizado de normales a 42°.
+
 ## 3.6
 
 - Fachadas modulares por kit: popular, centro histórico, ensanche, moderno e industrial, con variantes por edificio (tono, huecos, contraventanas, ladrillo, luces nocturnas).

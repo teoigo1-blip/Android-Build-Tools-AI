@@ -40,6 +40,8 @@ final class Modelo {
         return ajustar(mo.m.datos());
     }
 
+    private String nombreMalla = "", nombreNodo = "";
+
     private void nodo(int n, float[] padre, int nivel) throws Exception {
         if (nivel > 32) return;
         JSONObject o = j.getJSONArray("nodes").getJSONObject(n);
@@ -60,7 +62,10 @@ final class Modelo {
         }
         Matrix.multiplyMM(mundo, 0, padre, 0, local, 0);
         if (o.has("mesh")) {
-            JSONArray ps = j.getJSONArray("meshes").getJSONObject(o.getInt("mesh")).getJSONArray("primitives");
+            JSONObject malla = j.getJSONArray("meshes").getJSONObject(o.getInt("mesh"));
+            nombreMalla = malla.optString("name");
+            nombreNodo = o.optString("name");
+            JSONArray ps = malla.getJSONArray("primitives");
             for (int i = 0; i < ps.length(); i++) primitiva(ps.getJSONObject(i), mundo);
         }
         JSONArray h = o.optJSONArray("children");
@@ -121,19 +126,25 @@ final class Modelo {
         float[] ind = p.has("indices") ? datos(p.getInt("indices")) : null;
         double[] base = {1, 1, 1};
         Bitmap bm = null;
-        int mat = Malla.PINTURA;
+        String nombreMaterial = "";
+        double rugosidad = .5, opacidad = 1;
         if (p.has("material")) {
             JSONObject mt = j.getJSONArray("materials").getJSONObject(p.getInt("material"));
             JSONObject pbr = mt.optJSONObject("pbrMetallicRoughness");
             if (pbr != null) {
                 JSONArray f = pbr.optJSONArray("baseColorFactor");
-                if (f != null) for (int i = 0; i < 3; i++) base[i] = f.getDouble(i);
+                if (f != null) {
+                    for (int i = 0; i < 3; i++) base[i] = f.getDouble(i);
+                    if ("BLEND".equals(mt.optString("alphaMode"))) opacidad = f.optDouble(3, 1);
+                }
                 JSONObject tx = pbr.optJSONObject("baseColorTexture");
                 if (tx != null) bm = textura(tx.getInt("index"));
-                if (pbr.optDouble("roughnessFactor", 1) > .7) mat = Malla.LISO;
+                rugosidad = pbr.optDouble("roughnessFactor", 1);
             }
-            if (mt.optString("name").toLowerCase().contains("glass")) mat = Malla.CRISTAL;
+            nombreMaterial = mt.optString("name");
         }
+        int mat = Materiales.detectar(nombreMaterial, nombreMalla, nombreNodo, rugosidad, opacidad);
+        int inicio = m.n;
         int n = ind != null ? ind.length : pos.length / 3;
         if (m.n / Malla.PASO + n > 450000) throw new Exception("El modelo es demasiado grande para el móvil");
         float[][] tri = new float[3][3];
@@ -163,8 +174,10 @@ final class Modelo {
             float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
             if (l == 0) continue;
-            for (int k = 0; k < 3; k++) m.v(tri[k][0], tri[k][1], tri[k][2], nx / l, ny / l, nz / l, color[k], 0, 0, mat);
+            for (int k = 0; k < 3; k++)
+                m.v(tri[k][0], tri[k][1], tri[k][2], nx / l, ny / l, nz / l, Materiales.color(Materiales.material(mat, color[k]), color[k]), 0, 0, Materiales.material(mat, color[k]));
         }
+        Materiales.suavizar(m.d, inicio, m.n, 42);
     }
 
     private static float[] ajustar(float[] d) throws Exception {

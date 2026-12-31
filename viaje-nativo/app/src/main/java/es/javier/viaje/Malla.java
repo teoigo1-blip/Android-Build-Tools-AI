@@ -6,7 +6,8 @@ final class Malla {
     static final int LISO = 0, FACHADA = 1, PIEDRA = 2, ASFALTO = 3, PAVIMENTO = 4, HIERBA = 5,
             PINTURA = 6, CRISTAL = 7, LUZ = 8, SEMAFORO = 9, LOCAL = 10, FOLLAJE = 11, AGUA = 12, TUNEL = 13, CALZADA_TUNEL = 14, TEJA = 15,
             METAL = 16, MATE = 17, CROMO = 18, HOJAS = 19, HUMO = 20, CHISPA = 21,
-            F_HISTORICO = 22, F_ENSANCHE = 23, F_MODERNO = 24, F_INDUSTRIAL = 25;
+            F_HISTORICO = 22, F_ENSANCHE = 23, F_MODERNO = 24, F_INDUSTRIAL = 25,
+            GOMA = 26, LLANTA = 27, PILOTO = 28, FARO = 29;
     float[] d = new float[4096];
     int n = 0;
     /** Variante del edificio (0..15)/32: viaja en la parte decimal del material de fachadas y locales. */
@@ -16,7 +17,7 @@ final class Malla {
         if (n + PASO > d.length) d = java.util.Arrays.copyOf(d, d.length * 2);
         d[n++] = x; d[n++] = y; d[n++] = z; d[n++] = nx; d[n++] = ny; d[n++] = nz;
         d[n++] = ((c >> 16) & 255) / 255f; d[n++] = ((c >> 8) & 255) / 255f; d[n++] = (c & 255) / 255f;
-        d[n++] = u; d[n++] = w; d[n++] = m == FACHADA || m == LOCAL || m >= F_HISTORICO ? m + variante : m;
+        d[n++] = u; d[n++] = w; d[n++] = m == FACHADA || m == LOCAL || (m >= F_HISTORICO && m <= F_INDUSTRIAL) ? m + variante : m;
     }
 
     /** Triángulo con la normal calculada; si arriba es true, la normal mira hacia arriba. */

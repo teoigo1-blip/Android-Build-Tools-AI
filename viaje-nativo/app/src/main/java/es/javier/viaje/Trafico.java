@@ -4,7 +4,7 @@ import java.util.*;
 
 /** Coches que circulan por las calles cercanas, respetando semáforos. */
 final class Trafico {
-    static final class Otro { Mundo.Calle c; float s, v, x, z, y, ang; int tipo; boolean atras, pasado; }
+    static final class Otro { Mundo.Calle c; float s, v, x, z, y, ang; int tipo; boolean atras, pasado, frena; }
 
     final List<Otro> coches = new ArrayList<>();
     private final Random azar = new Random(7);
@@ -55,6 +55,7 @@ final class Trafico {
                     if (h > 4) hueco = Math.min(hueco, h);
                 }
             if (hueco < 30) meta = Math.min(meta, Math.max(0, (hueco - 6) * .5f));
+            o.frena = meta < o.v - .4f || o.v < .4f;
             o.v += Math.max(-14 * dt, Math.min(4 * dt, meta - o.v));
             o.s += o.v * dt;
             if (o.s > largo(o.c) && !seguir(o, cerca)) { it.remove(); continue; }

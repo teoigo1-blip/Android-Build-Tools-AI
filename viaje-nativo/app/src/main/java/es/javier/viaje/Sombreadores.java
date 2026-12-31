@@ -59,8 +59,8 @@ final class Sombreadores {
     private static final String CUERPO_FS = ""
             + "in vec3 vP,vN,vC; in vec2 vU; in vec4 vS; flat in int vMat; flat in float vId; out vec4 o;\n"
             + "uniform sampler2DShadow uSombra; uniform samplerCube uCubo; uniform vec3 uOjo,uCoche; uniform vec2 uDir,uTam;"
-            + "uniform float uTarde,uNoche,uConSombra,uFreno,uMojado,uPlano,uTiempo,uRecorta,uEnTunel; uniform vec3 uSol; uniform ivec2 uFase; uniform vec3 uNeon;\n"
-            + "uniform vec4 uTun[16]; uniform vec3 uTunY[16]; uniform int uNTun; uniform vec3 uFarol[16]; uniform int uNFarol; uniform vec4 uOtros[12]; uniform float uOtrosY[12]; uniform int uNOtros;\n"
+            + "uniform float uTarde,uNoche,uConSombra,uFreno,uMojado,uPlano,uTiempo,uRecorta,uEnTunel; uniform vec3 uSol; uniform ivec2 uFase;\n"
+            + "uniform vec4 uTun[16]; uniform vec3 uTunY[16]; uniform int uNTun; uniform vec3 uFarol[16]; uniform int uNFarol;\n"
             // nivel de mipmap según la distancia: explícito, sin depender de derivadas dentro de ramas
             + "float gLod=0.;\n" + RUIDO.replace(",0.)", ",gLod)")
             + HORIZONTE + HOJA
@@ -177,11 +177,6 @@ final class Sombreadores {
             + " else if(vMat==15){ vec2 g=vec2(vU.x*4.,vU.y*3.5); g.x+=mod(floor(g.y),2.)*.5;"
             + "  float t=sin(fract(g.x)*3.14159); c*=(.6+.45*t)*(.85+.25*azar(floor(g)))*(1.-.3*step(fract(g.y),.12));"
             + "  n=relieve(n,t*.05*cerca); }"
-            // contacto: oscurece el suelo bajo el coche
-            + " if(vP.y<uCoche.y+.4 && vP.y>uCoche.y-1.){ vec2 d=vP.xz-uCoche.xz; vec2 l=vec2(d.x*uDir.y-d.y*uDir.x, dot(d,uDir));"
-            + "  float q=length(max(abs(l)-vec2(.55,1.7),0.)); ao*=1.-.62*(1.-smoothstep(0.,1.1,q)); }"
-            + " if(n.y>.6) for(int i=0;i<uNOtros;i++){ vec2 d=vP.xz-uOtros[i].xy; if(dot(d,d)>16. || abs(vP.y-uOtrosY[i])>.6) continue;"
-            + "  vec2 l=vec2(d.x*uOtros[i].w-d.y*uOtros[i].z, dot(d,uOtros[i].zw)); float q=length(max(abs(l)-vec2(.55,1.6),0.)); ao*=1.-.55*(1.-smoothstep(0.,1.,q)); }"
             + " float s=1.; if(uConSombra>.5){ vec3 q=vS.xyz/vS.w*.5+.5;"
             + "  if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&q.z<1.){ s=0.; float t=1./2048.; float giro=azar(gl_FragCoord.xy)*6.28;"
             + "   for(int i=0;i<12;i++){ float a=giro+float(i)*2.4; float r=sqrt(float(i)+.5)*1.1;"
@@ -216,8 +211,6 @@ final class Sombreadores {
             + " if(vMat==6||vMat==16){ vec3 r=reflect(-v,n); col=mix(col,cubo(r,.06),.07+.55*fr); col+=luz*pow(max(dot(r,uSol),0.),500.)*2.2*s; }"
             + " if(vMat==7){ vec3 r=reflect(-v,n); col=mix(col,cubo(r,.06),.28+.55*fr); }"
             + " if(vMat==18){ vec3 r=reflect(-v,n); col=mix(col,cubo(r,.06)*(.3+c*1.3),.6); }"
-            + " if(uNeon.r+uNeon.g+uNeon.b>0. && vP.y<uCoche.y+.25 && vP.y>uCoche.y-.8){ vec2 d=vP.xz-uCoche.xz; vec2 l=vec2(d.x*uDir.y-d.y*uDir.x, dot(d,uDir));"
-            + "  float q=length(max(abs(l)-vec2(.6,1.45),0.)); col+=uNeon*(1.-smoothstep(0.,.42,q))*(.4+.55*max(uNoche,uTarde*.6)); }"
             + " if(borde>0.) col+=mix(vec3(.5,.65,.9),vec3(1.,.5,.35),uTarde)*pow(1.-max(dot(n,v),0.),3.)*.55*borde;"
             + " if(uNoche>.5 && emite>0.) emite*=1.25;"
             + " if(emite>0.) col=mix(col,c*(.7+emite*.8),min(emite*2.,1.));"
