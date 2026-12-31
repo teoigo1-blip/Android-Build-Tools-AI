@@ -1,5 +1,5 @@
 """Descarga de OpenStreetMap la zona de la prueba (Alameda Principal y Paseo del Parque, Málaga)."""
-import json, math, sys, time, urllib.parse, urllib.request
+import json, math, os, sys, time, urllib.parse, urllib.request
 
 CAJA = "(36.7160,-4.4265,36.7200,-4.4165)"
 LAT0, LON0 = 36.7180, -4.4215
@@ -49,5 +49,6 @@ for e in pedir()["elements"]:
         calles.append({"p": p, "a": round(numero(t.get("width"), carriles * 3.2), 1), "c": carriles,
                        "u": t.get("oneway") == "yes", "n": t.get("name", "")})
 
+os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True)
 json.dump({"calles": calles, "casas": casas, "arboles": arboles}, open(sys.argv[1], "w"), separators=(",", ":"), ensure_ascii=False)
 print(len(calles), "calles", len(casas), "edificios", len(arboles), "árboles")
