@@ -1,54 +1,62 @@
-name: Viaje nativo APK
+name: Viaje sonda
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'viaje-nativo/**'
-      - '.github/workflows/viaje-nativo.yml'
+    paths: ['.github/workflows/viaje-nativo.yml']
 jobs:
-  apk:
+  sonda:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: solo_sombra, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+          - { nombre: sin_sombra, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+          - { nombre: solo_neon, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+          - { nombre: solo_luces, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+          - { nombre: ninguno, ref: 77683fe043491310ffd957cc954a92f81b505cee }
+          - { nombre: sombra_sin_shader, ref: 77683fe043491310ffd957cc954a92f81b505cee }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - name: Variante
+        run: |
+          cat > /tmp/v.py <<'FIN'
+          import sys
+          v=sys.argv[1]; d='viaje-nativo/app/src/main/java/es/javier/viaje/'
+          def rep(f,a,b):
+              s=open(d+f).read(); assert s.count(a)==1,(f,a); open(d+f,'w').write(s.replace(a,b))
+          cond={'solo_sombra':'tipo==0','sin_sombra':'tipo!=0','solo_neon':'tipo==1','solo_luces':'tipo>=2','ninguno':'false','sombra_sin_shader':'tipo==0'}[v]
+          rep('Dibujo.java','float r, float g, float b) {\n        GLES30.glUniform1i(u(progCalco','float r, float g, float b) {\n        if (!(%s)) return;\n        GLES30.glUniform1i(u(progCalco'%cond)
+          if v=='sombra_sin_shader': rep('SombreadoresCoche.java','+ "void main(){ vec2 p=vQ*uTam;','+ "void main(){ if(uTipo>=0){ o=vec4(0.,0.,0.,.4); return; } vec2 p=vQ*uTam;')
+          FIN
+          python3 /tmp/v.py ${{ matrix.nombre }}
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      # misma firma entre compilaciones mientras dure la caché, para poder actualizar sin desinstalar
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: viaje-nativo-firma-debug
-      - run: cd viaje-nativo && gradle --no-daemon :app:assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: viaje-nativo-apk
-          path: viaje-nativo/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - run: cd viaje-nativo && gradle --no-daemon -q :app:assembleDebug
       - name: Activar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Probar en emulador
-        uses: reactivecircus/android-emulator-runner@v2
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Script
+        run: |
+          cat > /tmp/sonda.sh <<'FIN'
+          adb install -r viaje-nativo/app/build/outputs/apk/debug/app-debug.apk
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb logcat -c
+          (adb logcat -v time > /tmp/log.txt &)
+          adb shell am start -W -n es.javier.viaje/.MainActivity --ez prueba true --ei hora 1
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do sleep 20; if adb get-state >/dev/null 2>&1; then echo "VIVO $i"; else echo "MUERTO $i"; break; fi; done
+          grep -E "FATAL|Viaje|AndroidRuntime" /tmp/log.txt | tail -15
+          true
+          FIN
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
-          script: sh viaje-nativo/probar.sh
-      - name: Publicar capturas de la prueba
-        if: always()
-        run: |
-          [ -d capturas ] || exit 0
-          cp -r capturas /tmp/capturas
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan viaje-capturas
-          git rm -rqf .
-          rm -rf capturas && cp -r /tmp/capturas capturas
-          git add capturas
-          git commit -qm "Capturas de la prueba en emulador"
-          git push -f origin viaje-capturas
+          script: sh /tmp/sonda.sh
