@@ -14,11 +14,60 @@ UTIL = {"name", "ref", "lanes", "width", "oneway", "junction", "maxspeed", "brid
 CASA = UTIL | {"building", "building:part", "building:colour", "building:material", "min_height", "building:min_level", "roof:shape", "roof:height", "roof:levels", "roof:colour", "amenity", "historic", "religion", "tourism", "man_made", "leisure"}
 AREAS = {("natural", "beach"): "a", ("natural", "water"): "w", ("waterway", "riverbank"): "w", ("landuse", "reservoir"): "w",
          ("natural", "wood"): "b", ("landuse", "forest"): "b", ("landuse", "orchard"): "o", ("landuse", "olive_grove"): "o",
-         ("leisure", "park"): "g", ("leisure", "garden"): "g", ("leisure", "pitch"): "g", ("landuse", "grass"): "g", ("natural", "scrub"): "g"}
+         ("leisure", "park"): "g", ("leisure", "garden"): "g", ("landuse", "grass"): "g", ("natural", "scrub"): "g"}
 # talleres (t), concesionarios (c) y gasolineras (g) para el juego: solo se guarda la posición, no el nombre del negocio
 NEGOCIOS = {("shop", "car_repair"): "t", ("shop", "tyres"): "t", ("shop", "car"): "c", ("amenity", "fuel"): "g"}
 HITOS = ("Catedral de", "Alcazaba", "Gibralfaro", "La Farola", "Farola de", "La Malagueta", "Plaza de Toros", "Plaza de toros", "Teatro Romano", "María Zambrano", "La Rosaleda", "Castillo Sohail", "Castillo de Sohail")
-d = {"campos": [], "partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
+# elementos sueltos (puntos o contornos pequeños, que se reducen a su centro)
+OBJETOS = {("amenity", "bench"): "banco", ("amenity", "recycling"): "contenedor", ("amenity", "waste_disposal"): "contenedor", ("amenity", "fountain"): "fuente", ("highway", "bus_stop"): "marquesina",
+           ("power", "tower"): "torre_electrica", ("man_made", "mast"): "antena", ("man_made", "communications_tower"): "antena", ("man_made", "water_tower"): "deposito", ("man_made", "chimney"): "chimenea",
+           ("man_made", "crane"): "grua", ("historic", "monument"): "estatua", ("historic", "memorial"): "estatua", ("tourism", "artwork"): "estatua", ("leisure", "playground"): "juegos",
+           ("advertising", "billboard"): "valla_publi", ("shop", "kiosk"): "kiosco", ("amenity", "kiosk"): "kiosco", ("man_made", "flagpole"): "bandera", ("man_made", "lighthouse"): "faro", ("historic", "tower"): "torre_vigia"}
+# superficies: tipo de firme
+FIRMES = {("highway", "pedestrian"): 0, ("place", "square"): 0, ("amenity", "parking"): 1, ("aeroway", "runway"): 1, ("aeroway", "taxiway"): 1, ("aeroway", "apron"): 7, ("aeroway", "helipad"): 7,
+          ("leisure", "swimming_pool"): 5, ("leisure", "playground"): 6, ("leisure", "track"): 6, ("man_made", "pier"): 7, ("man_made", "breakwater"): 7, ("man_made", "groyne"): 7, ("man_made", "quay"): 7,
+          ("golf", "fairway"): 8, ("golf", "green"): 8, ("golf", "tee"): 8, ("golf", "bunker"): 9}
+# caminos que no se conducen: (firme, ancho por defecto)
+SENDAS = {"pedestrian": (0, 8.0), "footway": (0, 2.0), "steps": (0, 2.2), "cycleway": (3, 2.2), "path": (2, 1.4), "track": (2, 2.6), "service": (1, 4.2), "bridleway": (2, 1.6)}
+LINEAS = {("barrier", "wall"): "muro", ("barrier", "retaining_wall"): "muro", ("barrier", "city_wall"): "muralla", ("barrier", "fence"): "valla", ("barrier", "hedge"): "seto"}
+DEPORTE = {"basketball": 1, "tennis": 2, "padel": 3, "paddle_tennis": 3}
+num_ = lambda s, d: float(s.split()[0].replace(",", ".")) if s and s.split()[0].replace(",", ".").replace(".", "", 1).isdigit() else d
+
+
+def mas_elementos(t, p, cerrado):
+    """Lo que no es calle ni edificio: superficies, caminos, vías de tren, muros y objetos."""
+    if t.get("tunnel") not in (None, "no") or t.get("location") == "underground" or t.get("indoor") == "yes" or t.get("layer", "0").startswith("-"):
+        return
+    h = t.get("highway")
+    if len(p) > 1 and t.get("railway") in ("rail", "light_rail", "narrow_gauge", "subway", "tram") and t.get("bridge") in (None, "no"):
+        d["vias_tren"].append(p); return
+    for k, c in LINEAS.items():
+        if t.get(k[0]) == k[1] and len(p) > 1:
+            d["lineas"].append((c, num_(t.get("height"), 0.0), p)); break
+    if cerrado:
+        for k, c in OBJETOS.items():
+            if t.get(k[0]) == k[1] and "building" not in t:
+                d["objetos"].append((c, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p)), {k_.k: k_.v for k_ in t if k_.k in ("height", "direction", "name", "shelter")})); break
+        for k, c in FIRMES.items():
+            if t.get(k[0]) == k[1] and "building" not in t and not (k[1] == "parking" and t.get("parking") in ("underground", "multi-storey", "rooftop")):
+                if h == "pedestrian" and t.get("area") != "yes":
+                    break
+                d["firmes"].append((c, k[1], p)); return
+        if t.get("leisure") == "pitch":
+            d["pistas"].append((next((v for k, v in DEPORTE.items() if k in t.get("sport", "")), 0), t.get("surface", ""), p)); return
+    if h in SENDAS and len(p) > 1 and t.get("bridge") in (None, "no") and t.get("footway") not in ("sidewalk", "crossing", "traffic_island") and t.get("area") != "yes" and t.get("covered") != "yes":
+        f, a = SENDAS[h]; s = t.get("service", "")
+        if s == "driveway" and t.get("access") == "private" and len(p) < 3:
+            return
+        f = 2 if t.get("surface", "") in ("unpaved", "dirt", "ground", "gravel", "fine_gravel", "compacted", "earth", "sand") else f
+        d["sendas"].append((f, min(num_(t.get("width"), 3.0 if s == "driveway" else 5.0 if s == "parking_aisle" else a), 14.0), h, p))
+    elif t.get("man_made") in ("pier", "breakwater", "groyne") and len(p) > 1:
+        d["sendas"].append((7, num_(t.get("width"), 2.4 if t.get("man_made") == "pier" else 6.0), t.get("man_made"), p))
+    elif t.get("aeroway") in ("runway", "taxiway") and len(p) > 1:
+        d["sendas"].append((1, num_(t.get("width"), 45.0 if t.get("aeroway") == "runway" else 18.0), t.get("aeroway"), p))
+
+
+d = {"vias_tren": [], "lineas": [], "objetos": [], "firmes": [], "pistas": [], "sendas": [], "campos": [], "partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
 
 
 class Limite(osmium.SimpleHandler):
@@ -33,7 +82,7 @@ class Limite(osmium.SimpleHandler):
 l = Limite(); l.apply_file(sys.argv[2]); assert l.p is not None, "sin límite provincial"
 d["limite"] = l.p
 print("provincia", l.p.bounds, flush=True)
-fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(osmium.filter.KeyFilter("building", "building:part", "historic")).with_filter(osmium.filter.KeyFilter("building:part", "highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made"))
+fp = osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(osmium.filter.KeyFilter("building", "building:part", "historic", "amenity", "leisure", "man_made", "place", "highway", "aeroway")).with_filter(osmium.filter.KeyFilter("building:part", "highway", "building", "natural", "waterway", "leisure", "landuse", "place", "shop", "amenity", "historic", "tourism", "man_made", "power", "barrier", "railway", "aeroway", "golf", "advertising"))
 for o in fp:
     t = o.tags
     n_ = t.get("name", "")
@@ -49,6 +98,10 @@ for o in fp:
                     d["casas"].append((p, tg, -o.id, hue))
                 elif t.get("historic") in ("castle", "fort", "citywalls", "city_wall"):
                     d["castillos"].append((n_, p))
+                else:
+                    for k, c in FIRMES.items():
+                        if t.get(k[0]) == k[1] and k[1] not in ("track", "swimming_pool") and t.get("parking") not in ("underground", "multi-storey", "rooftop") and t.get("tunnel") in (None, "no"):
+                            d["firmes"].append((c, k[1], p, hue)); break
         continue
     if o.is_node():
         q = (o.location.lon, o.location.lat)
@@ -59,6 +112,11 @@ for o in fp:
             d["semaforos"].append((q, o.id, t.get("traffic_signals:direction") or t.get("direction") or ""))
         if any(h in n_ for h in HITOS):
             d["hitos"].append((n_, [q], {k.k: k.v for k in t}))
+        for k, c in OBJETOS.items():
+            if t.get(k[0]) == k[1]:
+                d["objetos"].append((c, q, {k_.k: k_.v for k_ in t if k_.k in ("height", "direction", "name", "shelter")})); break
+        if t.get("power") == "generator" and t.get("generator:source") == "wind":
+            d["objetos"].append(("aerogenerador", q, {}))
         if t.get("natural") == "tree":
             d["arboles"].append((q, o.id))
         elif t.get("highway") == "crossing":
@@ -83,6 +141,7 @@ for o in fp:
         d["castillos"].append((n_, p))
     if t.get("leisure") == "pitch" and len(p) > 3 and any(k in t.get("sport", "") for k in ("soccer", "futsal", "football", "futbol")):
         d["campos"].append((p, {k.k: k.v for k in t if k.k in ("sport", "surface", "lit", "covered", "indoor", "layer")})); continue
+    mas_elementos(t, p, len(p) > 3 and p[0] == p[-1])
     if "building:part" in t and "building" not in t and len(p) > 3:
         d["partes"].append((p, {k.k: k.v for k in t if k.k in CASA}, o.id, [])); continue
     if t.get("highway") in CLASES:
@@ -96,6 +155,8 @@ for o in fp:
             if t.get(k[0]) == k[1]:
                 d["areas"].append((c, p)); break
 print({k: len(v) for k, v in d.items() if isinstance(v, list)}, flush=True)
+from collections import Counter
+print("objetos", Counter(o[0] for o in d["objetos"]).most_common(), "\nfirmes", Counter(o[1] for o in d["firmes"]).most_common(), "\nsendas", Counter(o[2] for o in d["sendas"]).most_common(), "\nlineas", Counter(o[0] for o in d["lineas"]).most_common(), "pistas", Counter(o[0] for o in d["pistas"]).most_common(), flush=True)
 
 # MDT25 del IGN por teselas de 0,25 grados
 P = 0.000225; W, H = round((ESTE - OESTE) / P), round((NORTE - SUR) / P); alt = np.zeros((H, W), "f4")

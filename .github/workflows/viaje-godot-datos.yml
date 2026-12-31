@@ -39,5 +39,5 @@ jobs:
       # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view malaga-datos-5 >/dev/null 2>&1 || gh release create malaga-datos-5 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
-          gh release upload malaga-datos-5 salida/* --clobber
+          gh release view malaga-datos-6 >/dev/null 2>&1 || gh release create malaga-datos-6 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
+          gh release upload malaga-datos-6 salida/* --clobber
