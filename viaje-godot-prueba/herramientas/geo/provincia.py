@@ -275,12 +275,12 @@ def hitos():
             l1, l2 = math.hypot(*e[0]), math.hypot(*e[1]); giro = math.atan2(e[1][0], e[1][1])
         log("  ->", ide, round(c.x), round(c.y), "giro", round(math.degrees(giro)), "medidas", round(l1), round(l2))
         # cota: la del terreno bajo la planta (las fortalezas llevan además su perímetro con alturas)
-        h = {"id": ide, "x": round(c.x, 1), "z": round(c.y, 1), "y": round(float(max(mdt(c.x, c.y), 0.5)), 1), "giro": round(giro, 3), "corto": round(l1, 1), "largo": round(l2, 1), "g": g}
+        h = {"id": ide, "x": round(c.x, 1), "z": round(c.y, 1), "y": round(max(float(mdt([c.x], [c.y])[0]), 0.5), 1), "giro": round(giro, 3), "corto": round(l1, 1), "largo": round(l2, 1), "g": g}
         if ide in ("alcazaba", "gibralfaro") and g is not None:
             p = max(poligonos(g), key=lambda q: q.area).exterior; q = Polygon(p).simplify(5.0)
             while len(q.exterior.coords) > 34:
                 q = q.simplify(q.length / 90)
-            h["muralla"] = [[round(a, 1), round(float(mdt(a, b)), 1), round(b, 1)] for a, b in list(q.exterior.coords)[:-1]]
+            h["muralla"] = [[round(a, 1), round(float(mdt([a], [b])[0]), 1), round(b, 1)] for a, b in list(q.exterior.coords)[:-1]]
             log("     muralla", len(h["muralla"]), "vértices, cotas", min(m[1] for m in h["muralla"]), max(m[1] for m in h["muralla"]))
         out.append(h)
     return out
