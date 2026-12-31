@@ -1,0 +1,35 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Local settings and credentials
+.env*
+!.env.example
+*.pem
+*.key
+.npmrc
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Temporary files and captures
+.cache/
+.tmp/
+tmp/
+captures/
+capture-*
+media-export/
+prof-tmp.*
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

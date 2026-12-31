@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    # Hijacked releases are usually found within days. Security updates ignore this wait.
+    cooldown:
+      default-days: 7
+    # Security updates ignore these rules too.
+    ignore:
+      # Keep the types on the Node.js version the project runs on.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint, used by eslint-config-next, doesn't support TypeScript 7 yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+    groups:
+      next:
+        patterns: ["next", "@next/*", "eslint-config-next"]
+      minor:
+        update-types: [minor, patch]
+        exclude-patterns: ["next", "@next/*", "eslint-config-next"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

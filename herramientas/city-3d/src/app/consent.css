@@ -1,0 +1,60 @@
+.consent {
+  position: fixed;
+  z-index: 70;
+  right: clamp(16px, 2.4vw, 28px);
+  bottom: 34px;
+  display: grid;
+  gap: 12px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 14px 14px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--glass-strong);
+  box-shadow: 0 16px 40px #0008;
+  backdrop-filter: blur(12px);
+  animation: consent-in 0.35s ease-out both;
+}
+@keyframes consent-in {
+  from { opacity: 0; translate: 0 12px }
+}
+.consent p {
+  margin: 0;
+  color: #c5cfdd;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.consent a {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: #ffffff66;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+.consent a:hover { text-decoration-color: var(--water) }
+.consent div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+/* Same size, same style: rejecting is as easy as accepting (AEPD). */
+.consent button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #ffffff3d;
+  border-radius: 18px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.consent button:hover { background: #ffffff26 }
+.consent button:focus-visible,
+.consent a:focus-visible {
+  outline: 2px solid var(--water);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .consent {
+    gap: 10px;
+  }
+}

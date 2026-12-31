@@ -1,0 +1,44 @@
+{
+  "name": "city-3d",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "bun run landmarks && next dev",
+    "build": "bun run landmarks && next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "bun test",
+    "smoke": "bun tests/smoke.ts",
+    "landmarks": "bun build tools/landmarks/catalogue.ts --target=node --outfile=build/catalogue.mjs && node --disable-warning=ExperimentalWarning build/catalogue.mjs",
+    "landmarks:million": "bun build tools/landmarks/million.ts --target=node --outfile=build/million.mjs && node --disable-warning=ExperimentalWarning build/million.mjs",
+    "landmark": "bun tools/landmarks/cli.ts"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@next/third-parties": "16.5.3",
+    "geist": "^1.10.0",
+    "lucide-react": "^1.96.0",
+    "maplibre-gl": "^6.23.1",
+    "mediabunny": "1.66.8",
+    "next": "16.5.3",
+    "pbf": "^5.2.1",
+    "pmtiles": "^4.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.3",
+    "typescript": "^5.9.3"
+  },
+  "trustedDependencies": [],
+  "description": "Build and share 3D models of cities and landmarks from open map data.",
+  "license": "MIT",
+  "homepage": "https://projects.danimarin.dev/city"
+}

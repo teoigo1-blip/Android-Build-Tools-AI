@@ -1,0 +1,13 @@
+# Groups the notes that GitHub writes for each release from the titles of the merged pull requests.
+changelog:
+  categories:
+    - title: Changes
+      labels: ["*"]
+      exclude:
+        labels: [bug, dependencies]
+    - title: Fixes
+      labels: [bug]
+      exclude:
+        labels: [dependencies]
+    - title: Dependencies
+      labels: [dependencies]

@@ -1,0 +1,26 @@
+.git
+.github
+.claude
+node_modules
+.next
+.env*
+*.pem
+*.key
+.npmrc
+*.log
+.DS_Store
+Dockerfile
+.dockerignore
+tests
+# The build makes the database of the landmarks with these.
+tools/*
+!tools/landmarks
+tools/landmarks/*
+!tools/landmarks/catalogue.ts
+!tools/landmarks/database.ts
+!tools/landmarks/packs.ts
+build
+
+# Local model generation and review
+.tmp
+captures

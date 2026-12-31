@@ -1,0 +1,3 @@
+[install]
+# Ignore versions published less than three days ago. Hijacked releases are usually pulled before that.
+minimumReleaseAge = 259200
