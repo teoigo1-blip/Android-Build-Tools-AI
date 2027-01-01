@@ -111,10 +111,10 @@ def tajo_de_ronda():
                 ALT[f, c] = min(ALT[f, c], nivel - 88)
             elif abs(a) < 130 and b < 34:
                 ALT[f, c] = max(ALT[f, c], nivel - 1.5)
-    log("Tajo de Ronda: meseta a", round(nivel, 1))
+    log("Tajo de Ronda: meseta a", round(nivel, 1)); return cx, cz, ux, uz, nivel
 
 
-tajo_de_ronda()
+TAJO = tajo_de_ronda()
 limite = transform(lambda x, y: ((np.asarray(x) - LON0) * KX, (LAT0 - np.asarray(y)) * KZ), D["limite"]).buffer(0)
 if SOLO:
     # recorte rápido para pruebas
@@ -471,7 +471,19 @@ def hitos():
 
 
 HITOS = hitos()
-quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda", "faro", "torre_vigia")]
+# edificios con modelo propio: nombre en el mapa, medidas nominales (fachada, fondo), superficie admisible y hacia dónde mira la fachada
+for ide, nom, cer, med, sup, mira in (("atarazanas", "Mercado de Atarazanas", (-228, -47), (42, 52), (1200, 5000), (0, 1)), ("ayuntamiento", "Ayuntamiento de Málaga", (578, -260), (62, 46), (1500, 6000), (0, 1)), ("pompidou", "Centro Pompidou Málaga", (791, -122), (20, 20), (200, 700), (0, 1)),
+                                      ("teatro_romano", "Teatro Romano", (379, -345), (62, 40), (0, 0), (-.95, .3)), ("colomares", "Castillo Monumento Colomares", (-13475, 14101), (26, 30), (0, 0), (0, 1))):
+    q_ = next((xz(m[2]) for m in D["monumentos"] if m[0] == nom and math.dist(xz(m[2]), cer) < 400), cer); g = None
+    if sup[1]:
+        l_ = [(casas[k][0].distance(Point(q_)), k) for k in ARB_C.query(Point(q_), predicate="dwithin", distance=70) if sup[0] < casas[k][0].area < sup[1]]
+        g = casas[min(l_)[1]][0] if l_ else None
+    c = g.centroid if g is not None else Point(q_); giro, l1, l2 = math.atan2(*mira), *med
+    if g is not None:
+        r = list(g.minimum_rotated_rectangle.exterior.coords); e = [(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]) for k in (0, 1)]; u = max(e + [(-a, -b) for a, b in e], key=lambda u: (u[0] * mira[0] + u[1] * mira[1]) / math.hypot(*u)); o = e[1] if abs(e[0][0] * u[0] + e[0][1] * u[1]) > .5 * math.hypot(*e[0]) * math.hypot(*u) else e[0]
+        giro, l1, l2 = math.atan2(*u), math.hypot(*o), math.hypot(*u); c = g.minimum_rotated_rectangle.centroid
+    HITOS.append({"id": "x_" + ide, "nombre": nom, "x": round(c.x, 1), "z": round(c.y, 1), "y": round(max(float(mdt([c.x], [c.y])[0]), .5), 1), "giro": round(giro, 3), "corto": round(l1, 1), "largo": round(l2, 1), "g": g}); log("  modelo propio", ide, "con planta" if g is not None else "sin planta", HITOS[-1]["x"], HITOS[-1]["z"], round(math.degrees(giro)), round(l1), round(l2))
+quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"].startswith("x_") and h["g"] is not None or h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda", "faro", "torre_vigia")]
 fuera_ = [k for k, c in enumerate(casas) if any(q.contains(c[0].centroid) for q in quita)]
 quien = {j: k for j, k in quien.items() if k not in set(fuera_)}
 # ---------------------------------------------------------------- campos de fútbol
@@ -840,6 +852,20 @@ def trocear(p):
     return out
 
 
+def empaquetar(d):
+    """Saca del JSON lo que más pesa (alturas y mallas) y lo deja en enteros de 16 bits con diferencias, un plano por byte."""
+    d = dict(d); sal_ = []; g = []; h = np.array(d.pop("h"), "i8").reshape(NG + 1, NG + 1); e = h.copy(); e[1:, 1:] = h[1:, 1:] - h[1:, :-1] - h[:-1, 1:] + h[:-1, :-1]; e[0, 1:] = h[0, 1:] - h[0, :-1]; e[1:, 0] = h[1:, 0] - h[:-1, 0]; e[0, 0] = 0; sal_.append(e.ravel())
+    for clave_, v, ix in [("v", d.pop("v", None), d.pop("i", None)), ("av", d.pop("av", None), d.pop("ai", None))] + [("fi%d" % q[0], q[1], q[2]) for q in d.pop("fi", [])] + [("fr%d" % q[0], q[1], q[2]) for q in d.pop("fr", [])]:
+        if not v or not ix:
+            continue
+        p = np.rint(np.array(v) * 100).astype("i8").reshape(-1, 2); p = np.diff(p, axis=0, prepend=0); t = np.array(ix, "i8").reshape(-1, 3); k = t.argmin(1); r = np.arange(len(t)); t = np.stack([t[r, (k + j) % 3] for j in range(3)], 1); t = t[np.lexsort((t[:, 1], t[:, 0]))]
+        g.append([clave_, len(p), len(t)]); sal_ += [p[:, 0], p[:, 1], np.diff(t[:, 0], prepend=0), t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]]
+    w = np.concatenate(sal_)
+    if np.abs(w).max() > 32767:
+        raise ValueError("fuera de 16 bits")
+    w = np.frombuffer(w.astype("<i2").tobytes(), "u1").reshape(-1, 2); d["h0"] = int(h[0, 0]); d["g"] = g; return json.dumps(d, separators=(",", ":")).encode(), w[:, 0].tobytes() + w[:, 1].tobytes()
+
+
 def tesela(tij):
     """Construye las celdas de una tesela de 2 x 2 km. Devuelve [(ci, cj, bytes)] y estadísticas."""
     ti, tj = tij; ox, oz = ti * TESELA * CELDA, tj * TESELA * CELDA; lado = TESELA * CELDA
@@ -866,6 +892,10 @@ def tesela(tij):
     lejos_ = e.min(1).reshape(H.shape) > 15 if idx else np.ones_like(H, bool)
     for i in ARB_F.query(amplia):
         f_ = CAMPOS[i]; H[lejos_ & shapely.contains_xy((ROSA["g"] if f_["est"] else f_["q"]).buffer(9), X, Z)] = f_["y"]
+    if math.dist((TAJO[0], TAJO[1]), (ox + lado / 2, oz + lado / 2)) < lado * 1.5:
+        a_, b_ = (X - TAJO[0]) * TAJO[2] + (Z - TAJO[1]) * TAJO[3], np.abs((X - TAJO[0]) * -TAJO[3] + (Z - TAJO[1]) * TAJO[2])
+        # paredes casi verticales: 22 m a cada lado del eje del río y labio en 12 m más
+        corte = np.clip((np.abs(a_) - 20) / 11, 0, 1); corte = corte * corte * (3 - 2 * corte); hondo = TAJO[4] - 92 + np.clip(b_ - 60, 0, None) * .12; f = np.clip((150 - b_) / 50, 0, 1); H = np.where((np.abs(a_) < 31) & (b_ < 150), H * (1 - f) + np.minimum(H, hondo + (H - hondo) * corte) * f, H)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
@@ -1568,8 +1598,9 @@ def tesela(tij):
                 if ix_:
                     d["fi"].append([tp, v_, ix_]); est_["triangulos_firme"] += len(ix_) // 3
             d = {k_: v_ for k_, v_ in d.items() if v_}
-            tx = textura(*c); js = json.dumps(d, separators=(",", ":")).encode(); a = zlib.compress(js, 9); b = zlib.compress(tx.tobytes(), 9)
-            sal.append((c[0], c[1], struct.pack("<III", len(js), len(a), tx.size) + a + b))
+            tx = textura(*c); tx[:, :, 0] = np.minimum((tx[:, :, 0].astype(int) + 3) // 6 * 6, 255); tx[:, :, 1:] = np.minimum((tx[:, :, 1:].astype(int) + 16) // 32 * 32, 255)
+            js, bi = empaquetar(d); a = zlib.compress(js, 9); z_ = zlib.compress(bi, 9); b = zlib.compress(tx.tobytes(), 9)
+            sal.append((c[0], c[1], struct.pack("<IIIII", len(js), len(a), len(bi), len(z_), tx.size) + a + z_ + b)); est["bin"] += len(z_)
             est["celdas"] += 1; est["json"] += len(a); est["tex"] += len(b); est["casas"] += len(d.get("bb", [])); est["farolas"] += len(d.get("l", [])); est["arboles"] += len(d.get("t", []))
     # comprobación de despeje
     est["mal"] = sum(not libre(l[0] + c[0] * CELDA, l[1] + c[1] * CELDA, MARGEN_FAROLA - .02) for c in cel for l in cel[c]["l"]) + sum(not libre(t[0] + c[0] * CELDA, t[1] + c[1] * CELDA, MARGEN_ARBOL - .02) for c in cel for t in cel[c]["t"])
@@ -1582,6 +1613,31 @@ def segura(t):
     except Exception as e:
         import traceback
         return t, ([], {"error": repr(e) + traceback.format_exc()[-700:]})
+
+
+def vias_de_tren():
+    """Líneas largas para el tren: se unen los tramos del mapa, saltando los puentes (que no vienen en la lista). [[x, y, z]...] cada 40 m."""
+    l = [LineString([xz(u) for u in p]) for p in D["vias_tren"]]; u = sorted((q for q in lineas(shapely.line_merge(unary_union([q.simplify(1.5) for q in l if q.length > 2]))) if q.length > 60), key=lambda q: -q.length); r = []; libre = [list(q.coords) for q in u]
+    def rumbo(a, b): d = math.dist(a, b) or 1; return (b[0] - a[0]) / d, (b[1] - a[1]) / d
+    while libre and len(r) < 60:
+        c = libre.pop(0)
+        for _ in range(2):
+            c = c[::-1]
+            while True:
+                d = rumbo(c[max(-4, -len(c))], c[-1]); mejor = None
+                for k, o in enumerate(libre):
+                    for o_ in (o, o[::-1]):
+                        m = math.dist(c[-1], o_[0]); e = rumbo(o_[0], o_[min(3, len(o_) - 1)]); w = rumbo(c[-1], o_[0]) if m > 3 else d
+                        if m < 320 and e[0] * d[0] + e[1] * d[1] > .85 and w[0] * d[0] + w[1] * d[1] > .85 and (mejor is None or m < mejor[0]):
+                            mejor = (m, k, o_)
+                if mejor is None:
+                    break
+                libre.pop(mejor[1]); c = c + mejor[2]
+        q = LineString(c)
+        if q.length < 3000 or not limite.buffer(500).intersects(q) or any(q.interpolate(.5, normalized=True).distance(o) < 40 for o, _ in r):
+            continue
+        y = [(p.x, aprox(p.x, p.y), p.y) for p in (q.interpolate(s_) for s_ in np.arange(0, q.length, 40.0))]; h = ndimage.gaussian_filter1d([a[1] for a in y], 2.0, mode="nearest"); r.append((q, [[round(a[0], 1), round(float(b), 1), round(a[2], 1)] for a, b in zip(y, h)]))
+    log("trenes", len(r), "líneas de", [round(q.length / 1000) for q, _ in r], "km"); return [p for _, p in r[:14]]
 
 
 def grafo():
@@ -1658,7 +1714,7 @@ if __name__ == "__main__":
         for ci, cj, d in cs:
             ind += [ci, cj, o, len(d)]; cuerpo.append(d); o += len(d)
         cab = zlib.compress(json.dumps({"zona": z, "grafo": [0, len(grafos[z])], "celdas": ind}, separators=(",", ":")).encode(), 9); crudo = len(json.dumps({"zona": z, "grafo": [0, len(grafos[z])], "celdas": ind}, separators=(",", ":")).encode())
-        dat = b"MLG2" + struct.pack("<II", crudo, len(cab)) + cab + b"".join(cuerpo); f = f"malaga_{z}.mlg"; open(os.path.join(SALIDA, f), "wb").write(dat)
+        dat = b"MLG3" + struct.pack("<II", crudo, len(cab)) + cab + b"".join(cuerpo); f = f"malaga_{z}.mlg"; open(os.path.join(SALIDA, f), "wb").write(dat)
         x = [c[0] for c in cs]; y = [c[1] for c in cs]
         zonas.append({"id": z, "nombre": nombre, "archivo": f, "bytes": len(dat), "sha256": hashlib.sha256(dat).hexdigest(), "celdas": len(cs), "caja": [min(x) * 200, min(y) * 200, max(x) * 200 + 200, max(y) * 200 + 200]})
         log(z, len(cs), "celdas", round(len(dat) / 1e6, 1), "MB")
@@ -1673,7 +1729,7 @@ if __name__ == "__main__":
     # lugares de interés para el juego
     neg = NEG
     log("negocios", {c: len(l) for c, l in neg.items()})
-    json.dump({"talleres": neg["t"], "concesionarios": neg["c"], "gasolineras": neg["g"], "semaforos": SEM, "monumentos": MON, "hitos": [{k: v for k, v in h.items() if k != "g"} for h in HITOS]},
+    json.dump({"talleres": neg["t"], "concesionarios": neg["c"], "gasolineras": neg["g"], "semaforos": SEM, "monumentos": MON, "tren": vias_de_tren(), "hitos": [{k: v for k, v in h.items() if k != "g"} for h in HITOS]},
               open(os.path.join(SALIDA, "extras.json"), "w"), separators=(",", ":"))
     # terreno lejano para el horizonte: un punto cada 200 m
     a, c, e, g = (math.floor(b[0] / 200), math.floor(b[1] / 200), math.ceil(b[2] / 200), math.ceil(b[3] / 200))
