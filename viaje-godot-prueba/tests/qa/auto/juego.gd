@@ -53,6 +53,8 @@ func _ready() -> void:
 		await retos()
 	if solo == "" or solo.contains("vida"):
 		await vida()
+	if solo == "" or solo.contains("paseo"):
+		await paseo()
 	print("RESULTADO: ", "TODO BIEN" if fallos == 0 else "%d FALLOS" % fallos)
 	get_tree().quit(1 if fallos else 0)
 
@@ -946,3 +948,91 @@ func mando() -> void:
 			ok("mirar a los lados parado, y volver al frente al andar (vista %d)" % k, quieto > 1.0 and absf(m.camara.libre_y) < 0.5, "%.2f y %.2f" % [quieto, m.camara.libre_y])
 	m.camara.poner_vista(0)
 	m.hud.bloqueado = false
+
+# Modo paseo: minutos de ciudad sin pasarse de velocidad, sin saltarse semáforos, sin golpes y sin quedarse clavado. De paso se vigila que el tráfico gire sin saltos.
+func paseo() -> void:
+	Partida.ajustes["policia"] = false
+	Partida.ajustes["trafico"] = 2
+	m._aplicar_ajustes()
+	m.hud.bloqueado = false
+	m.set_physics_process(true)
+	m.reaparecer_en(m._punto_salida()[0], m._punto_salida()[1], "prueba")
+	await pasos(90)
+	var c: CocheArcade = m.coche
+	m._al_pulsar("paseo")
+	ok("paseo: arranca", m.paseo.activo and m.hud.paseo, m.hud.aviso)
+	var metros := 0.0
+	var exceso := 0.0
+	var lim := 0
+	var lim_t := 0
+	var ex_en := []
+	var rojos := []
+	var golpes := [0]
+	var donde := []
+	var choca := func(f, p, _n, borde):
+		if f > 1.5 and not borde:
+			golpes[0] += 1
+			donde.append([m.trafico.moviles.filter(func(x): return x.via >= 0 and x.global_position.distance_to(c.global_position) < 9.0).map(func(x): return [snappedf(x.rapidez, 0.1), snappedf(c.to_local(x.global_position).x, 0.1), snappedf(c.to_local(x.global_position).z, 0.1), snappedf(wrapf(x.rumbo - c.rumbo, -PI, PI), 0.1)]), m.transporte.buses.filter(func(x): return x.rec and x.global_position.distance_to(c.global_position) < 14.0).map(func(x): return [snappedf(x.rapidez, 0.1), snappedf(c.to_local(x.global_position).x, 0.1), snappedf(c.to_local(x.global_position).z, 0.1)]), snappedf(c.vel, 0.1), m.paseo.motivo, snappedf(f, 0.1), m.mundo.a_absoluta(p).round(), m.hud.calle])
+	c.choque.connect(choca)
+	var quieto := 0.0
+	var peor := 0.0
+	var peor_en := []
+	var antes := {}
+	var saltos := 0
+	var fuera := 0.0
+	var ant_rojo := 60.0
+	var motivos := {}
+	var saltados := []
+	for i in 60 * 420:
+		await get_tree().physics_frame
+		var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+		metros += c.vel / 60.0
+		if m.hud.limite != lim:
+			lim = m.hud.limite
+			lim_t = 0
+		lim_t += 1
+		if lim_t > 90 and c.vel * 3.6 - maxf(lim, 20) > exceso:
+			exceso = c.vel * 3.6 - maxf(lim, 20)
+			ex_en = [p.round(), m.hud.calle, lim]
+		if c.vel < 0.5:
+			quieto += 1.0 / 60.0
+			motivos[m.paseo.motivo] = motivos.get(m.paseo.motivo, 0) + 1
+			if quieto > peor:
+				peor = quieto
+				peor_en = [p.round(), m.hud.calle, m.paseo.motivo]
+		else:
+			quieto = 0.0
+		# cruzar la línea de un semáforo en rojo
+		for q in m.semaforos._cerca:
+			var d := Vector2(p.x - q[0], p.z - q[1])
+			var l: float = d.x * q[2] + d.y * q[3]
+			if q[2] * c.frente().x + q[3] * c.frente().z > 0.8 and l > 0.0 and l < c.vel / 60.0 and absf(d.x * q[3] - d.y * q[2]) < q[4] and m.semaforos.estado(q) == 2:
+				rojos.append([p.round(), snappedf(c.vel, 0.1)])
+		for x in m.trafico.moviles:
+			if x.via >= 0 and antes.has(x) and antes[x][1] == x.via:
+				var a: Vector3 = m.mundo.a_absoluta(x.position)
+				if Vector2(a.x - antes[x][0].x, a.z - antes[x][0].z).length() > maxf(0.6, x.rapidez / 60.0 * 2.5) and x.desvio.length() < 0.05:
+					saltos += 1
+					if saltados.size() < 6:
+						saltados.append([a.round(), snappedf(Vector2(a.x - antes[x][0].x, a.z - antes[x][0].z).length(), 0.1), snappedf(x.s, 0.1), x.carril, x.sig])
+			if x.via >= 0:
+				antes[x] = [m.mundo.a_absoluta(x.position), x.via]
+				if x.sig >= 0 and i % 30 == 0:
+					var g: Dictionary = m.grafo.cercana(m.mundo.a_absoluta(x.position), Vector3.ZERO, 30.0, 6)
+					if not g.is_empty():
+						fuera = maxf(fuera, Vector2(g["punto"].x - m.mundo.a_absoluta(x.position).x, g["punto"].z - m.mundo.a_absoluta(x.position).z).length() - m.grafo.ancho[g["arista"]] * 0.5)
+			else:
+				antes.erase(x)
+		if not m.paseo.activo:
+			break
+	c.choque.disconnect(choca)
+	ok("paseo: sigue circulando solo", m.paseo.activo and metros > 1500.0, "%.1f km en 7 min; parado por %s" % [metros / 1000.0, motivos])
+	ok("paseo: respeta el límite", exceso < 6.0, "máximo %.1f km/h de más %s" % [exceso, ex_en])
+	ok("paseo: no se salta semáforos", rojos.is_empty(), str(rojos.slice(0, 4)))
+	ok("paseo: sin golpes", golpes[0] < 2, "%d %s" % [golpes[0], donde.slice(0, 5)])
+	ok("paseo: no se queda clavado", peor < 45.0, "%.0f s %s" % [peor, peor_en])
+	ok("tráfico: gira sin saltos y sin salirse", saltos < 4 and fuera < 2.5, "%d saltos, %.1f m fuera como mucho %s" % [saltos, fuera, saltados])
+	m.hud._dedos[0] = m.hud._botones["gas"][0]
+	await pasos(3)
+	ok("paseo: al tocar un pedal conduces tú", not m.paseo.activo and not m.hud.paseo)
+	m.hud._dedos.clear()

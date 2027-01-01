@@ -114,7 +114,7 @@ func _guardar() -> void:
 
 # Devuelve el texto para el jugador.
 static func guardar_imagen(im: Image) -> String:
-	var n := "MalagaAFondo_%s.png" % Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var n := "MalagaSpeed_%s.png" % Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	var d := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
 	if d != "" and im.save_png(d.path_join(n)) == OK:
 		Partida.sumar("fotos")

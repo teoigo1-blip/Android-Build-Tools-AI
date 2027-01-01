@@ -34,6 +34,7 @@ var _mat_lineas: ShaderMaterial
 var _dedos := {}
 var _mirada := -1                # dedo que mueve la cámara
 var apuesta := 0
+var paseo := false               # el coche se lleva solo
 var mision := ""                 # encargo o reto en marcha
 var _botones := {}              # nombre -> [centro, radio]
 var _pildoras := {}             # nombre -> Rect2
@@ -97,7 +98,7 @@ func _distribuir() -> void:
 		"nitro": [Vector2(b.x - 60, b.y - 190), 40.0]}
 	var x := a.x + 196
 	_pildoras = {}
-	for n in ["menú", "mapa", "volver", "vista"]:
+	for n in ["menú", "mapa", "volver", "vista", "paseo"]:
 		_pildoras[n] = Rect2(x, a.y + 2, 86, 38)
 		x += 93
 	var c: String = Partida.ajustes["control"]
@@ -150,6 +151,17 @@ func activo(n: String) -> bool:
 		if (p as Vector2).distance_to(_botones[n][0]) < _botones[n][1] * 1.32:
 			return true
 	return false
+
+# El jugador quiere volver a conducir: ha tocado un pedal, la dirección o el mando.
+func pide_mando() -> bool:
+	for n in _botones:
+		if activo(n):
+			return true
+	for k in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		if Input.is_physical_key_pressed(k):
+			return true
+	var j := mando()
+	return j >= 0 and (absf(Input.get_joy_axis(j, JOY_AXIS_LEFT_X)) > 0.4 or Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.3 or Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT) > 0.3)
 
 # Vuelca los mandos en el coche.
 func mandar(c: CocheArcade) -> void:
@@ -208,7 +220,7 @@ func _process(dt: float) -> void:
 		if r.length() > 0.2:
 			mirado.emit(r * dt * 420.0)
 	_lienzo.queue_redraw()
-	var f2 := mision + "%d|%s|%s|%s|%d|%s|%d|%s|%s|%d|%s" % [Partida.dinero, guia.texto + str(int(guia.metros / 10.0)) if guia else "", lugar, calle, limite, destino, int(falta / 100.0), aviso if _aviso_t > 0 else "", _botones.keys().map(func(b): return activo(b)), Engine.get_frames_per_second() if ver_fps else 0, _seguro]
+	var f2 := mision + str(paseo) + "%d|%s|%s|%s|%d|%s|%d|%s|%s|%d|%s" % [Partida.dinero, guia.texto + str(int(guia.metros / 10.0)) if guia else "", lugar, calle, limite, destino, int(falta / 100.0), aviso if _aviso_t > 0 else "", _botones.keys().map(func(b): return activo(b)), Engine.get_frames_per_second() if ver_fps else 0, _seguro]
 	if f2 != _firma:
 		_firma = f2
 		_fijo.queue_redraw()
@@ -293,6 +305,10 @@ func _dibujar_fijo() -> void:
 		if n == "entrar":
 			_donde.draw_style_box(_caja(Color(0.45, 0.28, 0.02, 0.85), AMBAR), r)
 			_texto(r.get_center() + Vector2(0, 8), "PICARSE  ·  " + Partida.euros(apuesta) if lugar == "p" else "ENTRAR AL TALLER" if lugar == "t" else "VER COCHES", 20, Color.WHITE)
+			continue
+		if n == "paseo" and paseo:
+			_donde.draw_style_box(_caja(Color(0.04, 0.34, 0.42, 0.85), CIAN), r)
+			_texto(r.get_center() + Vector2(0, 6), "PASEO", 16, Color.WHITE)
 			continue
 		_donde.draw_style_box(_caja(Color(0.02, 0.03, 0.06, 0.45), Color(1, 1, 1, 0.22)), r)
 		_texto(r.get_center() + Vector2(0, 6), n.to_upper(), 16, Color(1, 1, 1, 0.85))

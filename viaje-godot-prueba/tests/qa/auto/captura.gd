@@ -122,6 +122,10 @@ func _process(dt: float) -> bool:
 						m.camara.position = b7.global_position + z7 * (h7 + 8.0) + b7.global_basis.x * (-6.0 if v[0] == "busd" else 6.0) + Vector3(0, 3.2, 0)
 						m.camara.look_at(b7.global_position + z7 * (h7 - 4.0) + Vector3(0, 1.6, 0))
 						m.camara.fov = 48
+				"paseo":       # el coche se lleva solo
+					m.automatico = false
+					m.hud.bloqueado = false
+					m._al_pulsar("paseo")
 				"taxis":       # dos taxis parados delante, para verlos de cerca
 					m.trafico.activo = false
 					for k5 in 2:

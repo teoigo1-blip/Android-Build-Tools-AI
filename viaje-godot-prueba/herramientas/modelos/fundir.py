@@ -6,7 +6,7 @@ El alfa indica el material: 1 mate, 0.9 pintura, 0.7 cristal, 0.5 cromo, 0.3 far
 import json, struct, sys
 import numpy as np
 
-CLASE = {"paint": .9, "glass": .7, "lens": .7, "chrome": .5, "rim": .5, "disc": .5, "head": .3, "led": .42, "tail": .1, "luz": 0.0, "luz_r": 0.0, "luz_a": 0.0, "luz_v": 0.0, "luz_i": 0.0, "luz_d": 0.0}
+CLASE = {"paint": .9, "glass": .7, "lens": .7, "chrome": .5, "rim": .5, "disc": .5, "head": .3, "led": .42, "vidriera": .35, "vidriera_r": .35, "vidriera_a": .35, "vidriera_v": .35, "vidriera_i": .35, "vidriera_d": .35, "tail": .1, "luz": 0.0, "luz_r": 0.0, "luz_a": 0.0, "luz_v": 0.0, "luz_i": 0.0, "luz_d": 0.0}
 b = open(sys.argv[1], "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); datos = b[28 + n:]
 
 

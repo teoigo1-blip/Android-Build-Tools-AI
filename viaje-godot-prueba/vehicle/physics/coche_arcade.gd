@@ -332,12 +332,19 @@ func _suspension(dt: float) -> void:
 		if not r.is_empty():
 			toca += 1
 		suma += h[k]
-	# costura entre celdas: si una sola rueda no encuentra suelo donde las demás sí, se ignora su lectura
+	# junta entre tableros o borde de un puente: con dos ruedas bien apoyadas, las que no encuentran suelo no tiran del coche hacia abajo
+	var firme := -INF
+	var buenas := 0
 	for k in 4:
-		var resto := (suma - h[k]) / 3.0
-		if resto - h[k] > 0.9 and absf(resto - p.y) < 0.6:
-			suma += resto - h[k]
-			h[k] = resto
+		if absf(h[k] - p.y) < 0.6:
+			firme = maxf(firme, h[k])
+			buenas += 1
+	if buenas > 1 and buenas < 4:
+		suma = 0.0
+		for k in 4:
+			if firme - h[k] > 0.9:
+				h[k] = firme
+			suma += h[k]
 	var suelo := suma / 4.0
 	var hueco := p.y - suelo
 	if hueco <= 0.10 or (en_suelo and hueco < 0.28 and _vy <= 0.6):

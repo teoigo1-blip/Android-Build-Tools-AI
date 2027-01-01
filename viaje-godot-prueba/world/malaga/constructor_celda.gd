@@ -17,6 +17,7 @@ const ENSERES := ["banco", "contenedor", "fuente", "marquesina", "estatua", "jue
 	"torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua"]
 const CHAPAS := [Color(0.60, 0.61, 0.63), Color(0.08, 0.08, 0.09), Color(0.24, 0.25, 0.27), Color(0.40, 0.05, 0.04), Color(0.06, 0.12, 0.30), Color(0.62, 0.60, 0.55), Color(0.20, 0.23, 0.18)]
 const CUBAS := [Color(0.07, 0.24, 0.10), Color(0.05, 0.14, 0.38), Color(0.58, 0.44, 0.04), Color(0.20, 0.21, 0.22)]
+const APARCADOS := [Color(0.78, 0.79, 0.80), Color(0.60, 0.62, 0.65), Color(0.36, 0.38, 0.41), Color(0.82, 0.82, 0.80), Color(0.12, 0.20, 0.44), Color(0.50, 0.06, 0.05), Color(0.07, 0.07, 0.08), Color(0.66, 0.66, 0.68), Color(0.52, 0.46, 0.36), Color(0.14, 0.30, 0.24)]
 static var plantillas := []      # arrays de cada enser, leídos una vez en el hilo principal
 const RODADO := {2: Color(0.52, 0.40, 0.26, 0.12)}      # tierra pisada de los carriles
 const HORMIGON := Color(0.30, 0.30, 0.31, 0.0)
@@ -219,7 +220,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var ta := altura(h, (a.x + b.x) / 2, (a.z + b.z) / 2)
 		var tb := altura(h, (a2.x + b2.x) / 2, (a2.z + b2.z) / 2)
 		if tipo >= 2:
-			_tunel(suelo, pared, piso, a, b, a2, b2, ta, tb, h, tipo == 3)
+			_tunel(suelo, pared, piso, a, b, a2, b2, ta, tb, h, tipo == 3, int(e[11]) if e.size() > 11 else 0)
 			continue
 		for lado in [[a, a2], [b, b2]]:
 			var q: Vector3 = lado[0]
@@ -313,9 +314,25 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		_piscina(detalle, h, q)
 	for q in d.get("mu", []):
 		_lineal(detalle, h, q)
+	var aparcados := [[], []]
 	for q in d.get("ob", []):
 		var t := int(q[0])
-		if t < plantillas.size():
+		if t == 9:
+			# los mismos coches que circulan, no un bulto genérico
+			var y := altura(h, q[1], q[2])
+			var suerte := absi(hash(Vector2(q[1], q[2])))
+			var pin: Color = APARCADOS[suerte / 7 % APARCADOS.size()].srgb_to_linear()
+			pin.a = luz(tex, q[1], q[2])
+			var giro := Basis(arriba, q[3])
+			aparcados[suerte % 2].append([Transform3D(giro, Vector3(q[1], y, q[2])), pin])
+			var ax := giro.x * 0.85
+			var az := giro.z * (1.95 if suerte % 2 == 0 else 2.2)
+			var p0 := Vector3(q[1], y - 0.1, q[2])
+			var up := Vector3(0, 1.45, 0)
+			var e4 := [p0 + ax + az, p0 - ax + az, p0 - ax - az, p0 + ax - az]
+			for k in 4:
+				pared.append_array([e4[k], e4[(k + 1) % 4], e4[(k + 1) % 4] + up, e4[k], e4[(k + 1) % 4] + up, e4[k] + up])
+		elif t < plantillas.size():
 			var y := altura(h, q[1], q[2])
 			_hornear(suelo if t > 14 else detalle, plantillas[t], Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[1], y, q[2])), CHAPAS[hash(Vector2(q[1], q[2])) % CHAPAS.size()] if t == 9 else CUBAS[hash(Vector2(q[1], q[2])) % CUBAS.size()] if t == 1 else Color(0, 0, 0, 0))
 	# campos de fútbol: ya vienen cortados por la malla del terreno
@@ -372,7 +389,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			var f: int = (8 + clampi(int(q[4]) / 10 - 2, 0, 10)) if int(q[0]) == 2 else FICHA[int(q[0])]
 			senales.append([t, Color(luz(tex, q[1], q[2]), f / 32.0, 1, 1)])
 	return {"pueblos": pueblos, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h,
-		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque},
+		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque, "aparcado_compacto": aparcados[0], "aparcado_berlina": aparcados[1]},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
 
 # Tablero de tren (0 en talud, 1 en puente) o de pasarela (2): [tipo, cota 1, cota 2, izquierda y derecha de cada extremo].
@@ -716,14 +733,16 @@ static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, 
 		via.cuadro(v[0], v[1], v[2], v[3], _normal(nor, o.x, o.y), col, Vector2(t / 8.0, v0), Vector2((t + 1) / 8.0, v0), Vector2((t + 1) / 8.0, v1), Vector2(t / 8.0, v1))
 
 # Túnel: paredes, techo y una tira de luz. Donde el terreno aún no lo cubre es una trinchera abierta.
-static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array, cruza := false) -> void:
+static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array, cruza := false, sin_pared := 0) -> void:
 	# `cruza`: con otra calle justo encima, nada puede asomar por su calzada.
 	# el techo queda siempre por debajo del suelo de arriba: una calle o una autovía puede pasar por encima
 	var techo := minf(ta - a.y, tb - a2.y) > (2.4 if cruza else 4.7)
 	var c1 := minf(6.0, ta - a.y - 0.3)
 	var c2 := minf(6.0, tb - a2.y - 0.3)
 	var centro := (a + b) / 2.0
-	for lado in [[a, a2], [b, b2]]:
+	for lado in [[a, a2, 1], [b, b2, 2]]:
+		if sin_pared & int(lado[2]):
+			continue
 		var q: Vector3 = lado[0]
 		var r: Vector3 = lado[1]
 		var y1 := Vector3(0, c1 if techo else clampf(maxf(altura(h, q.x, q.z), ta) - q.y + 0.4, 0.8, 7.5), 0)

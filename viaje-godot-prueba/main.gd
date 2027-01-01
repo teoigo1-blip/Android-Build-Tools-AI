@@ -55,6 +55,7 @@ var logros := Logros.new()
 var historia := Historia.new()
 var retos := Retos.new()
 var encargos := Encargos.new()
+var paseo := Paseo.new()
 var piques := Piques.new()
 var foto := ModoFoto.new()
 var mando := Mando.new()
@@ -212,6 +213,15 @@ func _ready() -> void:
 			_rehacer_grafo())
 	add_child(prueba)
 	prueba.acabada.connect(func(): automatico = false)
+	paseo.coche = coche
+	paseo.mundo = mundo
+	paseo.grafo = grafo
+	paseo.semaforos = semaforos
+	paseo.trafico = trafico
+	paseo.transporte = transporte
+	paseo.monumentos = monumentos
+	paseo.rumbo_a.connect(func(t): hud.avisar("Paseo: " + t.left(40), 3.0); hud.mapa.ruta = paseo.piloto.ruta)
+	paseo.acabado.connect(func(): hud.paseo = false; hud.avisar("Conduces tú", 1.8); _ruta_gps())
 	guia.grafo = grafo
 	ayuda.grafo = grafo
 	ayuda.mundo = mundo
@@ -280,6 +290,11 @@ func _al_pulsar(a: String) -> void:
 			Partida.ajustes["vista"] = camara.vista
 			Partida.guardar()
 			hud.avisar("Cámara: " + CamaraPersecucion.VISTAS[camara.vista], 1.2)
+		"paseo":
+			if paseo.activo:
+				paseo.parar()
+			else:
+				_pasear()
 		"volver":
 			if carrera.corriendo():
 				carrera.volver()
@@ -459,6 +474,9 @@ func _al_elegir(que: String, dato: Variant) -> void:
 		"dejar_encargo":
 			encargos.cancelar()
 			_ir_a("", 0, 0)
+		"paseo":
+			if not paseo.activo:
+				_pasear()
 		"foto":
 			hud.visible = false
 			foto.abrir()
@@ -479,8 +497,24 @@ func _al_elegir(que: String, dato: Variant) -> void:
 		"abandonar":
 			_dejar_carrera()
 
+# El coche se conduce solo y respetando las normas; en cuanto se toca un mando, vuelve a llevarlo el jugador.
+func _pasear() -> void:
+	if carrera.activa():
+		hud.avisar("Acaba antes la carrera", 2.0)
+		return
+	if policia.nivel > 0:
+		hud.avisar("Con la policía detrás, mejor no", 2.5)
+		return
+	if paseo.empezar(destino):
+		hud.paseo = true
+		if destino >= 0:
+			hud.avisar("Paseo hasta " + destino_nombre, 3.0)
+	else:
+		hud.avisar("Desde aquí no encuentro ruta", 3.0)
+
 func _correr(def: Dictionary, op: Dictionary) -> void:
 	automatico = false
+	paseo.parar()
 	encargos.cancelar()
 	piques.retirar()
 	if def.get("id", "") != "pique":
@@ -631,6 +665,8 @@ func _ir_a(nombre: String, x: float, z: float) -> void:
 	destino_nombre = nombre
 	guia.nueva()
 	destino_punto = Vector3(x, 0, z)
+	if paseo.activo:
+		paseo.parar()
 	destino = grafo.nodo_cercano(destino_punto + Vector3(0, mundo.a_absoluta(coche.global_position).y, 0)) if nombre != "" else -1
 	_ruta_gps()
 	if nombre == "":
@@ -737,6 +773,7 @@ func _physics_process(dt: float) -> void:
 	if not firme:
 		return
 	policia.limite = hud.limite
+	camara.paseo = paseo.activo
 	ayuda.locales = lugares.locales
 	hud.mision = encargos.texto() if encargos.activo() else retos.texto
 	coche.agarre_suelo = 1.0 - 0.17 * clima.fuerza
@@ -762,6 +799,12 @@ func _physics_process(dt: float) -> void:
 		coche.in_gas = 0.0
 		coche.in_nitro = false
 		coche.in_freno = 1.0 if coche.vel > 0.5 else 0.0
+	elif paseo.activo:
+		paseo.limite = hud.limite if hud.limite > 0 else 30
+		if hud.pide_mando():
+			paseo.parar()
+		else:
+			paseo.manda(dt)
 	else:
 		hud.mandar(coche)
 		if not coche.bloqueado:
@@ -770,7 +813,7 @@ func _physics_process(dt: float) -> void:
 		acera.bajar()
 		coche.suelta_bordillo = true
 	else:
-		acera.paso(not carrera.activa() and not automatico, dt)
+		acera.paso(not carrera.activa() and not automatico and not paseo.activo, dt)
 	# si la celda siguiente aún no está montada, no se deja al coche entrar a ciegas
 	if not mundo.lista(p + coche.v * 0.6):
 		coche.v *= exp(-3.0 * dt)
@@ -786,6 +829,8 @@ func _physics_process(dt: float) -> void:
 				carrera.volver()
 			else:
 				reaparecer("atasco")
+			if paseo.activo:
+				paseo.piloto.reenganchar(mundo.a_absoluta(coche.global_position))
 			if automatico:
 				piloto.reenganchar(mundo.a_absoluta(coche.global_position))
 	if not automatico and not conductor.is_valid() or medir_siempre:
@@ -825,6 +870,8 @@ func _physics_process(dt: float) -> void:
 			l += hud.mapa.ruta[k].distance_to(hud.mapa.ruta[k + 1])
 		hud.falta = l
 		if l < 60.0:
+			if paseo.activo:
+				paseo.parar()
 			hud.avisar("Has llegado: " + destino_nombre)
 			destino = -1
 			_ruta_gps()

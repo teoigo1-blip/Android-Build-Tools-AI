@@ -149,6 +149,9 @@ func desvio(dirigida: int, carril: int) -> float:
 	carril = clampi(carril, 0, n - 1)
 	if unico[k]:
 		return -util / 2 + util / n * (carril + 0.5)
+	# calle estrecha de doble sentido: casi por el centro, que si no se rozan los bordillos
+	if ancho[k] < 5.0:
+		return maxf(0.0, ancho[k] * 0.5 - 1.3)
 	return util / 2 / n * (carril + 0.5)
 
 func punto_carril(dirigida: int, carril: int, s: float) -> Vector3:
@@ -185,7 +188,28 @@ func ruta_carril(desde: Vector3, frente: Vector3, hasta: int) -> PackedVector3Ar
 			break
 	if antes != Vector3.INF:
 		r.push_back(antes)
-	return r
+	return redondear(r)
+
+# Cambia cada esquina por un arco, para que quien sigue la ruta gire como se gira en la calle.
+static func redondear(r: PackedVector3Array, radio := 8.0) -> PackedVector3Array:
+	if r.size() < 3:
+		return r
+	var o := PackedVector3Array([r[0]])
+	for k in range(1, r.size() - 1):
+		var a := r[k - 1] - r[k]
+		var b := r[k + 1] - r[k]
+		var la := a.length()
+		var lb := b.length()
+		var d := minf(radio, minf(la, lb) * 0.45)
+		if d < 1.0 or Vector2(a.x, a.z).angle_to(Vector2(-b.x, -b.z)) == 0.0 or absf(Vector2(a.x, a.z).angle_to(Vector2(-b.x, -b.z))) < 0.2:
+			o.push_back(r[k])
+			continue
+		var p := r[k] + a / la * d
+		var q := r[k] + b / lb * d
+		for t in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			o.push_back(p.lerp(r[k], t).lerp(r[k].lerp(q, t), t))
+	o.push_back(r[-1])
+	return o
 
 func nodo_de_calle(texto: String, cerca_de: Vector3) -> int:
 	var mejor := -1

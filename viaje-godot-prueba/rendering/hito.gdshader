@@ -12,7 +12,12 @@ void fragment() {
 	float sillar = 0.90 + 0.10 * azar(floor(vec2((loc.x + loc.z) * 0.6, loc.y * 1.1)));
 	foco *= 0.62 + 0.38 * abs(dot(nor, vec3(0.80, 0.0, 0.60))) + 0.18 * dot(nor, vec3(-0.6, 0.0, 0.8));      // cada cara con su foco: da relieve
 	vec3 l = ambiente_g(nor, 1.2, mun) + vec3(1.0, 0.80, 0.55) * foco * 1.55 * luces + faros(mun, nor);
-	if (COLOR.a > 0.4 && COLOR.a < 0.6) {
+	if (COLOR.a > 0.3 && COLOR.a < 0.4) {
+		// vidrio de color: de día recoge el sol y el cielo, de noche brilla por dentro
+		vec3 v = normalize(mun - CAMERA_POSITION_WORLD);
+		float f = pow(1.0 - clamp(dot(-v, nor), 0.0, 1.0), 4.0);
+		ALBEDO = mix(COLOR.rgb * (ambiente(nor, mun) * 1.15 + 0.12) + vec3(0.55, 0.68, 0.85) * f * 0.5, COLOR.rgb * 1.7, luces);
+	} else if (COLOR.a > 0.4 && COLOR.a < 0.6) {
 		// gradas y foso bajo los focos: luz blanca pareja; las filas altas y las que miran al campo, más vivas
 		ALBEDO = COLOR.rgb * (ambiente(nor, mun) + luces * vec3(0.98, 1.03, 1.10) * (0.62 + 0.55 * max(nor.y, 0.0) + 0.25 * abs(nor.x)));
 	} else if (COLOR.a > 0.7 && COLOR.a < 0.8) {

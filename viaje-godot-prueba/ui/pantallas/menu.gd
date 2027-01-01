@@ -81,6 +81,7 @@ func _construir() -> void:
 		"monumentos": _monumentos()
 		"red": _en_red()
 		"resultado": _resultado()
+		"creditos": _creditos()
 
 func _marco(titulo: String, vuelve := "inicio") -> VBoxContainer:
 	var m := MarginContainer.new()
@@ -108,7 +109,12 @@ func _inicio() -> void:
 	v.offset_bottom = -20
 	v.add_theme_constant_override("separation", 9)
 	_raiz.add_child(v)
-	Tema.texto(v, "MÁLAGA A FONDO", 40, Tema.AMBAR)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	logo.custom_minimum_size = Vector2(340, 104)
+	v.add_child(logo)
 	Tema.texto(v, "Nivel %d  ·  %s  ·  %d victorias" % [Partida.nivel(), Partida.euros(Partida.dinero), Partida.victorias], 17, Color(1, 1, 1, 0.75))
 	_b(v, "SEGUIR" if en_juego else "JUGAR", cerrar, 340, 58, true)
 	if en_carrera:
@@ -122,12 +128,43 @@ func _inicio() -> void:
 		h = Tema.fila(v, 8)
 		_b(h, "Mis coches", func(): accion.emit("garaje", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_b(h, "Modo foto", func(): accion.emit("foto", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_b(v, "Mapa, GPS y zonas", func(): accion.emit("mapa", null), 340)
+		h = Tema.fila(v, 8)
+		_b(h, "Modo paseo", func(): accion.emit("paseo", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_b(h, "Mapa y GPS", func(): accion.emit("mapa", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_b(v, "Logros y monumentos", func(): _ir("logros"), 340)
 	var u := Tema.fila(v, 8)
 	_b(u, "Ajustes", func(): _ir("ajustes"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not en_carrera:
-		_b(u, "Jugar por wifi", func(): _ir("red"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_b(u, "Por wifi", func(): _ir("red"), 110).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_b(u, "Créditos", func(): _ir("creditos"), 110).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var firma := Label.new()
+	firma.text = "By Abolafio"
+	firma.add_theme_font_size_override("font_size", 17)
+	firma.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	firma.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 26)
+	_raiz.add_child(firma)
+
+# ---------------------------------------------------------------- créditos
+func _creditos() -> void:
+	var v := _marco("Créditos")
+	var l := Tema.desliza(v)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 150)
+	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(logo)
+	for q in [["MÁLAGA SPEED", 34, Tema.AMBAR], ["By Abolafio", 28, Color.WHITE], ["", 10, Color.WHITE],
+			["Mapa © colaboradores de OpenStreetMap (ODbL)", 16, Color(1, 1, 1, 0.8)],
+			["Edificios: EUBUCCO v0.1 (ODbL) y Dirección General del Catastro", 16, Color(1, 1, 1, 0.8)],
+			["Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
+			["Horarios: EMT Málaga y Renfe (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
+			["Motor Godot Engine (MIT) · Modelado con Sculta", 16, Color(1, 1, 1, 0.8)],
+			["Coches, tren, autobuses y monumentos: diseños propios, sin relación con ninguna marca", 14, Color(1, 1, 1, 0.55)]]:
+		var t := Tema.texto(l, q[0], q[1], q[2], true)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 # ---------------------------------------------------------------- historia
 func _historia() -> void:

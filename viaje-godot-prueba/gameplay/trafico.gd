@@ -14,6 +14,14 @@ const TONOS := [Color(0.62, 0.63, 0.66), Color(0.03, 0.03, 0.035), Color(0.75, 0
 class Movil extends AnimatableBody3D:
 	var via := -1                 # arista dirigida
 	var carril := 0
+	var carril_f := 0.0           # carril con decimales: el cambio es gradual
+	var carril_p := 0.0
+	var previa := -1              # calle de la que viene y calle a la que va
+	var sig := -1
+	var ritmo := 1.0              # en un arco, metros de calle por metro recorrido
+	var giro := 1.0               # coseno del giro que viene y del que acaba de hacer
+	var giro_p := 1.0
+	var desvio := Vector3.ZERO    # lo que lo ha movido un golpe
 	var s := 0.0
 	var rapidez := 0.0
 	var empujon := Vector3.ZERO
@@ -26,6 +34,11 @@ class Movil extends AnimatableBody3D:
 	var cota := 0.0
 	var medio := 2.1              # media longitud
 	func golpear(impulso: Vector3) -> void:
+		# por detrás: sale despedido hacia delante y sigue; si se quedara aturdido taparía la calle a quien lo empuja
+		var f := Vector3(sin(rumbo), 0, cos(rumbo))
+		if impulso.length() > 0.01 and impulso.normalized().dot(f) > 0.6:
+			rapidez = minf(rapidez + maxf(impulso.length() * 0.35, 0.8), 16.0)
+			return
 		empujon += impulso.limit_length(9.0) * 0.45
 		aturdido = 1.2
 		rapidez *= 0.4
@@ -133,6 +146,11 @@ func _aparecer(x: Movil) -> void:
 	x.via = via
 	x.carril = carril
 	x.s = s
+	x.carril_f = float(carril)
+	x.previa = -1
+	x.giro_p = 1.0
+	x.desvio = Vector3.ZERO
+	_elegir(x)
 	x.rapidez = 6.0
 	x.aturdido = 0.0
 	x.empujon = Vector3.ZERO
@@ -193,8 +211,10 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	if lejos < RADIO_SEGURO:
 		quiero = minf(quiero, maxf(x.rapidez, 5.0))
 	# frena antes de un giro cerrado
-	if grafo.largo(x.via) - x.s < 16.0:
-		quiero = minf(quiero, 8.0) if x.get_meta("giro", 1.0) < 0.8 else quiero
+	if grafo.largo(x.via) - x.s < 18.0 and x.giro < 0.9:
+		quiero = minf(quiero, lerpf(4.2, 9.0, clampf(x.giro / 0.9, 0.0, 1.0)))
+	if x.s < 7.0 and x.giro_p < 0.9:
+		quiero = minf(quiero, lerpf(4.2, 9.0, clampf(x.giro_p / 0.9, 0.0, 1.0)))
 	if x.aturdido > 0:
 		x.aturdido -= dt
 		quiero = 0.0
@@ -216,7 +236,7 @@ func _delante(p: Vector3, f: Vector3, q: Vector3) -> float:
 	return l - 2.0
 
 func _avanzar(x: Movil, dt: float) -> void:
-	x.s += x.rapidez * dt
+	x.s += x.rapidez * x.ritmo * dt
 	var largo := grafo.largo(x.via)
 	var vueltas := 0
 	while x.s > largo and vueltas < 4:
@@ -226,29 +246,66 @@ func _avanzar(x: Movil, dt: float) -> void:
 			return
 		largo = grafo.largo(x.via)
 		vueltas += 1
-	# apunta unos metros por delante para trazar los cruces en curva
-	var mira := grafo.punto_carril(x.via, x.carril, x.s)
-	var p := mundo.a_absoluta(x.position)
-	mira += grafo.direccion(x.via) * 3.5
-	var d := Vector3(mira.x - p.x, 0, mira.z - p.z)
-	if d.length() > 30.0:
-		_quitar(x)
-		return
-	if d.length() > 0.5 and x.rapidez > 0.05:
-		x.rumbo = lerp_angle(x.rumbo, atan2(d.x, d.z), 1.0 - exp(-minf(6.0, 1.5 + x.rapidez * 0.5) * dt))
-	var g := mira - grafo.direccion(x.via) * 3.5
-	var paso := Vector3(sin(x.rumbo), 0, cos(x.rumbo)) * x.rapidez * dt
-	# corrección suave hacia el carril
-	paso += Vector3(g.x - p.x, 0, g.z - p.z) * minf(1.0, 1.6 * dt) * clampf(x.rapidez / 4.0, 0, 1)
-	paso += x.empujon * dt
+	# cambia de carril poco a poco para llegar bien colocado al giro
+	x.carril_f = move_toward(x.carril_f, float(x.carril), dt * 0.45 * clampf(x.rapidez / 5.0, 0.0, 1.0))
+	var t := _traza(x, largo)
+	var p: Vector3 = t[0]
+	var d: Vector3 = t[1]
 	x.empujon = x.empujon.lerp(Vector3.ZERO, 1.0 - exp(-3.0 * dt))
-	x.position += paso
-	x.position.y = lerpf(x.position.y, x.cota, 1.0 - exp(-10.0 * dt))
+	x.desvio = (x.desvio + x.empujon * dt).lerp(Vector3.ZERO, 1.0 - exp(-0.7 * dt))
+	if Vector2(d.x, d.z).length_squared() > 1e-4:
+		x.rumbo = lerp_angle(x.rumbo, atan2(d.x, d.z), 1.0 - exp(-9.0 * dt))
+	var y := lerpf(x.position.y, x.cota, 1.0 - exp(-10.0 * dt))
+	x.position = mundo.a_local(Vector3(p.x, 0, p.z) + x.desvio)
+	x.position.y = y
 	var g2 := grafo.nodos[grafo.extremo(x.via, true)] - grafo.nodos[grafo.extremo(x.via, false)]
 	x.cabeceo = lerpf(x.cabeceo, -atan2(g2.y, maxf(Vector2(g2.x, g2.z).length(), 1.0)), 1.0 - exp(-4.0 * dt))
 	x.rotation = Vector3(x.cabeceo, x.rumbo, 0)
 
-func _siguiente(x: Movil) -> void:
+# Posición y dirección en el recorrido: recto por el carril y en arco al cambiar de calle.
+func _traza(x: Movil, largo: float) -> Array:
+	var v := x.via
+	x.ritmo = 1.0
+	if x.sig >= 0:
+		var r := _radio(v, x.sig, x.medio)
+		if x.s > largo - r:
+			return _arco(x, r, _carril(v, x.carril_f, largo - r), grafo.direccion(v), _carril(x.sig, float(_carril_en(x, x.sig)), r), grafo.direccion(x.sig), (x.s - largo + r) / (2.0 * r))
+	if x.previa >= 0:
+		var r := _radio(x.previa, v, x.medio)
+		if x.s < r:
+			return _arco(x, r, _carril(x.previa, x.carril_p, grafo.largo(x.previa) - r), grafo.direccion(x.previa), _carril(v, x.carril_f, r), grafo.direccion(v), 0.5 + x.s / (2.0 * r))
+	return [_carril(v, x.carril_f, x.s), grafo.direccion(v)]
+
+func _radio(a: int, b: int, medio: float) -> float:
+	return minf(8.0 if medio < 3.0 else 12.0, minf(grafo.largo(a), grafo.largo(b)) * 0.48)
+
+func _carril(via: int, c: float, s: float) -> Vector3:
+	var k := floori(c)
+	var p := grafo.punto_carril(via, k, s)
+	return p if c - k < 0.001 else p.lerp(grafo.punto_carril(via, k + 1, s), c - k)
+
+func _carril_en(x: Movil, via: int) -> int:
+	return mini(x.carril, grafo.carriles_sentido(via >> 1) - 1)
+
+# Curva entre dos carriles: el vértice es donde se cortan.
+func _arco(movil: Movil, r: float, e: Vector3, de: Vector3, x: Vector3, dx: Vector3, t: float) -> Array:
+	var c := (e + x) * 0.5
+	var cruz := de.x * dx.z - de.z * dx.x
+	if absf(cruz) > 0.12:
+		var u := ((x.x - e.x) * dx.z - (x.z - e.z) * dx.x) / cruz
+		if u > 0.0 and u < 18.0:
+			c = e + de * u
+			c.y = (e.y + x.y) * 0.5
+	elif de.dot(dx) < 0.0:
+		c += de * 3.5          # media vuelta al final de un callejón
+	t = clampf(t, 0.0, 1.0)
+	var d := ((c - e) * (1.0 - t) + (x - c) * t) * 2.0
+	movil.ritmo = clampf(2.0 * r / maxf(Vector2(d.x, d.z).length(), 0.5), 0.2, 3.0)
+	return [e.lerp(c, t).lerp(c.lerp(x, t), t), d]
+
+# Elige por dónde seguirá al acabar esta calle.
+func _elegir(x: Movil) -> void:
+	x.sig = -1
 	var dir := grafo.direccion(x.via)
 	var n := grafo.extremo(x.via, true)
 	var op := []
@@ -260,15 +317,28 @@ func _siguiente(x: Movil) -> void:
 			if grafo.clase[v >> 1] < 7:
 				op.append(v)
 	if op.is_empty():
-		_quitar(x)
 		return
-	var e: int = op[0]
 	var nota := -9.0
 	for v in op:
 		var q: float = grafo.direccion(v).dot(dir) + _rng.randf() * 0.9 - (0.5 if grafo.clase[v >> 1] > 5 else 0.0)
 		if q > nota:
 			nota = q
-			e = v
-	x.set_meta("giro", grafo.direccion(e).dot(dir))
-	x.via = e
-	x.carril = mini(x.carril, grafo.carriles_sentido(e >> 1) - 1)
+			x.sig = v
+	# a la derecha se gira desde el carril derecho y a la izquierda desde el izquierdo
+	var g := grafo.direccion(x.sig)
+	x.giro = g.dot(dir)
+	var carriles := grafo.carriles_sentido(x.via >> 1)
+	if carriles > 1 and x.giro < 0.8:
+		x.carril = carriles - 1 if dir.x * g.z - dir.z * g.x > 0.0 else 0
+
+func _siguiente(x: Movil) -> void:
+	if x.sig < 0:
+		_quitar(x)
+		return
+	x.previa = x.via
+	x.carril_p = x.carril_f
+	x.via = x.sig
+	x.carril = _carril_en(x, x.via)
+	x.carril_f = float(x.carril)
+	x.giro_p = x.giro
+	_elegir(x)

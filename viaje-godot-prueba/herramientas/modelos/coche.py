@@ -85,7 +85,7 @@ COCHES = {
 }
 from tuning import PATRULLAS, TAXIS, TUNING
 COCHES.update(TUNING | PATRULLAS | TAXIS)
-TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina", "taxi_cinco": "taxi_cinco", "taxi_mono": "taxi_mono"}
+TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina", "taxi_cinco": "taxi_cinco", "taxi_mono": "taxi_mono", "aparcado_compacto": "euro_hatch", "aparcado_berlina": "jdm_berlina"}
 
 
 def f(d):
@@ -111,7 +111,7 @@ def lista(s):
 
 def hacer(nombre):
     bajo_pol = nombre in TRAFICO; c = COCHES[TRAFICO.get(nombre, nombre)]; alto, bajo, ancho, techo, base = (f(c[k]) for k in ("alto", "bajo", "ancho", "techo", "base"))
-    L0, L1 = min(c["alto"]), max(c["alto"]); hi = not bajo_pol; sec = 40 if hi else 22; nar = c["n"] if hi else 7
+    L0, L1 = min(c["alto"]), max(c["alto"]); hi = not bajo_pol; mini = nombre.startswith("aparcado"); sec = 40 if hi else 13 if mini else 22; nar = c["n"] if hi else 4 if mini else 7
     u = np.linspace(0, 1, sec); Ls = L0 + (L1 - L0) * (0.5 - 0.5 * np.cos(np.pi * u)) * .55 + (L1 - L0) * u * .45
     cuerpo, gordo = [], []; kq = c.get("kit", {}).get("caja", 0)
     for l in Ls:
@@ -128,11 +128,11 @@ def hacer(nombre):
 
     def cabina(e):
         out = []
-        for l in np.linspace(G0, G1, 26 if hi else 14):
+        for l in np.linspace(G0, G1, 26 if hi else 9 if mini else 14):
             g, r = float(base(l)) + e, float(techo(l)) + e
             z0 = min(.6, r - .2); k = max(0, r - .92)
             t = g - .52 * k
-            m = suaviza([(g, z0), (g - .01, min(.90, r - .06)), (t + .005, r - .055), (t - .05, r - .018), (t * .55, r - .003), (0, r)], 12 if hi else 7)
+            m = suaviza([(g, z0), (g - .01, min(.90, r - .06)), (t + .005, r - .055), (t - .05, r - .018), (t * .55, r - .003), (0, r)], 12 if hi else 5 if mini else 7)
             out.append((l, seccion([(0, z0)] + list(m))))
         return out
 
@@ -282,7 +282,7 @@ def hacer(nombre):
         ns.append("ellipsoid(0.052,0.03,0.038, segs=%d, at=(s*%g,%g,%g))" % (16 if hi else 8, x, -(l - .012), z))
     o.append("nucleos = union([%s for s in [-1,1]]) | mat(\"head\", color=(1,1,1), roughness=0.1, emissive=(0.85,0.93,1.0))" % " for s in [-1,1]] + [".join(ns))
     # rueda suelta, centrada en el origen; +X es la cara exterior
-    s = 36 if hi else 18; ri = R * .73
+    s = 36 if hi else 12 if mini else 18; ri = R * .73
     o.append("rueda_goma = pipe(%g,%g,0.235, segs=%d) | bevel(outer_rim, 0.03, segs=2) | rot(0,90,0) | mat(\"tyre\", color=(0.012,0.012,0.013), roughness=0.9) | smooth(42)" % (R, ri, s))
     o.append("_aro = pipe(%g,%g,0.225, segs=%d) | rot(0,90,0)" % (ri + .004, ri - .022, s))
     n = c["hebras"]; est = kit.get("llanta")
@@ -314,6 +314,12 @@ def hacer(nombre):
         o.append("letrero = box(0.44,0.13,0.15, at=(0,%g,%g)) | mat(\"caja\", color=(0.03,0.03,0.03))" % (-lt, zt3 + .075))
         o.append("letras = [text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,0) | move(-0.03,%g,%g), text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,180) | move(0.03,%g,%g)] | mat(\"led\", color=(1.0,0.55,0.08))" % (-lt - .068, zt3 + .075, -lt + .068, zt3 + .075))
         o.append("libre = [box(0.06,0.01,0.10, at=(s*0.18,%g+s*-0.068,%g)) for s in [-1,1]] | mat(\"led\", color=(0.05,0.95,0.20))" % (-lt, zt3 + .075))
+    if mini:
+        # de lejos y quieto no hacen falta los detalles pequeños
+        fuera = ("lamas", "soportes", "escapes", "difusor", "nucleos", "fondo", "junta ", "faldon", "labio", "espejos", "banda", "matricula")
+        o = [q.replace("segs=20, axis=x, at=(s*0.92", "segs=12, axis=x, at=(s*0.92") for q in o if not q.startswith(fuera)]
+        k = next(i for i, q in enumerate(o) if q.startswith("rueda_goma")); o[k] = "rueda_goma = cyl(%g,0.225, segs=12, axis=x) | mat(\"tyre\", color=(0.012,0.012,0.013), roughness=0.9) | smooth(42)" % R
+        k = next(i for i, q in enumerate(o) if q.startswith("rueda_llanta")); o[k] = "rueda_llanta = cyl(%g,0.02, segs=%d, axis=x, at=(0.112,0,0)) | %s" % (ri * .92, s, RIM)
     return "\n".join(o) + "\n"
 
 

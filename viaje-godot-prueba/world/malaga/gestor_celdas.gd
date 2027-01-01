@@ -21,12 +21,13 @@ var _mallas := {}
 var _mat_props: ShaderMaterial
 var _mat_halo: ShaderMaterial
 var _mat_senal: ShaderMaterial
+var _mat_aparcado: ShaderMaterial
 var _mat_halo_campo: ShaderMaterial
 var _mat_campo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
 var etapas_ms := PackedFloat32Array()      # duración de cada etapa de montaje, para QA
-const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "senal": 130.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0, "arbol_parque": 260.0}
+const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "senal": 130.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0, "arbol_parque": 260.0, "aparcado_compacto": 130.0, "aparcado_berlina": 130.0}
 
 func preparar(al: Almacen) -> void:
 	almacen = al
@@ -39,6 +40,7 @@ func preparar(al: Almacen) -> void:
 	_quad.size = Vector2.ONE
 	for n in ALCANCE:
 		_mallas[n] = Materiales.malla_de("res://assets/3d/%s.glb" % n) if n != "senal" else _malla_senal()
+	_mat_aparcado = Materiales.crear("coche_aparcado", {"cubo": Materiales.cubo()})
 	_mat_senal = Materiales.crear("senal", {"fichas": Materiales.tex("senales")})
 
 func a_local(p: Vector3) -> Vector3:
@@ -193,6 +195,8 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 			_cartel(nodo, q[0], q[1]))
 	_cola.append(func():
 		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo", "arbol_parque"])
+		for n in ["aparcado_compacto", "aparcado_berlina"]:
+			_repetir(nodo, _mallas[n], _mat_aparcado, d["objetos"][n], ALCANCE[n])
 		_luces_campo(nodo, d["objetos"]["foco_campo"])
 		vivas[id]["completa"] = true
 		Eventos.celda_cargada.emit(id))
@@ -321,6 +325,10 @@ func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: f
 	for k in donde.size():
 		mm.set_instance_transform(k, donde[k][0])
 		var d: Color = donde[k][1]
+		if mat == _mat_aparcado:
+			mm.set_instance_custom_data(k, d)
+			mm.set_instance_color(k, Color.WHITE)
+			continue
 		mm.set_instance_custom_data(k, Color(d.r, d.g if mat == _mat_senal else 0.0, 0, 0))
 		mm.set_instance_color(k, Color(d.g, d.b, d.a, 1.0))
 	var mi := MultiMeshInstance3D.new()

@@ -72,7 +72,7 @@ func manda(c: CocheArcade, dt: float) -> void:
 	var curva := absf(wrapf(atan2(g.x, g.z) - atan2(d.x, d.z), -PI, PI)) + absf(falta) * 0.6
 	var quiero := tope * clampf(1.15 - curva * 1.15, 0.24, 1.0)
 	if _aparta > 0.01:
-		quiero = minf(quiero, 7.0)
+		quiero = minf(quiero, 7.0 if _aparta > 3.0 else 3.2)
 	if espera:
 		quiero = 0.0
 	if c.vel < quiero:
@@ -84,8 +84,18 @@ func manda(c: CocheArcade, dt: float) -> void:
 	c.in_nitro = usa_nitro and curva < 0.06 and c.vel > 14.0 and c.nitro > 0.3
 
 func _bus_parado(c: CocheArcade, ini: Vector3, fin: Vector3) -> bool:
-	var t := _toca(c, ini, fin) as Transporte.Bus
-	return t != null and t.rapidez < 2.5
+	return otro_parado(c, ini, fin) != null
+
+# Autobús en su parada o coche detenido en el arcén (patrulla, rival que espera) que estorba; el tráfico en cola no cuenta.
+func otro_parado(c: CocheArcade, ini: Vector3, fin: Vector3) -> Node3D:
+	var u := fin - ini
+	u.y = 0
+	u = u.normalized() * 0.85
+	for l in [Vector3.ZERO, Vector3(u.z, 0, -u.x), Vector3(-u.z, 0, u.x)]:
+		var t := _toca(c, ini + l, fin + l)
+		if t is Transporte.Bus and (t as Transporte.Bus).rapidez < 1.0 or t is CocheArcade and absf((t as CocheArcade).vel) < 1.0:
+			return t
+	return null
 
 # Primer vehículo sobre una línea a la altura de las puertas, sin contar el propio.
 func _toca(c: CocheArcade, ini: Vector3, fin: Vector3) -> Object:
@@ -103,6 +113,18 @@ func _t(p: Vector3) -> float:
 	var g := ruta[i + 1] - ruta[i]
 	g.y = 0
 	return (p - ruta[i]).dot(g) / maxf(g.length_squared(), 0.01)
+
+# Punto de la ruta a `d` metros por delante, para quien quiera mirar por ella.
+func punto(p: Vector3, d: float) -> Vector3:
+	if ruta.size() < 2:
+		return p
+	var q := _punto(p, d)
+	if _aparta > 0.05:
+		var u := _punto(p, d + 1.0) - _punto(p, maxf(0.0, d - 1.0))
+		u.y = 0
+		u = u.normalized()
+		q += Vector3(u.z, 0, -u.x) * _aparta
+	return q
 
 func _punto(p: Vector3, d: float) -> Vector3:
 	var k := i

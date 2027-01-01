@@ -281,6 +281,9 @@ func _camino(de: Vector3, f: Vector3, a: Vector3) -> PackedVector3Array:
 		var t := de.distance_to(_red.get_point_position(n))
 		for k in l.size() - 1:
 			t += l[k].distance_to(l[k + 1])
+		# dar la vuelta cuesta: sin esto cambia de idea en cada recálculo y se queda girando en el sitio
+		if f.dot(_red.get_point_position(n) - de) < 0.0:
+			t += 45.0
 		if l.size() > 0 and t < nota:
 			nota = t
 			mejor = l

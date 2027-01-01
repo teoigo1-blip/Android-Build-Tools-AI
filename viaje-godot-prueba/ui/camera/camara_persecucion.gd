@@ -27,8 +27,9 @@ var foto_d := 6.0
 var foto_y := 0.9
 
 # El dedo arrastra la mirada. Solo cuenta con el coche parado o en modo foto.
+var paseo := false            # el coche se lleva solo: se puede mirar alrededor en marcha
 func puede_mirar() -> bool:
-	return foto or absf(coche.vel) < 1.2
+	return foto or paseo or absf(coche.vel) < 1.2
 
 func mirar(d: Vector2) -> void:
 	if puede_mirar():

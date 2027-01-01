@@ -77,6 +77,10 @@ func _process(dt: float) -> void:
 	_mm.multimesh.visible_instance_count = n
 	_mm.reset_physics_interpolation()
 
+# Hay algún semáforo a menos de `r` metros de un punto.
+func hay_cerca(p: Vector3, r: float) -> bool:
+	return activos and _cerca.any(func(q): return Vector2(q[0] - p.x, q[1] - p.z).length() < r)
+
 # Metros hasta la línea de parada de un semáforo en rojo o ámbar; 60 si no hay.
 func rojo_delante(p: Vector3, f: Vector3) -> float:
 	var mejor := 60.0
