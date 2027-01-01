@@ -895,7 +895,12 @@ def tesela(tij):
     if math.dist((TAJO[0], TAJO[1]), (ox + lado / 2, oz + lado / 2)) < lado * 1.5:
         a_, b_ = (X - TAJO[0]) * TAJO[2] + (Z - TAJO[1]) * TAJO[3], np.abs((X - TAJO[0]) * -TAJO[3] + (Z - TAJO[1]) * TAJO[2])
         # paredes casi verticales: 22 m a cada lado del eje del río y labio en 12 m más
-        corte = np.clip((np.abs(a_) - 20) / 11, 0, 1); corte = corte * corte * (3 - 2 * corte); hondo = TAJO[4] - 92 + np.clip(b_ - 60, 0, None) * .12; f = np.clip((150 - b_) / 50, 0, 1); H = np.where((np.abs(a_) < 31) & (b_ < 150), H * (1 - f) + np.minimum(H, hondo + (H - hondo) * corte) * f, H)
+        corte = np.clip((np.abs(a_) - 20) / 11, 0, 1); corte = corte * corte * (3 - 2 * corte); hondo = TAJO[4] - 92 + np.clip(b_ - 60, 0, None) * .12; f = np.clip((150 - b_) / 50, 0, 1)
+        # las calles con tráfico pegadas al borde conservan su suelo; debajo del propio puente, el corte entero
+        firmes_ = [LineString(vs_["p"]).buffer(vs_["a"] / 2) for vs_ in (vias[i] for i in idx) if vs_["k"] < 6 and not vs_["puente"] and math.dist(vs_["p"][0], TAJO[:2]) < 700]
+        if firmes_:
+            r_ = np.clip((shapely.distance(unary_union(firmes_), shapely.points(X, Z)) - 4) / 9, 0, 1); f = f * np.where(b_ < 13, 1, r_ * r_ * (3 - 2 * r_))
+        H = np.where((np.abs(a_) < 31) & (b_ < 150), H * (1 - f) + np.minimum(H, hondo + (H - hondo) * corte) * f, H)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
@@ -1211,7 +1216,7 @@ def tesela(tij):
                 acu = np.concatenate([[0], np.cumsum(L_v(i))]); q = 6.0
                 while q < L.length:
                     p = L.interpolate(q); h = float(np.interp(q, acu, o))
-                    if h > 3.5 and calzada.distance(p) > 1.2:
+                    if h > 3.5 and calzada.distance(p) > 1.2 and math.dist((p.x, p.y), TAJO[:2]) > 50:
                         c = clave(p.x, p.y)
                         if mio(c):
                             cel[c]["p"].append([round(p.x - c[0] * CELDA, 2), round(p.y - c[1] * CELDA, 2), round(float(np.interp(q, acu, v["y"])), 2)])
