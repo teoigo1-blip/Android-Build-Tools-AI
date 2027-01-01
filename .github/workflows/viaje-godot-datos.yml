@@ -42,4 +42,6 @@ jobs:
         run: |
           T=malaga-datos-10; [ -f viaje-godot-prueba/herramientas/geo/solo ] && T=malaga-datos-ensayo
           gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para el juego de Málaga. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0). Líneas y horarios: EMT Málaga / Ayuntamiento de Málaga y Renfe Operadora (CC BY 4.0), transformados."
-          gh release upload $T salida/* --clobber
+          for f in salida/*; do
+            for n in 1 2 3 4 5 6; do gh release upload $T "$f" --clobber && break; [ $n = 6 ] && exit 1; sleep $((n * 20)); done
+          done

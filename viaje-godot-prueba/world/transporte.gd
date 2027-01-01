@@ -329,6 +329,14 @@ func _mover_bus(x: Bus, yo: Vector3, t: float, dt: float) -> void:
 			return
 	if (_turno + buses.find(x)) % 3 == 0:
 		var libre := _delante(x.position, f, yo)
+		# en una curva el jugador puede ir a su lado y dentro de lo que va a barrer
+		if lejos < 22.0 and absf(yo.y - x.position.y) < 3.0 and not x.adelanta and (yo - x.position).dot(f) > 1.0:
+			var a := trafico.coche.frente() * 1.2
+			for w in [0.0, 3.0, 6.0]:
+				var q: Vector3 = x.rec.en(x.s + 5.0 + w)
+				if minf(Vector2(q.x - yo.x - a.x, q.z - yo.z - a.z).length(), Vector2(q.x - yo.x + a.x, q.z - yo.z + a.z).length()) < 2.5:
+					libre = minf(libre, 2.5 + w * 0.7)
+					break
 		for o in trafico.moviles:
 			if o.via >= 0:
 				libre = minf(libre, _delante(x.position, f, mundo.a_absoluta(o.position)) + 2.1 - o.medio)
