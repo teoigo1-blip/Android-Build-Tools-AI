@@ -1293,6 +1293,12 @@ def tesela(tij):
         if cs_:
             r_[toca_] *= np.clip(shapely.distance(unary_union(cs_), PT[toca_]) / 5, 0, 1)
         r_ = r_ * r_ * (3 - 2 * r_); M_ = np.minimum(H - hondo_ * (H > 0), cap_); H = np.where(toca_, np.minimum(H, H + (M_ - H) * r_), H); H = np.where(toca_ & (hondo_ > 0), np.maximum(H, 0.0), H)
+    # la lámina de agua va llana de orilla a orilla y baja poco a poco con el río
+    moja = np.zeros_like(H, bool)
+    for i in ARB_AG.query(amplia):
+        moja |= shapely.contains_xy(AGUA_P[i], X, Z)
+    if moja.any():
+        mn_ = ndimage.minimum_filter(np.where(moja, H, 1e6), size=5); pe_ = ndimage.uniform_filter(moja.astype(float), size=7); H = np.where(moja, ndimage.uniform_filter(np.where(moja, mn_, 0.0), size=7) / np.maximum(pe_, 1e-6), H)
     # la malla es de 10 m: se ajusta hasta que pasa por la rasante de cada calle apoyada (eje y los dos bordes)
     if idx:
         sx, sz, sy, sw_ = [], [], [], []
@@ -1307,12 +1313,12 @@ def tesela(tij):
             sx, sz, sy, sw_ = (np.concatenate(u) for u in (sx, sz, sy, sw_)); u = (sx - gx[0]) / G; w = (sz - gz[0]) / G; ok_ = (u > 0) & (w > 0) & (u < n - 1.001) & (w < n - 1.001); u, w, sy, sw_ = u[ok_], w[ok_], sy[ok_], sw_[ok_]
             i_, j_ = u.astype(int), w.astype(int); u -= i_; w -= j_; baja_ = u >= w
             # los tres vértices del triángulo y sus pesos, con la misma diagonal que el juego
-            na = j_ * n + i_; nd = (j_ + 1) * n + i_ + 1; nm = np.where(baja_, j_ * n + i_ + 1, (j_ + 1) * n + i_); ba = np.where(baja_, 1 - u, 1 - w); bd = np.where(baja_, w, u); bm = 1 - ba - bd; F_ = H.ravel().copy()
+            na = j_ * n + i_; nd = (j_ + 1) * n + i_ + 1; nm = np.where(baja_, j_ * n + i_ + 1, (j_ + 1) * n + i_); ba = np.where(baja_, 1 - u, 1 - w); bd = np.where(baja_, w, u); bm = 1 - ba - bd; F_ = H.ravel().copy(); seco_ = ~moja.ravel()
             for _ in range(25):
                 r = sy - (F_[na] * ba + F_[nm] * bm + F_[nd] * bd); nu, de_ = np.zeros(n * n), np.zeros(n * n)
                 for q_, b_ in ((na, ba), (nm, bm), (nd, bd)):
                     np.add.at(nu, q_, sw_ * b_ * r); np.add.at(de_, q_, sw_ * b_)
-                F_ += np.where(de_ > 1e-6, nu / np.maximum(de_, .02), 0) * 1.15
+                F_ += np.where((de_ > 1e-6) & seco_, nu / np.maximum(de_, .02), 0) * 1.15
             H = F_.reshape(H.shape)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
@@ -1434,6 +1440,12 @@ def tesela(tij):
         p, h, ide, t, k0 = casas[i]; n0_, sing_ = len(edif), ide in SING
         if p.area < 14 or any(not vias[j]["tunel"] and vias[j]["k"] < 7 and lin[j].intersection(p).length > 2.0 for j in arbol_vias.query(p, predicate="intersects")):
             continue
+        # la esquina que pisa la calzada se recorta
+        pisa_ = [huellas[j].buffer(.35) for j in ARB_H.query(p, predicate="intersects") if not vias[j]["tunel"] and not vias[j]["puente"] and vias[j]["k"] < 7]
+        if pisa_ and ide not in SING:
+            q_ = max(poligonos(shapely.make_valid(p.difference(unary_union(pisa_)))), key=lambda u: u.area, default=None)
+            if q_ is not None and q_.area > .55 * p.area:
+                p = Polygon(q_.exterior, q_.interiors).simplify(.15)
         r = random.Random(ide); sem = r.randrange(1, 60); cen = p.representative_point(); zn = zona_de(cen.x, cen.y); pueblo = zn not in ("capital", "costa") or (zn == "costa" and 0 < h < 11)
         viejo = math.dist((cen.x, cen.y), (60, -380)) < 720; sacro = t.get("building") in ("church", "cathedral", "chapel", "basilica", "monastery") or t.get("amenity") == "place_of_worship"
         col = color(t.get("building:colour"))
@@ -2169,10 +2181,10 @@ def grafo():
         a = 0
         while a < len(i) - 1:
             b = a + 1
-            # une tramos casi rectos (tolerancia 0,8 m en planta y 0,4 m en alzado), sin saltarse cruces
+            # une tramos casi rectos (tolerancia 0,35 m en planta y 0,3 m en alzado), sin saltarse cruces
             while b < len(i) - 1 and not fijo[b] and np.hypot(*(p[b + 1, :2] - p[a, :2])) < 90:
                 t = p[a:b + 2]; d = t[-1] - t[0]; l2 = max(d[0] ** 2 + d[1] ** 2, 1e-6); s = np.clip(((t[:, 0] - t[0, 0]) * d[0] + (t[:, 1] - t[0, 1]) * d[1]) / l2, 0, 1); e = t - (t[0] + s[:, None] * d)
-                if np.hypot(e[:, 0], e[:, 1]).max() > 0.8 or np.abs(e[:, 2]).max() > 0.4:
+                if np.hypot(e[:, 0], e[:, 1]).max() > 0.35 or np.abs(e[:, 2]).max() > 0.3:
                     break
                 b += 1
             if i[a] in bueno and i[b] in bueno and i[a] != i[b]:
