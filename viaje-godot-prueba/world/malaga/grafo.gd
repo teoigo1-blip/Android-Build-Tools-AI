@@ -191,7 +191,7 @@ func ruta_carril(desde: Vector3, frente: Vector3, hasta: int) -> PackedVector3Ar
 	return redondear(r)
 
 # Cambia cada esquina por un arco, para que quien sigue la ruta gire como se gira en la calle.
-static func redondear(r: PackedVector3Array, radio := 8.0) -> PackedVector3Array:
+static func redondear(r: PackedVector3Array, radio := 4.5) -> PackedVector3Array:
 	if r.size() < 3:
 		return r
 	var o := PackedVector3Array([r[0]])

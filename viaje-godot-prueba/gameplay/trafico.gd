@@ -33,6 +33,7 @@ class Movil extends AnimatableBody3D:
 	var luz := 0.3
 	var cota := 0.0
 	var medio := 2.1              # media longitud
+	var quieto := 0.0             # segundos parado sin que sea por un semáforo
 	func golpear(impulso: Vector3) -> void:
 		# por detrás: sale despedido hacia delante y sigue; si se quedara aturdido taparía la calle a quien lo empuja
 		var f := Vector3(sin(rumbo), 0, cos(rumbo))
@@ -153,6 +154,7 @@ func _aparecer(x: Movil) -> void:
 	_elegir(x)
 	x.rapidez = 6.0
 	x.aturdido = 0.0
+	x.quieto = 0.0
 	x.empujon = Vector3.ZERO
 	var g := grafo.direccion(via)
 	x.rumbo = atan2(g.x, g.z)
@@ -196,16 +198,20 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 		x.cota = toca["position"].y
 		Sombras.apoyar(x.copias, toca["position"], toca["normal"])
 	var libre := 60.0
+	# dos que se estorban en un cruce no se esperan para siempre: al rato, uno pasa
+	var cede := x.quieto < 2.5 + 0.35 * float(moviles.find(x) % 8)
 	for o in moviles:
-		if o != x and o.via >= 0:
+		if o != x and o.via >= 0 and (cede or cos(o.rumbo - x.rumbo) > 0.5):
 			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)) - o.medio - x.medio + 4.2)
 	libre = minf(libre, _delante(p, f, yo) + 2.1 - x.medio)
 	if transporte:
 		for o in transporte.buses:
 			if o.rec:
 				libre = minf(libre, _delante(p, f, o.position) - 3.4)
+	var rojo := 60.0
 	if semaforos:
-		libre = minf(libre, semaforos.rojo_delante(p, f) + 6.6 - x.medio)
+		rojo = semaforos.rojo_delante(p, f) + 6.6 - x.medio
+		libre = minf(libre, rojo)
 	var quiero := minf(tope, maxf(0.0, (libre - 7.5) * 0.85))
 	# burbuja de cortesía: cerca del jugador no acelera ni cambia de carril
 	if lejos < RADIO_SEGURO:
@@ -218,6 +224,7 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	if x.aturdido > 0:
 		x.aturdido -= dt
 		quiero = 0.0
+	x.quieto = x.quieto + dt if x.rapidez < 0.4 and rojo > 20.0 else maxf(0.0, x.quieto - dt * 1.5)
 	var antes := x.rapidez
 	x.rapidez = move_toward(x.rapidez, quiero, (4.0 if quiero > x.rapidez else 11.0) * dt)
 	x.malla.set_instance_shader_parameter("freno", 1.0 if x.rapidez < antes - 0.02 or x.rapidez < 0.3 else 0.0)
@@ -277,7 +284,7 @@ func _traza(x: Movil, largo: float) -> Array:
 	return [_carril(v, x.carril_f, x.s), grafo.direccion(v)]
 
 func _radio(a: int, b: int, medio: float) -> float:
-	return minf(8.0 if medio < 3.0 else 12.0, minf(grafo.largo(a), grafo.largo(b)) * 0.48)
+	return minf(6.0 if medio < 3.0 else 11.0, minf(grafo.largo(a), grafo.largo(b)) * 0.48)
 
 func _carril(via: int, c: float, s: float) -> Vector3:
 	var k := floori(c)

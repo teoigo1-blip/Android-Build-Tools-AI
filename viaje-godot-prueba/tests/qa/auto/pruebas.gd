@@ -389,8 +389,8 @@ func recorrido() -> void:
 			if t % 360 == 0:
 				var ahora: Vector3 = m.mundo.a_absoluta(c.global_position)
 				parado = 1 if ahora.distance_to(antes) < 2.0 else 0
-				# detrás de un autobús en su parada se espera un poco, como en la calle
-				if parado == 1 and esperas < 5 and m.transporte.buses.any(func(x): return x.rec and x.global_position.distance_to(c.global_position) < 14.0):
+				# detrás de un autobús en su parada, o de un coche en el semáforo, se espera un poco, como en la calle
+				if parado == 1 and esperas < 5 and (m.transporte.buses.any(func(x): return x.rec and x.global_position.distance_to(c.global_position) < 14.0) or m.trafico.moviles.any(func(x): return x.via >= 0 and x.global_position.distance_to(c.global_position) < 8.0)):
 					parado = 0
 					esperas += 1
 				elif parado == 0:
