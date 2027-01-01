@@ -1686,9 +1686,9 @@ def tesela(tij):
         # tableros (0 talud, 1 puente, 2 túnel): cotas absolutas
         if any(o):
             iz, de = paralela(v, -s - 0.3), paralela(v, s + 0.3); ac = 0.0
-            if v["puente"]:
-                # puentes gemelos: la junta entre dos tableros se cierra, medio hueco cada uno
-                ve_ = [huellas[j] for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and vias[j]["puente"] and vecina(i, j)]
+            if v["puente"] or min(o) < -.4:
+                # puentes gemelos (y trincheras contiguas): la junta entre dos tableros se cierra, medio hueco cada uno
+                ve_ = [huellas[j] for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and (vias[j]["puente"] if v["puente"] else j in off and min(off[j]) < -.4) and vecina(i, j)]
                 if ve_:
                     ve_ = unary_union(ve_)
                     for l_ in (iz, de):
