@@ -117,8 +117,9 @@ func _buscar(ay: Ayuda, c: CocheArcade, p: Vector3) -> bool:
 		var sig := -1
 		var nota := 0.55
 		for v in g.salidas[n]:
-			if v >> 1 != via >> 1 and g.direccion(v).dot(d) > nota:
-				nota = g.direccion(v).dot(d)
+			var w := ay.recto(v, via, d)
+			if v >> 1 != via >> 1 and w > nota:
+				nota = w
 				sig = v
 		if sig < 0:
 			return false
@@ -173,11 +174,15 @@ func _probar(ay: Ayuda, c: CocheArcade, p: Vector3, via: int, n: int, d1: Vector
 	var recto := INF
 	for v in g.salidas[n]:
 		# a una peatonal o a un carril solo se entra si se insiste un poco
-		if v >> 1 == via >> 1 or (g.clase[v >> 1] > 6 and _pulsa < 0.30 and c.vel > 7.0):
+		if v >> 1 == via >> 1:
+			continue
+		if g.clase[v >> 1] > 6 and _pulsa < 0.14 and c.vel > 7.0:
+			if signf(atan2(g.direccion(v).dot(der), g.direccion(v).dot(d1))) == _lado:
+				espera = true      # mientras se decide, el coche sigue en su carril
 			continue
 		var h := _hacia(ay, v, n)
 		var w := atan2(h.dot(der), h.dot(d1))
-		if absf(w) < absf(recto):
+		if absf(w) < absf(recto) and (g.clase[v >> 1] < 7 or g.clase[via >> 1] > 6):
 			recto = w
 		if w * _lado < 0.42 or absf(w) > 2.6:
 			continue
@@ -189,6 +194,7 @@ func _probar(ay: Ayuda, c: CocheArcade, p: Vector3, via: int, n: int, d1: Vector
 		return false
 	# la propia calle dobla hacia ese lado: puede que solo la esté siguiendo
 	if absf(recto) < 0.9 and recto * _lado > 0.3 and _pulsa < 0.6:
+		espera = true      # mientras no esté claro, por su carril
 		return false
 	var d2 := _hacia(ay, mejor, n)
 	var e := mejor >> 1

@@ -65,6 +65,9 @@ func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) 
 	var fuerza: float = [0.0, 0.6, 1.0][nivel]
 	if absf(c.in_giro) < 0.12 or giro.tras > 0.0:
 		c.in_giro = volante * fuerza
+	elif giro.espera and (util < 1.0 or _lat * signf(c.in_giro) > util * 0.4):
+		# ya ha pedido girar, pero falta para la esquina: hasta entonces, por su carril
+		c.in_giro = lerpf(c.in_giro, volante, 0.9)
 	elif not cruce and _lat * signf(c.in_giro) > util * 0.75:
 		# gira hacia el borde sin que haya cruce: se le quita fuerza
 		c.in_giro = lerpf(c.in_giro, volante, [0.0, 0.45, 0.8][nivel])
@@ -73,7 +76,10 @@ func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) 
 		c.in_freno = maxf(c.in_freno, 0.5)
 
 func _buscar(p: Vector3, f: Vector3) -> void:
-	var c := grafo.cercana(p, f, 40.0)
+	# manda la calle normal; la peatonal o el carril solo cuando el coche ya va por ellos
+	var c := grafo.cercana(p, f, 40.0, 6)
+	if c.is_empty() or c["distancia"] > grafo.ancho[c["arista"]] / 2.0 + 0.5:
+		c = grafo.cercana(p, f, 40.0)
 	if c.is_empty():
 		_via = -1
 		return
@@ -89,6 +95,10 @@ func _buscar(p: Vector3, f: Vector3) -> void:
 func _adelante(d: float) -> Array:
 	return punto_en(_via, _s + d)
 
+# Cuánto sigue recto una salida. Viniendo de una calle normal, una peatonal o un carril pierden frente a otra calle.
+func recto(v: int, via: int, g: Vector3) -> float:
+	return grafo.direccion(v).dot(g) - (0.35 if grafo.clase[v >> 1] > 6 and grafo.clase[via >> 1] < 7 else 0.0)
+
 func punto_en(via: int, s: float) -> Array:
 	for k in 6:
 		var l := grafo.largo(via)
@@ -100,8 +110,9 @@ func punto_en(via: int, s: float) -> Array:
 		var mejor := -1
 		var nota := 0.55
 		for v in grafo.salidas[n]:
-			if v >> 1 != via >> 1 and grafo.direccion(v).dot(g) > nota:
-				nota = grafo.direccion(v).dot(g)
+			var x := recto(v, via, g)
+			if v >> 1 != via >> 1 and x > nota:
+				nota = x
 				mejor = v
 		if mejor < 0:
 			return []
