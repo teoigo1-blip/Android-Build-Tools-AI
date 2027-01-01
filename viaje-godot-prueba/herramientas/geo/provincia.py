@@ -376,7 +376,7 @@ for i, v in enumerate(vias):
     s = set(v["n"]); h = 0.0
     for j in arbol_vias.query(lin[i], predicate="intersects"):
         w = vias[j]
-        if j == i or w["tunel"] or w["puente"] or w["k"] > 6 or s & set(w["n"]):
+        if j == i or w["tunel"] or w["k"] > 6 or s & set(w["n"]):      # también bajo los puentes: la calle de la orilla pasa por debajo del tablero
             continue
         for q in shapely.get_parts(lin[i].intersection(lin[j])):
             q = q.centroid; h = max(h, GALIBO + .4 - (z_en(j, q, ZR) - z_en(i, q, ZR)))
@@ -513,6 +513,14 @@ def revisar():
         d = y_rail(j, q, T) - z_en(i, q, Y)
         if d < 5.2:
             mal.append(("tren", round(d, 1), q, vias[i]["nom"], ""))
+    for i, v in enumerate(vias):
+        if v["tunel"] and v["k"] < 7:
+            for j in arbol_vias.query(lin[i], predicate="intersects"):
+                w = vias[j]
+                if j != i and not w["tunel"] and w["k"] < 7 and not set(v["n"]) & set(w["n"]):
+                    q = lin[i].intersection(lin[j]).centroid; d = z_en(j, q, Y) - z_en(i, q, Y)
+                    if d < 4.9:
+                        mal.append(("túnel", round(d, 1), q, v["nom"], w["nom"]))
     # dos calles apoyadas que se cruzan sin nudo común ni capa: a ras
     sin = 0
     for a, b in zip(*arbol_vias.query(lin, predicate="crosses")):
@@ -835,20 +843,33 @@ FIR += [(l.buffer(1.9, cap_style="flat", quad_segs=2), 4) for l in TREN]
 
 def pasarelas():
     """Pasos elevados para peatones: tablero con gálibo sobre lo que cruzan y escaleras donde el terreno queda más bajo."""
-    out = []; cu = defaultdict(int)
+    out = []; cu = defaultdict(int); sueltas = [(LineString([xz(u) for u in p]), c, set(n)) for h, a, c, p, n in D["pasarelas"]]; arb = STRtree([s[0] for s in sueltas] or [Point(9e9, 9e9)])
+
+    def a_ras(j, q):
+        """El paso de peatones pintado sobre un puente también lleva bridge=yes: comparte nudo con la calle, o va en su misma capa."""
+        v = vias[j]
+        for s in arb.query(q.buffer(.5), predicate="intersects"):
+            l_, c, n = sueltas[s]
+            if any(m in n and math.dist(pos[m], (q.x, q.y)) < 1.5 for m in v["n"]) or v["puente"] and max(v["capa"], 1) >= c:
+                return True
+        return False
     for ancho, ls in ((a_, [LineString([xz(u) for u in p]) for h, a, c, p, n in D["pasarelas"] if (4.2 if h == "service" else 2.6) == a_]) for a_ in (2.6, 4.2)):
         ls = [l for l in ls if l.length > 3 and MARCO.contains(l)]
         for l in lineas(shapely.line_merge(shapely.union_all(ls))) if ls else []:
-            l = l.simplify(.3); a, b = l.coords[0], l.coords[-1]; e0, e1 = suelo_en(*a), suelo_en(*b); pide_ = -1e9
+            l = l.simplify(.3); a, b = l.coords[0], l.coords[-1]; e0, e1 = suelo_en(*a), suelo_en(*b); pide_ = -1e9; ras = False
             for j in arbol_vias.query(l, predicate="intersects"):
                 if not vias[j]["tunel"]:
                     for q in shapely.get_parts(l.intersection(lin[j])):
+                        if a_ras(j, q.centroid):
+                            ras = True; continue
                         pide_ = max(pide_, float(np.interp(lin[j].project(q.centroid), ACU[j], vias[j]["y"])) + (5.9 if vias[j]["k"] < 7 else 3.4))
             for j in ARB_RV.query(l, predicate="intersects") if RV else ():
                 if not RV[j]["tunel"]:
                     for q in shapely.get_parts(l.intersection(rlin[j])):
                         pide_ = max(pide_, y_rail(j, q.centroid, RY + RSUBE) + 6.6)
             n = max(1, round(l.length / 6)); p = [l.interpolate(k / n, normalized=True) for k in range(n + 1)]; agua_ = len(ARB_CU.query(l, predicate="intersects")) + len(ARB_AG.query(l, predicate="intersects"))
+            if ras and pide_ < -1e8:
+                cu["a ras de calle"] += 1; continue
             if pide_ < -1e8 and not agua_ and l.length < 12:
                 cu["sin nada debajo"] += 1; continue
             y = [e0 + (e1 - e0) * k / n + .25 for k in range(n + 1)]
@@ -1547,7 +1568,7 @@ def tesela(tij):
                         if c2 is not None:
                             l = l.difference(c2)
                         for t in lineas(l):
-                            if t.length > 3:
+                            if t.length > (9 if v["puente"] and L.length > 14 else 3):
                                 repartir(t, lambda c, q: cel[c]["r"].append(plano(q, c, not sobre)))
         # tableros (0 talud, 1 puente, 2 túnel): cotas absolutas
         if any(o):
