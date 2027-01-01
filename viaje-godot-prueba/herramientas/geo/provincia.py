@@ -324,6 +324,8 @@ for v in vias:
     else:
         apoyado[i] = True
     s = 90.0 if v["k"] == 0 else 45.0 if v["k"] <= 3 else 28.0 if v["k"] < 7 else 11.0
+    if v["rot"]:
+        s = max(s, 130.0)      # las glorietas son llanas: la pendiente la toman las calles que llegan
     for a, b in zip(i, i[1:]):
         A.append(a); B.append(b); L_.append(max(1.0, math.dist(XY[a], XY[b]))); S_.append(s)
 A, B, L_, S_ = map(np.array, (A, B, L_, S_)); N = len(ids)
@@ -352,6 +354,16 @@ ACU = [np.concatenate([[0], np.cumsum(L_v(i))]) for i in range(len(vias))]
 
 def z_en(i, p, Y):
     return float(np.interp(lin[i].project(p), ACU[i], Y[vias[i]["i"]]))
+
+
+def pasa_debajo(i, k, y):
+    """Si por debajo de ese trozo de calle pasa otra: ahí va un tablero, no un relleno que la taparía."""
+    v = vias[i]; g = LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + .6, cap_style="flat")
+    for j in arbol_vias.query(g, predicate="dwithin", distance=1.8):
+        w = vias[j]
+        if j != i and w["k"] < 8 and y - float(np.interp(lin[j].project(g.centroid), ACU[j], w["y"])) > 3.2:
+            return True
+    return False
 
 
 def red_de_tren():
@@ -946,7 +958,7 @@ casas = [c + (k,) for k, c in enumerate(casas) if k not in set(fuera_)]; ARB_C =
 
 
 def semaforos():
-    """[x, z, dx, dz, medio ancho, fase, grupo]: (dx, dz) es el sentido de marcha al que manda; (x, z) la línea de parada en el eje."""
+    """[x, z, dx, dz, medio ancho, fase, grupo, sentido único, cota]: (dx, dz) es el sentido de marcha al que manda; (x, z) la línea de parada en el eje."""
     por_nodo = defaultdict(list)
     for i, v in enumerate(vias):
         for k, m in enumerate(v["n"]):
@@ -954,7 +966,8 @@ def semaforos():
                 por_nodo[m].append((i, k))
     out = []; extra_sem = []
     def pon(v, p, d, l):
-        n = math.hypot(*d) or 1; out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"]])
+        n = math.hypot(*d) or 1; L = LineString(v["p"]); q = np.array(v["p"])
+        y = float(np.interp(L.project(Point(p)), np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))]), v["y"])); out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"], y])
     # cruces importantes de la ciudad en los que el mapa no trae ninguno: se ponen por deducción
     hay_ = cKDTree([xz(q) for q, _, _ in D["semaforos"]] or [(9e9, 9e9)]); mas = []
     for m, l in por_nodo.items():
@@ -1003,13 +1016,13 @@ def semaforos():
     # agrupa por cruce (35 m) y da fase según el eje de llegada
     fin, grupos = [], []
     for s in out:
-        if any(math.dist(s[:2], f[:2]) < 7 and s[2] * f[2] + s[3] * f[3] > .7 for f in fin[-400:]):
+        if any(math.dist(s[:2], f[:2]) < 7 and abs(s[6] - f[8]) < 4 and s[2] * f[2] + s[3] * f[3] > .7 for f in fin[-400:]):
             continue
         g = next((k for k, (x, z, _, _) in enumerate(grupos) if math.dist(s[:2], (x, z)) < 38), None)
         if g is None:
             grupos.append((s[0], s[1], s[2], s[3])); g = len(grupos) - 1
         fase = 0 if abs(s[2] * grupos[g][2] + s[3] * grupos[g][3]) > .7 else 1
-        fin.append([round(s[0], 1), round(s[1], 1), round(s[2], 3), round(s[3], 3), round(s[4], 1), fase, g, 1 if s[5] else 0])
+        fin.append([round(s[0], 1), round(s[1], 1), round(s[2], 3), round(s[3], 3), round(s[4], 1), fase, g, 1 if s[5] else 0, round(s[6], 1)])
     log("semáforos", len(D["semaforos"]), "->", len(fin), "en", len(grupos), "cruces"); return fin
 
 
@@ -1711,6 +1724,8 @@ def tesela(tij):
                     seg_ = LineString(v["p"][k:k + 2]).buffer(s + .4, cap_style="flat"); mios_ = set(v["i"])
                     if any(j_ != i and not vias[j_]["tunel"] and vias[j_]["k"] < 7 and not mios_ & set(vias[j_]["i"]) for j_ in ARB_H.query(seg_, predicate="intersects")):
                         t = 3
+                if t == 0 and v["k"] < 8 and pasa_debajo(i, k, min(y)):
+                    t = 1; est_["rellenos abiertos"] += 1
                 f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
                 sin_ = 0
                 if t >= 2:

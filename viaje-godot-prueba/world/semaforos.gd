@@ -68,6 +68,8 @@ func _process(dt: float) -> void:
 					var y := mundo.altura(w)
 					if is_nan(y) or n >= 160:
 						continue
+					if q.size() > 8 and absf(q[8] - y) > 1.2:
+						y = q[8]
 					w.y = y + 0.05
 					# la cara de las luces (+Z del modelo) mira hacia quien llega
 					_mm.multimesh.set_instance_transform(n, Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), mundo.a_local(w) - _mm.position))
@@ -88,7 +90,8 @@ func rojo_delante(p: Vector3, f: Vector3) -> float:
 		return mejor
 	for q in _cerca:
 		var d := Vector2(q[0] - p.x, q[1] - p.z)
-		if d.length_squared() > 2500.0 or q[2] * f.x + q[3] * f.z < 0.8:
+		# el de la calle de arriba no manda en la que pasa por debajo
+		if d.length_squared() > 2500.0 or q.size() > 8 and absf(q[8] - p.y) > 4.0 or q[2] * f.x + q[3] * f.z < 0.8:
 			continue
 		var l := d.x * f.x + d.y * f.z
 		if l > 1.5 and l < mejor and absf(d.x * f.z - d.y * f.x) < q[4] + 1.5 and estado(q) > 0:

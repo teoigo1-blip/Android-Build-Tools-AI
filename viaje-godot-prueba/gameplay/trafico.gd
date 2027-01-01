@@ -204,6 +204,8 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 		if o != x and o.via >= 0 and (cede or cos(o.rumbo - x.rumbo) > 0.5):
 			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)) - o.medio - x.medio + 4.2)
 	libre = minf(libre, _delante(p, f, yo) + 2.1 - x.medio)
+	if lejos < 18.0 and absf(yo.y - p.y) < 3.0:
+		libre = minf(libre, _roza(x, yo))
 	if transporte:
 		for o in transporte.buses:
 			if o.rec:
@@ -241,6 +243,33 @@ func _delante(p: Vector3, f: Vector3, q: Vector3) -> float:
 	if l < 0.5 or absf(d.x * f.z - d.z * f.x) > 1.9:
 		return 60.0
 	return l - 2.0
+
+# El jugador puede estar fuera de la vista recta y dentro de la curva que va a hacer: se mira por el recorrido.
+func _roza(x: Movil, yo: Vector3) -> float:
+	var a := coche.frente() * 1.2
+	for d in [2.5, 5.0, 7.5, 10.0]:
+		var q := _adelante(x, d)
+		for u in [yo + a, yo - a]:
+			if Vector2(q.x - u.x, q.z - u.z).length_squared() < 4.4:
+				return 6.0 + d - x.medio
+	return 60.0
+
+func _adelante(x: Movil, d: float) -> Vector3:
+	var era := [x.via, x.previa, x.sig, x.s, x.carril_f, x.carril_p, x.ritmo]
+	x.s += d
+	var l := grafo.largo(x.via)
+	if x.s > l and x.sig >= 0:
+		x.previa = x.via
+		x.carril_p = x.carril_f
+		x.via = x.sig
+		x.carril_f = float(_carril_en(x, x.via))
+		x.s -= l
+		x.sig = -1
+		l = grafo.largo(x.via)
+	x.s = minf(x.s, l)
+	var q: Vector3 = _traza(x, l)[0]
+	x.via = era[0]; x.previa = era[1]; x.sig = era[2]; x.s = era[3]; x.carril_f = era[4]; x.carril_p = era[5]; x.ritmo = era[6]
+	return q
 
 func _avanzar(x: Movil, dt: float) -> void:
 	x.s += x.rapidez * x.ritmo * dt
