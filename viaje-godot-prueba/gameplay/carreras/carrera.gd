@@ -34,6 +34,7 @@ var catalogo: CatalogoCoches
 var _t := 0.0
 var _n := 4
 var _fuera_t := 0.0
+var _cuna_t := 0.0
 var _escena := Node3D.new()
 var _puertas: Array = []
 var _malla_valla: Mesh
@@ -307,6 +308,11 @@ func _seguir_jugador(yo: Vector3, dt: float) -> void:
 	if _fuera_t > 0.9:
 		_fuera_t = 0.0
 		fuera.emit()
+		volver()
+	# metido de morro entre dos calzadas separadas (cruces anchos): no se deja al jugador peleando con el bordillo
+	_cuna_t = _cuna_t + dt if absf(q[1]) > recorrido.ancho_en(s) + 2.5 and coche.v.length() < 2.5 else 0.0
+	if _cuna_t > 1.2:
+		_cuna_t = 0.0
 		volver()
 	var n := recorrido.controles.size()
 	var sig: float = recorrido.controles[control % n] + recorrido.largo * (control / n)

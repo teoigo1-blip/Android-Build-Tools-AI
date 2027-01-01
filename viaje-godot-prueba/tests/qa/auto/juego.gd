@@ -346,10 +346,23 @@ func una(d: Dictionary, op: Dictionary) -> void:
 			cuenta += 1
 			var q := ca.recorrido.proyectar(m.mundo.a_absoluta(m.coche.global_position), ca.s)
 			maxlat = maxf(maxlat, absf(q[1]) - ca.recorrido.ancho_en(ca.s))
+			if m.coche.vel > 4.0:
+				pasa = 0
 			if m.coche.vel < 1.0:
 				pasa += 1
 				if pasa % 200 == 0:
 					print("   parado en s=%d de %d %s" % [ca.s, ca.recorrido.largo, m.mundo.a_absoluta(m.coche.global_position)])
+					var y: CocheArcade = m.coche
+					print("     lat ", snappedf(q[1], 0.1), " ancho ", snappedf(ca.recorrido.ancho_en(ca.s), 0.1), " rumbo-via ", snappedf(wrapf(y.rumbo - atan2(ca.recorrido.direccion(ca.s).x, ca.recorrido.direccion(ca.s).z), -PI, PI), 0.01), " gas ", y.in_gas, " freno ", y.in_freno, " atras ", y.marcha_atras, " tope ", y.tope_giro, " ", y.tope_acera, " lista ", m.mundo.lista(m.mundo.a_absoluta(y.global_position) + y.v * 0.6), " v ", y.v.length(), " bloq ", y.bloqueado, " rivales ", ca.rivales.map(func(r): return snappedf(r.coche.global_position.distance_to(y.global_position) if "coche" in r else r.global_position.distance_to(y.global_position), 0.1)))
+					var qq := PhysicsShapeQueryParameters3D.new()
+					var sf := SphereShape3D.new()
+					sf.radius = 2.8
+					qq.shape = sf
+					qq.transform.origin = y.global_position + Vector3(0, 1.0, 0)
+					qq.collision_mask = y.collision_mask
+					qq.exclude = [y.get_rid()]
+					for z in y.get_world_3d().direct_space_state.intersect_shape(qq, 8):
+						print("     toca ", z["collider"], " capa ", z["collider"].collision_layer, " padre ", z["collider"].get_parent())
 					ca.volver()
 					rec += 1
 					if rec > 3:
