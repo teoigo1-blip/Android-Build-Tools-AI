@@ -49,8 +49,8 @@ def monumento(t, n, q, ide, edificio, linea=None):
     if not n:
         return
     h, o, a, w = t.get("historic", ""), t.get("tourism", ""), t.get("amenity", ""), t.get("wikidata") or t.get("wikipedia") or t.get("heritage"); m = n.lower()
-    c = ("dolmen" if "dolmen" in m or "megalith_type" in t else "castillo" if h in ("castle", "fort") or "castillo" in m and h else "puerta" if h == "city_gate" or h and m.startswith(("puerta", "arco")) else
-         "acueducto" if h == "aqueduct" or "acueducto" in m else "cruz" if h == "wayside_cross" else "molino" if t.get("man_made") in ("windmill", "watermill") else "torre" if h == "tower" or t.get("man_made") == "tower" and "torre" in m and h else
+    c = ("dolmen" if "dolmen" in m or "megalith_type" in t else "monumento" if h in ("castle", "manor", "palace") and m.startswith(("palacio", "hacienda", "cortijo", "casa")) else "castillo" if h in ("castle", "fort") or h and m.startswith(("castillo", "alcazaba", "fortaleza")) else "puerta" if h == "city_gate" or h and m.startswith(("puerta", "arco")) else
+         "acueducto" if (h == "aqueduct" or "acueducto" in m) and not m.startswith("parque") and not t.get("leisure") else "cruz" if h == "wayside_cross" else "molino" if t.get("man_made") == "windmill" else "noria" if t.get("man_made") == "watermill" or m.startswith("noria") else "torre" if h == "tower" or t.get("man_made") == "tower" and "torre" in m and h else
          "puente" if h == "bridge" or t.get("bridge") not in (None, "no") and (h or w) else "ermita" if "ermita" in m else "iglesia" if a == "place_of_worship" or h in ("church", "monastery", "chapel") else
          "toros" if "plaza de toros" in m else "museo" if o == "museum" else "ayuntamiento" if a == "townhall" else "teatro" if a == "theatre" and w else "ruinas" if h in ("archaeological_site", "ruins", "city_wall", "citywalls") else
          "monumento" if h in ("monument", "manor", "palace", "building", "heritage") or h == "memorial" and w or o == "attraction" and (w or edificio) else None)

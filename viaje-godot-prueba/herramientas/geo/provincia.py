@@ -749,7 +749,7 @@ def portal(t, x, z):
                     continue
                 if abs(float(mdt([c[0]], [c[1]])[0]) - aprox(*q)) > 3.5:
                     continue
-                mejor = (nota, rect, cor, f(e, 0), math.atan2(n[0], n[1]), q)
+                mejor = (nota, rect, cor, f(e, 0), math.atan2(n[0], n[1]), q, Polygon([f(v["a"] / 2 + .3, -4.3), f(v["a"] / 2 + .3, 4.3), f(e + 9.6, 4.3), f(e + 9.6, -4.3)]))
     return mejor
 
 
@@ -757,10 +757,10 @@ for t in "tc":
     for k, (x, z) in enumerate(NEG[t]):
         m = portal(t, x, z)
         if m:
-            PORT.append({"t": t, "rect": m[1], "cor": m[2]}); NEG[t][k] = (x, z, round(m[3][0], 2), round(m[3][1], 2), round(m[4], 4))
+            PORT.append({"t": t, "rect": m[1], "cor": m[2], "hueco": m[6]}); NEG[t][k] = (x, z, round(m[3][0], 2), round(m[3][1], 2), round(m[4], 4))
 ARB_G = STRtree([p["rect"] for p in PORT] or [Point(9e9, 9e9)]); log("locales con portón", len(PORT), "de", len(NEG["t"]) + len(NEG["c"]))
 # ---------------------------------------------------------------- monumentos con nombre de toda la provincia
-pueblos = [(n, xz(q), {"city": 3.0, "town": 1.6}.get(t, 1.0)) for n, t, q, _ in D["lugares"]]; MON, vis_, nuevos = [], defaultdict(list), defaultdict(int)
+pueblos = [(n, xz(q), {"city": 3.0, "town": 1.6}.get(t, 1.0 if hab > 500 else .4)) for n, t, q, hab in D["lugares"]]; MON, vis_, nuevos = [], defaultdict(list), defaultdict(int)
 for n, tipo, q, ide, ed_, wd, linea in sorted(D["monumentos"], key=lambda e: (not e[5], not e[4])):
     x, z = xz(q); cl = n.lower().strip()
     if not limite.contains(Point(x, z)) or any(math.dist((x, z), u) < 400 for u in vis_[cl]) or len(n) < 4:
@@ -773,7 +773,7 @@ for n, tipo, q, ide, ed_, wd, linea in sorted(D["monumentos"], key=lambda e: (no
     if tipo == "acueducto" and linea and len(linea) > 1:
         l = LineString([xz(u) for u in linea]).simplify(1.0)
         if l.length > 25:
-            HITOS.append({"id": "acueducto", "nombre": n, "x": round(x, 1), "z": round(z, 1), "y": 0, "giro": 0, "corto": 0, "largo": 0, "g": None, "linea": [[round(u[0], 1), round(aprox(*u), 1), round(u[1], 1)] for u in l.coords][:30]}); nuevos["acueducto"] += 1
+            HITOS.append({"id": "acueducto", "nombre": n, "x": round(x, 1), "z": round(z, 1), "y": 0, "giro": 0, "corto": 0, "largo": 0, "g": None, "linea": [[round(u[0], 1), round(aprox(*u), 1), round(u[1], 1)] for u in l.segmentize(9.0).coords][:60]}); nuevos["acueducto"] += 1
         continue
     r = {"castillo": 7, "dolmen": 7, "ruinas": 9, "puerta": 5, "ermita": 6, "molino": 5}.get(tipo, 2); p = Point(x, z); j = ARB_H.query_nearest(p, return_distance=True); g = 0.0
     if len(AC0.query(p, predicate="dwithin", distance=r * .5)):
@@ -784,6 +784,20 @@ for n, tipo, q, ide, ed_, wd, linea in sorted(D["monumentos"], key=lambda e: (no
         if len(ARB_H.query(Point(x, z).buffer(r * .7), predicate="intersects")) or len(AC0.query(Point(x, z), predicate="dwithin", distance=r * .6)):
             continue
     HITOS.append({"id": "m_" + tipo, "nombre": n, "x": round(x, 1), "z": round(z, 1), "y": round(aprox(x, z), 1), "giro": round(math.atan2(u.x - x, u.y - z), 2), "corto": 0, "largo": 0, "g": None}); nuevos[tipo] += 1
+# lo que OpenStreetMap no marca como monumento pero sí conocen los hitos del juego o la lista de city-3d (Wikidata, CC0)
+def clase_de(n):
+    n = n.lower(); return next((c for k, c in (("dolmen", "dolmen"), ("tholos", "dolmen"), ("castillo", "castillo"), ("alcazaba", "castillo"), ("fortaleza", "castillo"), ("acueducto", "acueducto"), ("puente", "puente"), ("plaza de toros", "toros"), ("torre", "torre"), ("faro", "torre"), ("ermita", "ermita"), ("iglesia", "iglesia"), ("parroquia", "iglesia"), ("basilica", "iglesia"), ("basílica", "iglesia"), ("capilla", "iglesia"), ("colegiata", "iglesia"), ("convento", "iglesia"), ("museo", "museo"), ("teatro", "teatro"), ("puerta", "puerta"), ("arco ", "puerta"), ("ayuntamiento", "ayuntamiento"), ("villa romana", "ruinas"), ("necr", "ruinas"), ("yacimiento", "ruinas"), ("termas", "ruinas"), ("ciudad romana", "ruinas"), ("cerro", "ruinas")) if k in n), "monumento")
+
+
+FAMA = [(h["nombre"] or "", h["x"], h["z"]) for h in HITOS if h.get("nombre") and h["id"] in ("puente_nuevo", "rosaleda", "faro", "torre_vigia", "plaza_toros", "alcazaba", "gibralfaro", "castillo")]
+for e in json.load(open(f_)):
+    if 36.2 < e[4] < 37.4 and -5.7 < e[5] < -3.7 and not any(k in e[2].lower() for k in ("terminal", "selwo", "banco")):
+        x, z = xz((e[5], e[4])); FAMA.append((e[2], x, z))
+palabras = lambda n: {w for w in "".join(c if c.isalnum() else " " for c in n.lower()).split() if len(w) > 4 and w not in ("málaga", "nuestra", "señora", "museo", "iglesia", "castillo", "torre", "santa", "palacio")}
+for n, x, z in FAMA:
+    if len(n) < 4 or not limite.contains(Point(x, z)) or any(math.dist((x, z), (m[2], m[3])) < (45 if not palabras(n) & palabras(m[0]) else 400) and (palabras(n) & palabras(m[0]) or n.lower() == m[0].lower()) for m in MON):
+        continue
+    MON.append([n[:60], clase_de(n), round(x), round(z), min(pueblos, key=lambda e: math.dist(e[1], (x, z)) / e[2])[0]]); nuevos["lista"] += 1
 log("monumentos", len(MON), "con modelo nuevo", dict(nuevos))
 
 
@@ -1016,14 +1030,18 @@ def tesela(tij):
             edif.append({"p": q2, "h": h, "b": 0.0, "sem": sem, "tipo": tp, "sube": 0.0, "col": col, "teja": teja, "ciego": False, "foco": False, "y0": y0, "parte": False})
     # hueco de los locales con portón
     if mios_g:
-        hg = STRtree([g["rect"] for g in mios_g]); nuevos_ = []
+        hg = STRtree([g["hueco"] for g in mios_g]); nuevos_ = []
         for e in edif:
             js = hg.query(e["p"], predicate="intersects")
             if not len(js):
                 nuevos_.append(e); continue
-            for q in poligonos(e["p"].difference(unary_union([mios_g[j]["rect"].buffer(.35, join_style="mitre") for j in js]))):
+            for q in poligonos(e["p"].difference(unary_union([mios_g[j]["hueco"].buffer(.35, join_style="mitre") for j in js]))):
                 if q.area > 8:
                     nuevos_ += [{**e, "p": w} for w in trocear(q)]
+            if e["b"] < 1 and e["h"] > 8.2 and e["tipo"] != 6:
+                for q in poligonos(e["p"].intersection(unary_union([mios_g[j]["hueco"].buffer(.35, join_style="mitre") for j in js]))):
+                    if q.area > 8:
+                        nuevos_ += [{**e, "p": w, "b": 5.2, "h": e["h"] - 5.2, "parte": True} for w in trocear(q)]
         edif = nuevos_
     # medianeras: qué tiene al lado cada pared (metros de vecino por encima de la base propia)
     ae = STRtree([e["p"] for e in edif] or [Point(9e9, 9e9)])
