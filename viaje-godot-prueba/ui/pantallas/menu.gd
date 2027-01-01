@@ -108,7 +108,7 @@ func _inicio() -> void:
 	v.offset_bottom = -20
 	v.add_theme_constant_override("separation", 9)
 	_raiz.add_child(v)
-	Tema.texto(v, "MÁLAGA NOCTURNA", 40, Tema.AMBAR)
+	Tema.texto(v, "MÁLAGA A FONDO", 40, Tema.AMBAR)
 	Tema.texto(v, "Nivel %d  ·  %s  ·  %d victorias" % [Partida.nivel(), Partida.euros(Partida.dinero), Partida.victorias], 17, Color(1, 1, 1, 0.75))
 	_b(v, "SEGUIR" if en_juego else "JUGAR", cerrar, 340, 58, true)
 	if en_carrera:
@@ -461,6 +461,7 @@ func _ajustes() -> void:
 	_ajuste(b, "Calidad", "calidad", [["auto", "Automática"], ["baja", "Fluida"], ["alta", "Bonita"]])
 	_ajuste(b, "Cámara", "vista", [[0, "Cerca"], [1, "Lejos"], [2, "Capó"], [3, "Interior"]])
 	_ajuste(b, "Retrovisor", "espejo", [[true, "Sí"], [false, "No"]])
+	_ajuste(b, "Sombras de día", "sombras", [[true, "Sí"], [false, "No"]])
 	_ajuste(b, "Ver FPS", "ver_fps", [[true, "Sí"], [false, "No"]])
 	Tema.texto(b, "Partida", 20, Tema.AMBAR)
 	_ajuste(b, "Todo gratis", "todo_gratis", [[false, "No"], [true, "Sí"]])

@@ -36,6 +36,6 @@ void fragment() {
 		c *= (0.50 + 0.62 * a + 0.38 * b) * mix(0.62, 1.15, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
 		c = mix(c, c * vec3(1.25, 1.08, 0.72), step(0.72, b) * 0.6);
 	}
-	vec3 l = (mix(luz_de_noche(n) * 2.3, luz_de_dia(n) * 1.9, dia)) + SODIO * farola * 2.6 * (0.6 + 0.4 * n.y) * clamp(1.2 - alto / 12.0, 0.2, 1.0) + faros(mun, n);
+	vec3 l = (mix(luz_de_noche(n) * 2.3, luz_de_dia_s(n, mix(1.0, sombra(mun, n), 0.75)) * 1.9, dia)) + SODIO * farola * 2.6 * (0.6 + 0.4 * n.y) * clamp(1.2 - alto / 12.0, 0.2, 1.0) + faros(mun, n);
 	ALBEDO = c * mix(l, vec3(mix(0.7, 2.4, max(luces, 0.0))), emite);
 }

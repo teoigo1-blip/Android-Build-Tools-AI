@@ -92,5 +92,5 @@ void fragment() {
 	}
 	vec3 monumental = foco ? luces * vec3(1.0, 0.78, 0.50) * (0.28 + 1.25 * exp(-alto / 13.0)) * (0.65 + 0.35 * abs(dot(nor, vec3(0.8, 0.0, 0.6)))) : vec3(0.0);
 	float bajos = calle * exp(-max(alto - 3.4, 0.0) * 0.6) * 0.06;
-	ALBEDO = emite + c * (ambiente_g(nor, 0.95) + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + monumental + faros(mun, nor));
+	ALBEDO = emite + c * (ambiente_g(nor, 0.95, mun) + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + monumental + faros(mun, nor));
 }

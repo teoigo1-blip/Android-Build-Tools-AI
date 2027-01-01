@@ -39,6 +39,7 @@ var _rueda := 0.0
 var _freno := 0.0
 var _luz := 0.4
 var _baja := 0.0
+var _copias: Array[MeshInstance3D] = []
 var _tubos: Node3D
 var _rotulo: Label3D
 var _giro_llanta := 0.0
@@ -105,6 +106,7 @@ func poner(f: Dictionary) -> bool:
 	partes = p
 	ficha = f
 	chasis.add_child(p["raiz"])
+	_copias = Sombras.de_coche(p["raiz"], 0.55)
 	var por := {"body": _pintura, "glass": _cristal, "lens": _cristal, "trim": _negro, "carbon": _carbono, "chrome": _cromo, "rim": _llanta, "tyre": _goma, "caliper": _pinza, "tail": _piloto, "head": _faro, "plate": _placa}
 	for r in p["piezas"]:
 		if por.has(r):
@@ -120,7 +122,7 @@ func poner(f: Dictionary) -> bool:
 		interior.visible = false
 		chasis.add_child(interior)
 	if interior:
-		interior.montar(coche, c, _negro, _carbono, _pintura)
+		interior.montar(coche, c, _negro, _carbono, _pintura, ficha)
 		por_dentro(interior.visible)
 	_radio = 0.335
 	if p["ruedas"].size() == 4:
@@ -318,6 +320,7 @@ func _physics_process(dt: float) -> void:
 			w[k].basis = (Basis(Vector3.UP, clampf(giro, -0.7, 0.7)) if k < 2 else Basis()) * Basis(Vector3.RIGHT, _rueda)
 			w[k].position.y = _y_ruedas[k] + coche.alturas[k] * 0.6 + _baja
 	var t := coche.global_transform
+	Sombras.apoyar(_copias, t.origin, t.basis.y)
 	if propio:
 		RenderingServer.global_shader_parameter_set("faro_pos", t * Vector3(0, 0.8, 1.6))
 		RenderingServer.global_shader_parameter_set("faro_dir", (t.basis * Basis(Vector3.RIGHT, coche.cabeceo) * Vector3(0, -0.085, 1.0)).normalized())

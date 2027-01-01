@@ -18,6 +18,7 @@ class Movil extends AnimatableBody3D:
 	var empujon := Vector3.ZERO
 	var aturdido := 0.0
 	var malla: MeshInstance3D
+	var copias: Array[MeshInstance3D] = []
 	var rumbo := 0.0
 	var cabeceo := 0.0
 	var luz := 0.3
@@ -35,6 +36,7 @@ var moviles: Array[Movil] = []
 var activo := true
 var maximo := N
 var semaforos: Semaforos
+var transporte: Transporte
 var _rng := RandomNumberGenerator.new()
 var _turno := 0
 var _rayo := PhysicsRayQueryParameters3D.new()
@@ -71,6 +73,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 		x.malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		x.malla.set_instance_shader_parameter("pintura", TONOS[k % TONOS.size()] if not k in BUSES else Color(0.05, 0.20, 0.46))
 		x.add_child(x.malla)
+		x.copias = Sombras.de_coche(x.malla)
 		for q in [[Vector2(2.7, 5.4), sombra, Vector3(0, 0.035, 0)], [Vector2(5.0, 12.0), faros, Vector3(0, 0.05, 8.0)]]:
 			var p := PlaneMesh.new()
 			p.size = q[0]
@@ -106,6 +109,9 @@ func _aparecer(x: Movil) -> void:
 		ang = coche.rumbo + _rng.randf_range(-1.0, 1.0)
 	var p := yo + Vector3(sin(ang), 0, cos(ang)) * _rng.randf_range(APARECE_MIN, APARECE_MAX)
 	var c := grafo.cercana(p, Vector3.ZERO, 70.0, 5)
+	# en la capital los autobuses son los de la EMT, con su línea y su horario (transporte.gd)
+	if x.medio > 3.0 and Almacen.zona_de(p) == "capital":
+		return
 	if c.is_empty() or grafo.clase[c["arista"]] > (4 if x.medio > 3.0 else 5) or grafo.largo(c["arista"] * 2) < 4.0:
 		return
 	var sentido := 0 if grafo.unico[c["arista"]] else _rng.randi() % 2
@@ -168,11 +174,16 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	var toca := get_world_3d().direct_space_state.intersect_ray(_rayo)
 	if not toca.is_empty():
 		x.cota = toca["position"].y
+		Sombras.apoyar(x.copias, toca["position"], toca["normal"])
 	var libre := 60.0
 	for o in moviles:
 		if o != x and o.via >= 0:
 			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)) - o.medio - x.medio + 4.2)
 	libre = minf(libre, _delante(p, f, yo) + 2.1 - x.medio)
+	if transporte:
+		for o in transporte.buses:
+			if o.rec:
+				libre = minf(libre, _delante(p, f, o.position) - 3.4)
 	if semaforos:
 		libre = minf(libre, semaforos.rojo_delante(p, f) + 6.6 - x.medio)
 	var quiero := minf(tope, maxf(0.0, (libre - 7.5) * 0.85))

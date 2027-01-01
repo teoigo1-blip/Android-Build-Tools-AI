@@ -18,7 +18,7 @@ void fragment() {
 		l = vec3(1.0, 0.97, 0.90) * (0.55 + 0.45 * n.y) * 7.5 / (1.0 + d * d * 0.42) + 0.22;
 		l *= 1.0 - 0.45 * smoothstep(0.55, 0.0, min(4.25 - abs(loc.x), loc.y + 0.5));
 	} else {
-		l = ambiente_g(n, 1.9) + SODIO * 0.30 * clamp(1.0 - loc.y / 7.0, 0.1, 1.0);
+		l = ambiente_g(n, 1.9, mun) + SODIO * 0.30 * clamp(1.0 - loc.y / 7.0, 0.1, 1.0);
 		l += rotulo * mix(0.85, 0.12, dia) * smoothstep(1.3, 0.0, abs(loc.y - 3.95)) * step(loc.z, 0.2);
 	}
 	ALBEDO = COLOR.rgb * (l + faros(mun, n));

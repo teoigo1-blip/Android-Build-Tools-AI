@@ -1502,6 +1502,10 @@ def tesela(tij):
             out.append(huellas[j].buffer(margen) if margen else huellas[j])
         return unary_union(out) if out else None
 
+    def vecina(i, j):
+        """Los dos pasan a la misma altura donde están más cerca."""
+        a_, b_ = shapely.ops.nearest_points(lin[i], lin[j]); return abs(float(np.interp(lin[i].project(a_), ACU[i], vias[i]["y"])) - float(np.interp(lin[j].project(b_), ACU[j], vias[j]["y"]))) < 1.2
+
     for i, v in vs.items():
         L = lin[i]
         if L.length < 1:
@@ -1522,6 +1526,10 @@ def tesela(tij):
         bajo = altos is not None and v["k"] > 0 and max(o) == 0 and L.distance(altos) < 9
         if any(alto) or bajo:
             c2 = recorte(i, 2.0)
+            if v["puente"]:
+                ot_ = [huellas[j].buffer(2.6) for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and j in off and not vias[j]["tunel"] and vecina(i, j)]
+                if ot_:
+                    c2 = unary_union(ot_ + ([c2] if c2 is not None else []))
             for ld in (-1, 1):
                 q = linea_y(i, ld * (s + 0.25 if not bajo else s + 0.45)); tr, gr = [], []
                 for k in range(len(q)):
@@ -1544,6 +1552,18 @@ def tesela(tij):
         # tableros (0 talud, 1 puente, 2 túnel): cotas absolutas
         if any(o):
             iz, de = paralela(v, -s - 0.3), paralela(v, s + 0.3); ac = 0.0
+            if v["puente"]:
+                # puentes gemelos: la junta entre dos tableros se cierra, medio hueco cada uno
+                ve_ = [huellas[j] for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and vias[j]["puente"] and vecina(i, j)]
+                if ve_:
+                    ve_ = unary_union(ve_)
+                    for l_ in (iz, de):
+                        for k_ in range(len(l_)):
+                            h_ = ve_.distance(Point(l_[k_])); p_ = v["p"][k_]
+                            if .1 < h_ < 4.6:
+                                f_ = 1 + (h_ / 2 + .1) / (s + .3); q_ = (p_[0] + (l_[k_][0] - p_[0]) * f_, p_[1] + (l_[k_][1] - p_[1]) * f_)
+                                if ve_.distance(Point(q_)) < h_:
+                                    l_[k_] = q_
             for k in range(len(iz) - 1):
                 if o[k] == 0 and o[k + 1] == 0:
                     continue
@@ -2020,31 +2040,6 @@ def segura(t):
         return t, ([], {"error": repr(e) + traceback.format_exc()[-700:]})
 
 
-def vias_de_tren():
-    """Líneas largas para el tren: se unen los tramos del mapa, saltando los puentes (que no vienen en la lista). [[x, y, z]...] cada 40 m."""
-    l = [LineString([xz(u) for u in p]) for p in D["vias_tren"]]; u = sorted((q for q in lineas(shapely.line_merge(unary_union([q.simplify(1.5) for q in l if q.length > 2]))) if q.length > 60), key=lambda q: -q.length); r = []; libre = [list(q.coords) for q in u]
-    def rumbo(a, b): d = math.dist(a, b) or 1; return (b[0] - a[0]) / d, (b[1] - a[1]) / d
-    while libre and len(r) < 60:
-        c = libre.pop(0)
-        for _ in range(2):
-            c = c[::-1]
-            while True:
-                d = rumbo(c[max(-4, -len(c))], c[-1]); mejor = None
-                for k, o in enumerate(libre):
-                    for o_ in (o, o[::-1]):
-                        m = math.dist(c[-1], o_[0]); e = rumbo(o_[0], o_[min(3, len(o_) - 1)]); w = rumbo(c[-1], o_[0]) if m > 3 else d
-                        if m < 320 and e[0] * d[0] + e[1] * d[1] > .85 and w[0] * d[0] + w[1] * d[1] > .85 and (mejor is None or m < mejor[0]):
-                            mejor = (m, k, o_)
-                if mejor is None:
-                    break
-                libre.pop(mejor[1]); c = c + mejor[2]
-        q = LineString(c)
-        if q.length < 3000 or not limite.buffer(500).intersects(q) or any(q.interpolate(.5, normalized=True).distance(o) < 40 for o, _ in r):
-            continue
-        y = [(p.x, aprox(p.x, p.y), p.y) for p in (q.interpolate(s_) for s_ in np.arange(0, q.length, 40.0))]; h = ndimage.gaussian_filter1d([a[1] for a in y], 2.0, mode="nearest"); r.append((q, [[round(a[0], 1), round(float(b), 1), round(a[2], 1)] for a, b in zip(y, h)]))
-    log("trenes", len(r), "líneas de", [round(q.length / 1000) for q, _ in r], "km"); return [p for _, p in r[:14]]
-
-
 def grafo():
     """Grafo dirigible, simplificado, repartido por zonas. Los nodos llevan identificador global para unir zonas contiguas."""
     Gd = nx.DiGraph()
@@ -2134,8 +2129,11 @@ if __name__ == "__main__":
     # lugares de interés para el juego
     neg = NEG
     log("negocios", {c: len(l) for c, l in neg.items()})
-    json.dump({"talleres": neg["t"], "concesionarios": neg["c"], "gasolineras": neg["g"], "semaforos": SEM, "monumentos": MON, "tren": vias_de_tren(), "hitos": [{k: v for k, v in h.items() if k != "g"} for h in HITOS]},
+    json.dump({"talleres": neg["t"], "concesionarios": neg["c"], "gasolineras": neg["g"], "semaforos": SEM, "monumentos": MON, "hitos": [{k: v for k, v in h.items() if k != "g"} for h in HITOS]},
               open(os.path.join(SALIDA, "extras.json"), "w"), separators=(",", ":"))
+    import horarios
+    ll = horarios.trenes(RV, RP, RY + RSUBE, MARCO, xz, log) if RV else []; ll += horarios.autobuses(vias, lin, arbol_vias, ACU, xz, suelo_en, log)
+    log("horarios", horarios.escribir(os.path.join(SALIDA, "horarios.bin"), ll) // 1024, "KB")
     # terreno lejano para el horizonte: un punto cada 200 m
     a, c, e, g = (math.floor(b[0] / 200), math.floor(b[1] / 200), math.ceil(b[2] / 200), math.ceil(b[3] / 200))
     X, Z = np.meshgrid(np.arange(a, e + 1) * 200.0, np.arange(c, g + 1) * 200.0); h = np.maximum(ndimage.maximum_filter(mdt(X, Z), 1), 0).round().astype("<i2")

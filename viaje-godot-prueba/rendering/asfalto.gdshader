@@ -46,5 +46,5 @@ void fragment() {
 	float cosv = 1.0 - clamp(dot(-v, n), 0.0, 1.0);
 	float f = 0.045 + 0.955 * cosv * cosv * cosv * cosv * cosv;
 	vec3 espejo = reflejo(textureLod(cubo, r, mix(4.5, 0.6, charco)).rgb, r) * mix(1.0, 0.16 + 0.7 * lluvia, dia);
-	ALBEDO = c * (ambiente(nor) + faros(mun, nor)) + (c + 0.006) * SODIO * luz * 4.4 + espejo * f * mix(0.80, 1.9, charco);
+	ALBEDO = c * (ambiente(nor, mun) + faros(mun, nor)) + (c + 0.006) * SODIO * luz * 4.4 + espejo * f * mix(0.80, 1.9, charco);
 }

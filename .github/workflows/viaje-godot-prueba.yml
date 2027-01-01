@@ -35,7 +35,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p viaje-godot-prueba/datos/zonas
-          gh release download malaga-datos-8 -D viaje-godot-prueba/datos/zonas -p malaga_capital.mlg -p zonas.json -p horizonte.bin -p extras.json
+          gh release download malaga-datos-9 -D viaje-godot-prueba/datos/zonas -p malaga_capital.mlg -p zonas.json -p horizonte.bin -p extras.json -p horarios.bin
           ls -la viaje-godot-prueba/datos/zonas
       - name: Puerta de QA (física, cámara, suelo, garaje)
         working-directory: viaje-godot-prueba

@@ -55,7 +55,7 @@ void fragment() {
 		vec2 l = abs(fract(loc.xz * 1.25) - 0.5);
 		c *= 1.0 - 0.22 * lejos * step(0.47, max(l.x, l.y));
 	}
-	ALBEDO = c * (ambiente(nor) + SODIO * m.r * 3.4 * clamp(1.0 - alto / 11.0, 0.0, 1.0) + faros(mun, nor)) + brillo;
+	ALBEDO = c * (ambiente(nor, mun) + SODIO * m.r * 3.4 * clamp(1.0 - alto / 11.0, 0.0, 1.0) + faros(mun, nor)) + brillo;
 	if (COLOR.a > 0.7 && COLOR.a < 0.8) ALBEDO = mix(brillo, vec3(0.05, 0.42, 0.55) * luz_de_dia(vec3(0.0, 1.0, 0.0)), dia);
 	if (tira) ALBEDO = COLOR.rgb * 2.2;
 }

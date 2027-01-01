@@ -1,33 +1,15 @@
 class_name Vida
 extends Node3D
-# Trenes por las vías reales, aviones que aterrizan y despegan en el aeropuerto y barcos en la costa. Todo en coordenadas absolutas.
-const COCHES := 4
-const PASO_COCHE := 24.6
-const VE_TREN := 1500.0
-const TRENES := 2
-
-class Tren extends Node3D:
-	var linea := -1
-	var s := 0.0
-	var v := 0.0
-	var sentido := 1.0
-	var espera := 0.0
-	var coches: Array[AnimatableBody3D] = []
-	var mallas: Array[MeshInstance3D] = []
-	var faros: MeshInstance3D
+# Aviones que aterrizan y despegan en el aeropuerto y barcos en la costa. Todo en coordenadas absolutas.
+# Los trenes y autobuses van con su horario en transporte.gd.
 
 var coche: CocheArcade
 var mundo: GestorCeldas
 var activo := true
-var lineas: Array[PackedVector3Array] = []
-var largos: Array[float] = []
-var trenes: Array[Tren] = []
 var aviones: Array[Node3D] = []
 var barcos: Array = []
 var _mat: ShaderMaterial
 var _t := 0.0
-var _mira := 0.0
-var _rng := RandomNumberGenerator.new()
 
 # aeropuerto de Málaga: centro de la pista 13/31 y su rumbo; 3.200 m
 const PISTA := Vector3(-6925, 14.0, 4764)
@@ -43,54 +25,12 @@ const BARCOS := [
 	["pesquero", -4.8830, 36.4990, 1.5, 1200.0, 2.7], ["ferri", -4.9300, 36.4550, 1.5, 4200.0, 6.0], ["pesquero", -5.1400, 36.4120, 1.2, 1100.0, 2.6],
 	["pesquero", -4.2700, 36.7040, 1.5, 1200.0, 2.6], ["pesquero", -4.0850, 36.7260, 1.5, 1000.0, 2.4], ["pesquero", -3.8700, 36.7360, 1.6, 900.0, 2.6]]
 
-func preparar(c: CocheArcade, m: GestorCeldas, vias: Array) -> void:
+func preparar(c: CocheArcade, m: GestorCeldas) -> void:
 	coche = c
 	mundo = m
 	position = -m.origen
-	Eventos.origen_movido.connect(func(d):
-		position += d
-		for t in trenes:
-			for x in t.coches:
-				x.reset_physics_interpolation())
+	Eventos.origen_movido.connect(func(d): position += d)
 	_mat = Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
-	for l: Array in vias:
-		var p := PackedVector3Array()
-		for q in l:
-			p.append(Vector3(q[0], q[1], q[2]))
-		if p.size() > COCHES * 2:
-			lineas.append(p)
-			largos.append((p.size() - 1) * 40.0)
-	var malla := Materiales.malla_de("res://assets/3d/vida_tren.glb")
-	var luz := Materiales.mancha(Color(1.0, 0.95, 0.85, 0.16), Materiales.radial(0.9, 0.35), true)
-	for k in TRENES:
-		var t := Tren.new()
-		for q in COCHES:
-			var b := AnimatableBody3D.new()
-			b.sync_to_physics = false
-			b.collision_layer = 8
-			b.collision_mask = 0
-			var f := CollisionShape3D.new()
-			var s := BoxShape3D.new()
-			s.size = Vector3(2.9, 3.4, 24.2)
-			f.shape = s
-			f.position.y = 2.1
-			b.add_child(f)
-			var mi := _malla(malla, 1700.0)
-			b.add_child(mi)
-			t.mallas.append(mi)
-			t.coches.append(b)
-			t.add_child(b)
-		t.faros = MeshInstance3D.new()
-		var pl := PlaneMesh.new()
-		pl.size = Vector2(6, 26)
-		t.faros.mesh = pl
-		t.faros.material_override = luz
-		t.faros.visibility_range_end = 400.0
-		t.coches[0].add_child(t.faros)
-		t.visible = false
-		trenes.append(t)
-		add_child(t)
-		_guardar(t)
 	var avion := Materiales.malla_de("res://assets/3d/vida_avion.glb")
 	for k in 2:
 		var a := Node3D.new()
@@ -180,106 +120,3 @@ func _volar(k: int, t: float) -> void:
 		a.rotation = Vector3(-0.16 * smoothstep(0.0, 4.0, h), atan2(EJE.x, EJE.z), 0)
 	a.position = p + Vector3(0, 3.1, 0)
 	a.get_child(4).visible = fposmod(t, 1.1) < 0.09
-
-func _guardar(t: Tren) -> void:
-	t.linea = -1
-	t.visible = false
-	for b in t.coches:
-		b.position = Vector3(0, -400, 0)
-		b.reset_physics_interpolation()
-
-func _en(l: PackedVector3Array, s: float) -> Vector3:
-	# más allá de las puntas sigue recto: la cola puede asomar fuera de la línea
-	var k := clampi(floori(s / 40.0), 0, l.size() - 2)
-	return l[k].lerp(l[k + 1], s / 40.0 - k)
-
-func _physics_process(dt: float) -> void:
-	if mundo == null or lineas.is_empty():
-		return
-	var yo := mundo.a_absoluta(coche.global_position)
-	_mira -= dt
-	if _mira <= 0.0 and activo:
-		_mira = 2.0
-		for t in trenes:
-			if t.linea < 0:
-				_salir(t, yo)
-				break
-	for t in trenes:
-		if t.linea >= 0:
-			_mover(t, yo, dt)
-
-func _salir(t: Tren, yo: Vector3) -> void:
-	for k in lineas.size():
-		if trenes.any(func(o): return o.linea == k):
-			continue
-		var l := lineas[k]
-		var mejor := INF
-		var s := 0.0
-		for q in range(0, l.size(), 3):
-			var d := Vector2(l[q].x - yo.x, l[q].z - yo.z).length()
-			if d < mejor:
-				mejor = d
-				s = q * 40.0
-		if mejor > 700.0:
-			continue
-		# sale de lejos y viene hacia el jugador; si la línea acaba cerca, del extremo contrario
-		t.sentido = 1.0 if _rng.randf() < 0.5 else -1.0
-		var de := s - t.sentido * 1250.0
-		if de < 0.0 or de > largos[k]:
-			t.sentido = -t.sentido
-			de = s - t.sentido * 1250.0
-		if de < 0.0 or de > largos[k]:
-			continue
-		t.linea = k
-		t.s = de
-		t.v = 24.0
-		t.espera = 0.0
-		t.visible = true
-		_colocar(t)
-		for b in t.coches:
-			b.reset_physics_interpolation()
-		return
-
-func _mover(t: Tren, yo: Vector3, dt: float) -> void:
-	var fin := (largos[t.linea] - t.s) if t.sentido > 0.0 else t.s
-	if t.espera > 0.0:
-		t.espera -= dt
-		if t.espera <= 0.0:
-			# cambia de cabina: la cola pasa a ser la cabeza
-			t.sentido = -t.sentido
-			t.s += t.sentido * PASO_COCHE * (COCHES - 1)
-			_colocar(t)
-			for b in t.coches:
-				b.reset_physics_interpolation()
-		return
-	t.v = move_toward(t.v, minf(24.0, sqrt(maxf(2.0 * 0.9 * (fin - 14.0), 0.0))), 1.4 * dt)
-	t.s += t.v * t.sentido * dt
-	if fin < 14.5 or t.v < 0.05:
-		t.v = 0.0
-		t.espera = 14.0
-	_colocar(t)
-	if Vector2(t.coches[0].position.x - yo.x, t.coches[0].position.z - yo.z).length() > VE_TREN:
-		_guardar(t)
-
-func _colocar(t: Tren) -> void:
-	var l := lineas[t.linea]
-	for k in COCHES:
-		var c := t.s - t.sentido * (PASO_COCHE * k + 12.3)
-		var a := _en(l, c + t.sentido * 8.0)
-		var b := _en(l, c - t.sentido * 8.0)
-		t.coches[k].transform = Transform3D(Basis.looking_at(b - a, Vector3.UP), (a + b) * 0.5 + Vector3(0, 0.25, 0))
-		# pilotos solo en la cola, faros solo en cabeza
-		t.mallas[k].set_instance_shader_parameter("freno", 0.25 if k == COCHES - 1 else 0.0)
-	t.faros.position = Vector3(0, 0.1, 25.0)
-
-# La línea más cercana, para las pruebas: [punto, distancia recorrida, línea].
-func cercana(p: Vector3) -> Array:
-	var r := [Vector3.ZERO, 0.0, -1]
-	var mejor := INF
-	for k in lineas.size():
-		for q in lineas[k].size():
-			var d := lineas[k][q].distance_squared_to(p)
-			if d < mejor:
-				mejor = d
-				r = [lineas[k][q], q * 40.0, k]
-	return r

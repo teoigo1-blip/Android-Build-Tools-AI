@@ -150,6 +150,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	var piso := PackedVector3Array()
 	var pared := PackedVector3Array()
 	var poste := PackedVector3Array()
+	var tapa := PackedVector3Array()      # tableros que dan sombra de día
 	var arriba := Vector3.UP
 	# terreno
 	var nor := PackedVector3Array()
@@ -230,9 +231,14 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			if tipo == 0 and maxf(q.y - ta, r.y - tb) > 0.9:
 				pared.append_array([q, r, s, q, s, t])
 		if tipo:
+			tapa.append_array([a, b, b2, a, b2, a2])
 			var y := Vector3(0, -0.9, 0)
 			suelo.cuadro(a + y, a2 + y, b2 + y, b + y, Vector3.DOWN, HORMIGON * Color(0.7, 0.7, 0.7, 1), UV0, UV0, UV0, UV0, Vector2(0, 5.0))
 	via.caras(piso)
+	for e in d.get("pp", []):
+		_tablero(suelo, pared, tapa, h, e)
+	for e in d.get("es", []):
+		_escalera(suelo, pared, tapa, h, e)
 	for q in d.get("p", []):
 		var r := 0.6
 		var y0 := altura(h, q[0], q[1]) - 0.5
@@ -365,9 +371,101 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		else:
 			var f: int = (8 + clampi(int(q[4]) / 10 - 2, 0, 10)) if int(q[0]) == 2 else FICHA[int(q[0])]
 			senales.append([t, Color(luz(tex, q[1], q[2]), f / 32.0, 1, 1)])
-	return {"pueblos": pueblos, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
+	return {"pueblos": pueblos, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h,
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
+
+# Tablero de tren (0 en talud, 1 en puente) o de pasarela (2): [tipo, cota 1, cota 2, izquierda y derecha de cada extremo].
+static func _tablero(s: Lote, pared: PackedVector3Array, sombra: PackedVector3Array, h: PackedFloat32Array, e: Array) -> void:
+	var t := int(e[0])
+	var a := Vector3(e[3], e[1], e[4])
+	var b := Vector3(e[5], e[1], e[6])
+	var a2 := Vector3(e[7], e[2], e[8])
+	var b2 := Vector3(e[9], e[2], e[10])
+	var ta := altura(h, (a.x + b.x) / 2, (a.z + b.z) / 2)
+	var alto := Vector2(0, maxf(0.0, a.y - ta))
+	var col: Color = Color(0.46, 0.46, 0.47, 0.0) if t == 2 else FIRME[4]
+	s.cuadro(a, b, b2, a2, Vector3.UP, col, UV0, UV0, UV0, UV0, alto)
+	var g := (a2 - a).normalized()
+	var n := Vector3(-g.z, 0, g.x).normalized()
+	var canto := 0.45 if t == 2 else 1.1
+	for q in [[a, a2], [b, b2]]:
+		var u: Vector3 = q[0]
+		var w: Vector3 = q[1]
+		var fuera := n if (u - (a + b) / 2).dot(n) > 0.0 else -n
+		var y1 := canto
+		var y2 := canto
+		if t == 0:
+			y1 = maxf(0.1, u.y - altura(h, u.x, u.z) + 0.4)
+			y2 = maxf(0.1, w.y - altura(h, w.x, w.z) + 0.4)
+		s.cuadro(u, w, w - Vector3(0, y2, 0), u - Vector3(0, y1, 0), fuera, HORMIGON if t else Color(0.17, 0.19, 0.10, 0.0), UV0, UV0, UV0, UV0, alto)
+		if t == 0 and y1 > 1.3:
+			pared.append_array([u, w, w - Vector3(0, y2, 0), u, w - Vector3(0, y2, 0), u - Vector3(0, y1, 0)])
+		if t > 0:
+			# pretil: se ve por los dos lados
+			var v := Vector3(0, 1.1 if t == 2 else 0.5, 0)
+			var c := Color(0.20, 0.29, 0.36, 0.0) if t == 2 else Color(0.40, 0.40, 0.41, 0.0)
+			s.cuadro(u, w, w + v, u + v, fuera, c, UV0, UV0, UV0, UV0, alto)
+			s.cuadro(u - fuera * 0.09, w - fuera * 0.09, w - fuera * 0.09 + v, u - fuera * 0.09 + v, -fuera, c, UV0, UV0, UV0, UV0, alto)
+			s.cuadro(u + v, w + v, w - fuera * 0.09 + v, u - fuera * 0.09 + v, Vector3.UP, c * 1.3, UV0, UV0, UV0, UV0, alto)
+	if t > 0:
+		var y := Vector3(0, -canto, 0)
+		s.cuadro(a + y, a2 + y, b2 + y, b + y, Vector3.DOWN, HORMIGON * Color(0.7, 0.7, 0.7, 1), UV0, UV0, UV0, UV0, Vector2(0, 5.0))
+		sombra.append_array([a, b, b2, a, b2, a2])
+	if t < 2:
+		var m := (a + b) / 2 + Vector3(0, 0.07, 0)
+		var m2 := (a2 + b2) / 2 + Vector3(0, 0.07, 0)
+		for l: float in [-0.83, 0.83]:
+			s.cuadro(m + n * (l - 0.05), m + n * (l + 0.05), m2 + n * (l + 0.05), m2 + n * (l - 0.05), Vector3.UP, Color(0.34, 0.33, 0.33, 0.0), UV0, UV0, UV0, UV0, alto)
+
+# Escalera de una pasarela: [x, z, dirección en que baja, ancho, cota de arriba]. Sin dirección = torre de ascensor.
+static func _escalera(s: Lote, pared: PackedVector3Array, sombra: PackedVector3Array, h: PackedFloat32Array, e: Array) -> void:
+	var o := Vector3(e[0], e[5], e[1])
+	var d := Vector3(e[2], 0, e[3])
+	var gris := Color(0.44, 0.44, 0.45, 0.0)
+	var caja := func(c: Vector3, t: Vector3, x: Vector3, col: Color, solida: bool) -> void:
+		var z := x.cross(Vector3.UP)
+		var p := []
+		for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			p.append(c + x * k.x * t.x / 2 + z * k.y * t.z / 2)
+		var v := Vector3(0, t.y, 0)
+		for k in 4:
+			var u: Vector3 = p[k]
+			var w: Vector3 = p[(k + 1) % 4]
+			s.cuadro(u, w, w + v, u + v, ((u + w) / 2 - c).normalized(), col, UV0, UV0, UV0, UV0, Vector2(0, 3.0))
+			if solida:
+				pared.append_array([u, w, w + v, u, w + v, u + v])
+		s.cuadro(p[0] + v, p[1] + v, p[2] + v, p[3] + v, Vector3.UP, col, UV0, UV0, UV0, UV0, Vector2(0, 3.0))
+		sombra.append_array([p[0] + v, p[1] + v, p[2] + v, p[0] + v, p[2] + v, p[3] + v])
+	var suelo := altura(h, o.x, o.z)
+	if d.length() < 0.5:
+		caja.call(Vector3(o.x, suelo - 0.3, o.z), Vector3(2.5, o.y - suelo + 2.9, 2.5), Vector3.RIGHT, Color(0.36, 0.40, 0.44, 0.0), true)
+		return
+	var n := Vector3(-d.z, 0, d.x)
+	caja.call(o + Vector3(0, -0.45, 0), Vector3(2.4, 0.45, 2.3), d, gris, false)
+	caja.call(Vector3(o.x, suelo - 0.3, o.z), Vector3(0.5, o.y - suelo - 0.15, 0.5), d, HORMIGON, true)
+	var a := o + d * 1.2
+	var largo := maxf(0.5, (o.y - altura(h, a.x, a.z)) * 1.75)
+	for k in 3:
+		largo = maxf(0.5, (o.y - altura(h, a.x + d.x * largo, a.z + d.z * largo)) * 1.75)
+	var pasos := maxi(2, int(largo / 0.62))
+	var semi := 1.05
+	for k in pasos:
+		var q := a + d * largo * k / pasos - Vector3(0, largo / 1.75 * (k + 1) / pasos, 0)
+		var f := d * largo / pasos
+		var v := Vector3(0, largo / 1.75 / pasos, 0)
+		s.cuadro(q - n * semi, q + n * semi, q + n * semi + f, q - n * semi + f, Vector3.UP, gris, UV0, UV0, UV0, UV0, Vector2(0, 2.0))
+		s.cuadro(q - n * semi, q + n * semi, q + n * semi + v, q - n * semi + v, d, gris * 0.8, UV0, UV0, UV0, UV0, Vector2(0, 2.0))
+	var fin := a + d * largo - Vector3(0, largo / 1.75, 0)
+	for l: float in [-1.0, 1.0]:
+		var u := a + n * semi * l
+		var w := fin + n * semi * l
+		var c := Color(0.20, 0.29, 0.36, 0.0)
+		s.cuadro(u - Vector3(0, 0.5, 0), w - Vector3(0, 0.5, 0), w + Vector3(0, 1.0, 0), u + Vector3(0, 1.0, 0), n * l, c, UV0, UV0, UV0, UV0, Vector2(0, 2.0))
+		s.cuadro(u, w, w + Vector3(0, 1.0, 0), u + Vector3(0, 1.0, 0), -n * l, c, UV0, UV0, UV0, UV0, Vector2(0, 2.0))
+		pared.append_array([u - Vector3(0, 0.5, 0), w - Vector3(0, 0.5, 0), w + Vector3(0, 1.0, 0), u - Vector3(0, 0.5, 0), w + Vector3(0, 1.0, 0), u + Vector3(0, 1.0, 0)])
+	s.cuadro(a - n * semi - Vector3(0, 0.5, 0), a + n * semi - Vector3(0, 0.5, 0), fin + n * semi - Vector3(0, 0.5, 0), fin - n * semi - Vector3(0, 0.5, 0), Vector3.DOWN, HORMIGON, UV0, UV0, UV0, UV0, Vector2(0, 3.0))
+	sombra.append_array([a - n * semi, a + n * semi, fin + n * semi, a - n * semi, fin + n * semi, fin - n * semi])
 
 # Completa los parques donde el mapa no trae cada árbol: puntos sobre la máscara de césped, lejos de caminos, edificios, campos y de los árboles reales.
 static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray) -> Array:

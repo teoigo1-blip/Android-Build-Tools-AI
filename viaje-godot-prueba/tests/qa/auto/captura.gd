@@ -81,6 +81,8 @@ func _process(dt: float) -> bool:
 					m.menu.cerrar()
 					m.garaje.visible = false
 					m.hud.bloqueado = false
+				"ponme":      # ponme_id: monta ese coche sin salir de la calle
+					m.garaje.poner(modo.trim_prefix("ponme_"), false)
 				"ojea":      # ojea_pixeles: gira la cabeza con el coche parado
 					m.conductor = Callable()
 					m.automatico = false

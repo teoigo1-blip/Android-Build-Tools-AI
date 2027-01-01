@@ -40,8 +40,10 @@ var policia := Policia.new()
 var semaforos := Semaforos.new()
 var clima := Clima.new()
 var noche := Noche.new()
+var sombras := Sombras.new()
 var hitos := Hitos.new()
 var vida := Vida.new()
+var transporte := Transporte.new()
 var sonido := Sonido.new()
 var red := Red.new()
 var menu := Menu.new()
@@ -77,6 +79,9 @@ func _ready() -> void:
 	capa.add_child(_carga)
 	add_child(capa)
 	add_child(noche)
+	sombras.principal = camara
+	camara.cull_mask &= ~Sombras.CAPA
+	add_child(sombras)
 	add_child(calidad)
 	calidad.preparar(noche.e)
 	await get_tree().process_frame
@@ -127,12 +132,15 @@ func _ready() -> void:
 	add_child(trafico)
 	trafico.preparar(coche, mundo, grafo)
 	trafico.semaforos = semaforos
+	trafico.transporte = transporte
 	add_child(semaforos)
 	semaforos.preparar(mundo, extras.get("semaforos", []))
 	add_child(hitos)
 	hitos.preparar(mundo, extras.get("hitos", []))
 	add_child(vida)
-	vida.preparar(coche, mundo, extras.get("tren", []))
+	vida.preparar(coche, mundo)
+	add_child(transporte)
+	transporte.preparar(coche, mundo, trafico, semaforos)
 	add_child(clima)
 	clima.preparar(noche.e)
 	add_child(lugares)
@@ -486,6 +494,8 @@ func _correr(def: Dictionary, op: Dictionary) -> void:
 	policia.retirar()
 	trafico.retirar_todos()
 	trafico.activo = false
+	transporte.activo = false
+	transporte.retirar_buses()
 	lugares.visibles = false
 	destino = -1
 	_ruta_gps()
@@ -606,6 +616,7 @@ func _aplicar_ajustes() -> void:
 	var corre := carrera.activa()
 	trafico.maximo = [0, 9, Trafico.N][a["trafico"]]
 	trafico.activo = not corre and a["trafico"] > 0
+	transporte.activo = trafico.activo
 	if not trafico.activo:
 		trafico.retirar_todos()
 	semaforos.activos = a["semaforos"]
@@ -731,6 +742,13 @@ func _physics_process(dt: float) -> void:
 	coche.agarre_suelo = 1.0 - 0.17 * clima.fuerza
 	sonido.lluvia = clima.fuerza
 	clima.densidad = noche.niebla
+	# el coche del jugador lo ilumina la luz del motor: se apaga cuando un edificio le tapa el sol
+	if Noche.dia_actual > 0.1 and Partida.ajustes["sombras"]:
+		var q := PhysicsRayQueryParameters3D.create(coche.global_position + Vector3.UP, coche.global_position + Vector3.UP + Noche.sol * 90.0, 2)
+		var tapa := 0.12 if not get_world_3d().direct_space_state.intersect_ray(q).is_empty() else 1.0
+		if absf(noche.tapado - tapa) > 0.01:
+			noche.tapado = move_toward(noche.tapado, tapa, 0.05)
+			noche.aplicar(noche.hora)
 	for r in carrera.rivales:
 		r.agarre_suelo = coche.agarre_suelo
 	if automatico:

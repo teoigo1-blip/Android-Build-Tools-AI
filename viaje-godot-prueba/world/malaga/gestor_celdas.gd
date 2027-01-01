@@ -173,7 +173,14 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 	if d["hay"]["detalle"]:
 		_cola.append(func(): _malla(nodo, d["detalle"], d["mats"][0], 190.0))
 	if d["hay"]["muro"]:
-		_cola.append(func(): _malla(nodo, d["muro"], d["mats"][2]))
+		_cola.append(func(): Sombras.proyecta(_malla(nodo, d["muro"], d["mats"][2])))
+	if not (d["tapa"] as PackedVector3Array).is_empty():
+		_cola.append(func():
+			var t := []
+			t.resize(Mesh.ARRAY_MAX)
+			t[Mesh.ARRAY_VERTEX] = d["tapa"]
+			var mi := _malla(nodo, t, Sombras.material())
+			mi.layers = Sombras.CAPA)
 	# las colisiones se trocean: construir una malla de choque grande de una vez es lo que más frena un fotograma
 	for q in [["piso", 1], ["pared", 2], ["poste", 16], ["borde", 32]]:
 		var caras: PackedVector3Array = d[q[0]]
@@ -190,7 +197,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		vivas[id]["completa"] = true
 		Eventos.celda_cargada.emit(id))
 
-func _malla(nodo: Node3D, arrays: Array, mat: Material, alcance := 0.0) -> void:
+func _malla(nodo: Node3D, arrays: Array, mat: Material, alcance := 0.0) -> MeshInstance3D:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
@@ -200,6 +207,7 @@ func _malla(nodo: Node3D, arrays: Array, mat: Material, alcance := 0.0) -> void:
 		mi.visibility_range_end = alcance + 100.0
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	nodo.add_child(mi)
+	return mi
 
 func _solido(nodo: Node3D, caras: PackedVector3Array, capa: int) -> void:
 	if caras.size() < 3:
@@ -325,6 +333,8 @@ func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: f
 		mi.extra_cull_margin = 14.0
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	nodo.add_child(mi)
+	if mat == _mat_props and alcance > 200.0:
+		Sombras.proyecta(mi)
 
 func _exit_tree() -> void:
 	for id in _pedidas:

@@ -161,6 +161,7 @@ func _repetir(pieza: String, donde: Array, lejos: float) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(mi)
+	Sombras.proyecta(mi)
 
 # Faros y torres vigía de la costa, a la altura que da el mapa.
 func _torre(h: Dictionary) -> void:
@@ -228,6 +229,7 @@ func _pieza(n: String) -> MeshInstance3D:
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	Sombras.proyecta(mi)
 	return mi
 
 # Fortaleza: torres en los vértices de su perímetro real y lienzos entre ellas, siguiendo la cota del terreno.
