@@ -1384,6 +1384,8 @@ def tesela(tij):
             # un puente siempre lleva tablero, aunque el terreno quede a ras
             off[i] = [max(o, 0.06) if 0 < k < len(q) - 1 or not apoyado[v["i"][k]] else max(o, 0.0) for k, o in enumerate(off[i])]
     # ---------------- calzada
+    hoy_ = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + .2, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) < -.4]; hoy_ = unary_union(hoy_) if hoy_ else None
+    sin_hoyo = lambda g: g if hoy_ is None or not hoy_.intersects(g) else shapely.make_valid(g.difference(hoy_))      # los remates y las esquinas no tapan la bajada a un paso inferior
     suelo, urbana, todas, pv = [], [], [], {0: [], 7: [], 8: [], 9: []}
     for i, v in vs.items():
         tramo, piezas, o = [], [], off[i]
@@ -1402,7 +1404,7 @@ def tesela(tij):
                 urbana.append(b)
         for k in (0, -1):
             if o[k] == 0 and grado[v["i"][k]] > 1:
-                suelo.append(Point(v["p"][k]).buffer(v["a"] / 2, quad_segs=4)); pv[v["k"] if v["k"] > 6 else 0].append(suelo[-1])
+                suelo.append(sin_hoyo(Point(v["p"][k]).buffer(v["a"] / 2, quad_segs=4))); pv[v["k"] if v["k"] > 6 else 0].append(suelo[-1])
         todas.append(huellas[i])
     mios_g = [PORT[i] for i in ARB_G.query(amplia)]
     for g in mios_g:
@@ -1422,6 +1424,7 @@ def tesela(tij):
                     cru[q] = Point(m_).buffer(radio[q] * 1.6 + 5)
         ac = STRtree(list(cru.values()) or [Point(9e9, 9e9)])
         extra = [p for p in poligonos(ex) if p.area > 0.2 and len(ac.query(p, predicate="intersects"))]
+        extra = [q for p in extra for q in poligonos(sin_hoyo(p)) if q.area > .2]
         calzada = unary_union([calzada] + extra).simplify(0.06); pv[0] += extra
     # la calzada se reparte por firmes: asfalto, losa de las peatonales, tierra de los carriles y hormigón de las entradas
     asf = shapely.make_valid(unary_union(pv[0])).intersection(calzada.buffer(0)) if pv[0] else Polygon(); otros_ = {}; ya = asf
@@ -1761,7 +1764,7 @@ def tesela(tij):
                 acu = np.concatenate([[0], np.cumsum(L_v(i))]); q = 6.0
                 while q < L.length:
                     p = L.interpolate(q); h = float(np.interp(q, acu, o))
-                    if h > 3.5 and calzada.distance(p) > 1.2 and math.dist((p.x, p.y), TAJO[:2]) > 50:
+                    if h > 3.5 and calzada.distance(p) > 1.2 and not any(j_ != i and vias[j_]["k"] < 8 and not vias[j_]["puente"] for j_ in ARB_H.query(p, predicate="dwithin", distance=1.2)) and math.dist((p.x, p.y), TAJO[:2]) > 50:
                         c = clave(p.x, p.y)
                         if mio(c):
                             cel[c]["p"].append([round(p.x - c[0] * CELDA, 2), round(p.y - c[1] * CELDA, 2), round(float(np.interp(q, acu, v["y"])), 2)])
