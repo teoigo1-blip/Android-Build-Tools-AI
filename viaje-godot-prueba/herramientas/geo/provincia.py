@@ -177,59 +177,12 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
                  "puente": t.get("bridge") not in (None, "no"), "tunel": t.get("tunnel") not in (None, "no", "building_passage"), "capa": int(num(t.get("layer"), 0)), "rot": t.get("junction") == "roundabout", "giros": t.get("turn:lanes") or t.get("turn:lanes:forward") or ""})
 log(len(vias), "vías")
 
-
-def partir_pasos(vias):
-    """Calles que pasan por encima de otra sin que el mapa marque el puente (la de abajo va en layer=-1, o es una autovía): se corta ese trozo y se trata como puente.
-    Sin esto la de arriba cruzaba a ras o levantaba un terraplén en mitad de la autovía."""
-    lin_ = [LineString(v["p"]) for v in vias]; arb = STRtree(lin_); nodos = [set(v["n"]) for v in vias]; sal, nid, hechos = [], -50_000_000, 0
-    for i, v in enumerate(vias):
-        huecos = []
-        if not v["puente"] and not v["tunel"] and v["k"] < 7:
-            for j in arb.query(lin_[i], predicate="crosses"):
-                w = vias[j]
-                if j == i or w["tunel"] or w["puente"] or w["k"] > 6 or nodos[i] & nodos[j]:
-                    continue
-                if v["capa"] > w["capa"] or v["capa"] == w["capa"] and w["k"] == 0 and v["k"] > 0:
-                    for q in shapely.get_parts(lin_[i].intersection(lin_[j])):
-                        s_ = lin_[i].project(q.centroid); a_, b_ = lin_[i].interpolate(s_ - 2), lin_[i].interpolate(s_ + 2); t_ = lin_[j].project(q.centroid); c_, d_ = lin_[j].interpolate(max(t_ - 2, 0)), lin_[j].interpolate(t_ + 2)
-                        u, r = (b_.x - a_.x, b_.y - a_.y), (d_.x - c_.x, d_.y - c_.y); sen = abs(u[0] * r[1] - u[1] * r[0]) / (math.hypot(*u) * math.hypot(*r) or 1); m = (w["a"] / 2 + 4 + v["a"] / 2 * .6) / max(sen, .35); huecos.append([s_ - m, s_ + m])
-        if not huecos:
-            sal.append(v); continue
-        huecos.sort(); junta = [huecos[0]]
-        for h in huecos[1:]:
-            if h[0] < junta[-1][1] + 12:
-                junta[-1][1] = max(junta[-1][1], h[1])
-            else:
-                junta.append(h)
-        largo = lin_[i].length; ac = [0.0]
-        for a, b in zip(v["p"], v["p"][1:]):
-            ac.append(ac[-1] + math.dist(a, b))
-        cortes = []      # (distancia, empieza puente)
-        for h in junta:
-            cortes += [(max(h[0], 0.0), True), (min(h[1], largo), False)]
-        pts = list(zip(ac, v["p"], v["n"])); tramo, arriba = [], False
-        def cierra():
-            if len(tramo) > 1:
-                sal.append({**v, "p": [q[0] for q in tramo], "n": [q[1] for q in tramo], "puente": arriba})
-        for d_, abre in cortes:
-            while pts and pts[0][0] < d_ - .3:
-                tramo.append(pts.pop(0)[1:])
-            if pts and abs(pts[0][0] - d_) <= .3:
-                nudo = pts.pop(0)[1:]
-            else:
-                q = lin_[i].interpolate(d_); nudo = ((q.x, q.y), nid); nid -= 1
-            tramo.append(nudo); cierra(); tramo = [nudo]; arriba = abre
-        tramo += [q[1:] for q in pts]; cierra(); hechos += len(junta)
-    log("pasos elevados sin marcar en el mapa", hechos); return sal
-
-
-vias = partir_pasos(vias)
 # puntos cada 25 m como mucho, para que la rasante siga el terreno
 nuevo = -1; pos = {}
 for v in vias:
     p, n = [v["p"][0]], [v["n"][0]]
     for a, b, nb in zip(v["p"], v["p"][1:], v["n"][1:]):
-        m = max(1, math.ceil(math.dist(a, b) / 25))
+        m = max(1, math.ceil(math.dist(a, b) / (6 if v["tunel"] else 25)))
         for k in range(1, m):
             p.append((a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m)); n.append(nuevo); nuevo -= 1
         p.append(b); n.append(nb)
@@ -279,6 +232,34 @@ def L_v(i):
     p = np.array(vias[i]["p"]); return np.hypot(*np.diff(p, axis=0).T)
 
 
+# pasos inferiores: el relieve de 25 m no ve la trinchera, así que la calle que pasa por debajo se hunde hasta dejar gálibo, con rampas a los lados
+baja, hoyo, nbajos = {}, [], 0
+for i, v in enumerate(vias):
+    if not v["tunel"] or v["k"] > 7 or lin[i].length > 320:
+        continue
+    s = set(v["n"]); h = 0.0
+    for j in arbol_vias.query(lin[i], predicate="intersects"):
+        w = vias[j]
+        if j == i or w["tunel"] or w["puente"] or w["k"] > 6 or s & set(w["n"]):
+            continue
+        for q in shapely.get_parts(lin[i].intersection(lin[j])):
+            q = q.centroid; h = max(h, GALIBO + .4 - (z_en(j, q) - z_en(i, q)))
+    if h > .1:
+        nbajos += 1; h = min(h, 7.5)
+        for m in v["i"]:
+            if h > baja.get(m, 0):
+                baja[m] = h; heapq.heappush(hoyo, (-h, m))
+while hoyo:
+    h, n = heapq.heappop(hoyo); h = -h
+    if h < baja[n]:
+        continue
+    for m, d in vec[n]:
+        hm = h - d * .085
+        if hm > baja.get(m, 0.0):
+            baja[m] = hm; heapq.heappush(hoyo, (-hm, m))
+for n, h in baja.items():
+    ZR[n] -= h
+log("pasos inferiores hundidos", nbajos, "nodos", len(baja))
 for i, v in enumerate(vias):
     if not v["puente"] and v["capa"] <= 0 or v["tunel"]:
         continue
@@ -306,18 +287,6 @@ while cola:
 SUBE = np.zeros(N)
 for n, h in falta.items():
     f = min(1.0, h / GALIBO); SUBE[n] = f * f * (3 - 2 * f) * GALIBO + max(0.0, h - GALIBO)
-for q_ in ((-16662, 15208), (-16942, 15460)):
-    for i, v in enumerate(vias):
-        if lin[i].distance(Point(q_)) < 25:
-            print("SONDA", q_, i, v["nom"], "k", v["k"], "puente", v["puente"], "tunel", v["tunel"], "capa", v["capa"], "nodos", v["n"][0], v["n"][-1], "largo", round(lin[i].length), "zr", ZR[v["i"]].round(1).tolist()[:12], "sube", SUBE[v["i"]].round(1).tolist()[:12], flush=True)
-bajos = defaultdict(int)
-for i, v in enumerate(vias):
-    for j in arbol_vias.query(lin[i], predicate="crosses"):
-        w = vias[j]
-        if j > i and not set(v["n"]) & set(w["n"]) and v["k"] < 7 and w["k"] < 7 and not v["tunel"] and not w["tunel"]:
-            q = lin[i].intersection(lin[j]).centroid; h_ = abs(z_en(i, q) + float(np.interp(lin[i].project(q), np.concatenate([[0], np.cumsum(L_v(i))]), SUBE[v["i"]])) - z_en(j, q) - float(np.interp(lin[j].project(q), np.concatenate([[0], np.cumsum(L_v(j))]), SUBE[w["i"]])))
-            bajos[(v["puente"], w["puente"], v["capa"], w["capa"], "bajo" if h_ < 4.9 else "bien")] += 1
-print("SONDA", sorted(bajos.items(), key=lambda k: -k[1])[:40], flush=True); sys.exit(3)
 log("cruces a distinto nivel", ncruces, "nodos alzados", len(falta))
 for v in vias:
     i = v["i"]; v["z"] = ZR[i]; v["s"] = SUBE[i]; v["y"] = ZR[i] + SUBE[i]
@@ -1034,7 +1003,7 @@ def tesela(tij):
     altos = unary_union(tab) if tab else None
     if altos is not None:
         shapely.prepare(altos)
-    tun = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 1.2, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) < -0.4 and max(off[i][k], off[i][k + 1]) > -7.5]
+    tun = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 1.2, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) < -0.4 and max(off[i][k], off[i][k + 1]) > -5.0]
     boca = unary_union(tun) if tun else None
 
     def libre(x, z, margen):

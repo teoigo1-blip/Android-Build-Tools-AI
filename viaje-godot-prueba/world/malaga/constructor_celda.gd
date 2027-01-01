@@ -612,13 +612,16 @@ static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, 
 
 # Túnel: paredes, techo y una tira de luz. Donde el terreno aún no lo cubre es una trinchera abierta.
 static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array) -> void:
-	var techo := minf(ta - a.y, tb - a2.y) > 6.0
+	# el techo queda siempre por debajo del suelo de arriba: una calle o una autovía puede pasar por encima
+	var techo := minf(ta - a.y, tb - a2.y) > 4.7
+	var c1 := minf(6.0, ta - a.y - 0.3)
+	var c2 := minf(6.0, tb - a2.y - 0.3)
 	var centro := (a + b) / 2.0
 	for lado in [[a, a2], [b, b2]]:
 		var q: Vector3 = lado[0]
 		var r: Vector3 = lado[1]
-		var y1 := Vector3(0, 6.0 if techo else clampf(maxf(altura(h, q.x, q.z), ta) - q.y + 0.4, 0.8, 7.5), 0)
-		var y2 := Vector3(0, 6.0 if techo else clampf(maxf(altura(h, r.x, r.z), tb) - r.y + 0.4, 0.8, 7.5), 0)
+		var y1 := Vector3(0, c1 if techo else clampf(maxf(altura(h, q.x, q.z), ta) - q.y + 0.4, 0.8, 7.5), 0)
+		var y2 := Vector3(0, c2 if techo else clampf(maxf(altura(h, r.x, r.z), tb) - r.y + 0.4, 0.8, 7.5), 0)
 		var g := (r - q).normalized()
 		var n := Vector3(g.z, 0, -g.x)
 		if n.dot(centro - q) < 0.0:
@@ -629,9 +632,10 @@ static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Ar
 			var z := n * 0.03
 			suelo.cuadro(q + z + Vector3(0, 4.4, 0), r + z + Vector3(0, 4.4, 0), r + z + Vector3(0, 4.65, 0), q + z + Vector3(0, 4.65, 0), n, Color(1.0, 0.72, 0.42, 0.5))
 	if techo:
-		var y := Vector3(0, 6.0, 0)
-		suelo.cuadro(a + y, b + y, b2 + y, a2 + y, Vector3.DOWN, HORMIGON * Color(0.6, 0.6, 0.6, 1))
-		pared.append_array([a + y, b + y, b2 + y, a + y, b2 + y, a2 + y])
+		var y := Vector3(0, c1, 0)
+		var w := Vector3(0, c2, 0)
+		suelo.cuadro(a + y, b + y, b2 + w, a2 + w, Vector3.DOWN, HORMIGON * Color(0.6, 0.6, 0.6, 1))
+		pared.append_array([a + y, b + y, b2 + w, a + y, b2 + w, a2 + w])
 
 static func _franja(l: Lote, a: Vector3, b: Vector3, fuera: Vector3, y0: float, y1: float, sale: float, rel: float, col: Color) -> void:
 	var g := (b - a).normalized() * sale
