@@ -44,6 +44,7 @@ var buses: Array[Bus] = []
 var activo := true
 var _tarea := -1
 var _turno := 0
+var m_trenes: Array[Mesh] = []     # larga distancia; cercanías: cabeza, intermedio y cola
 var _k := 0
 var _rayo := PhysicsRayQueryParameters3D.new()
 
@@ -64,12 +65,13 @@ func preparar(c: CocheArcade, m: GestorCeldas, t: Trafico, s: Semaforos) -> void
 	_tarea = WorkerThreadPool.add_task(func(): lineas = Lineas.cargar("res://datos/zonas/horarios.bin"), false, "horarios")
 	var mat := Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
 	var luz := Materiales.mancha(Color(1.0, 0.95, 0.85, 0.16), Materiales.radial(0.9, 0.35), true)
-	var m_tren := Materiales.malla_de("res://assets/3d/vida_tren.glb")
+	for q in ["tren", "tren_cabeza", "tren_medio", "tren_cola"]:
+		m_trenes.append(Materiales.malla_de("res://assets/3d/vida_%s.glb" % q))
 	for k in TRENES:
 		var x := Tren.new()
 		for q in 6:
 			var b := _cuerpo(Vector3(2.9, 3.4, 24.2), 2.1)
-			var mi := _malla(m_tren, mat, 1700.0)
+			var mi := _malla(m_trenes[0], mat, 1700.0)
 			b.add_child(mi)
 			x.mallas.append(mi)
 			x.coches.append(b)
@@ -98,14 +100,14 @@ func preparar(c: CocheArcade, m: GestorCeldas, t: Trafico, s: Semaforos) -> void
 		x.add_child(_plano(Vector2(3.6, 12.6), sombra, Vector3(0, 0.035, 0), 160.0))
 		x.add_child(_plano(Vector2(5.9, 12.0), luz, Vector3(0, 0.05, 11.4), 160.0))
 		# número y destino delante, número detrás y en el costado de las puertas
-		for q in [[Vector3(0, 2.72, 5.56), 0.0, 1.66], [Vector3(0, 2.72, -5.53), PI, 0.7], [Vector3(-1.285, 2.72, 3.4), -PI / 2, 1.6]]:
+		for q in [[Vector3(0, 2.74, 5.315), 0.0, 1.80], [Vector3(0, 2.48, -5.50), PI, 0.7], [Vector3(-1.29, 2.64, 2.95), -PI / 2, 1.5]]:
 			var fondo := MeshInstance3D.new()
 			var qm := QuadMesh.new()
 			qm.size = Vector2(q[2], 0.27)
 			fondo.mesh = qm
 			fondo.material_override = _negro()
 			fondo.position = q[0]
-			fondo.rotation.y = q[1]
+			fondo.rotation = Vector3(-0.16 if q[1] == 0.0 else 0.0, q[1], 0)
 			fondo.visibility_range_end = 110.0
 			x.add_child(fondo)
 			var l := Label3D.new()
@@ -115,7 +117,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, t: Trafico, s: Semaforos) -> void
 			l.modulate = Color(1.0, 0.66, 0.16)
 			l.double_sided = false
 			l.position = (q[0] as Vector3) + Vector3(sin(q[1]), 0, cos(q[1])) * 0.012
-			l.rotation.y = q[1]
+			l.rotation = fondo.rotation
 			l.visibility_range_end = 110.0
 			l.set_meta("ancho", q[2])
 			x.add_child(l)
@@ -225,7 +227,11 @@ func _buscar(r: Lineas.Trayecto, yo: Vector3, t: float) -> void:
 			x.rec = r
 			x.clave = clave
 			x.perfil = v[1]
-			x.n = 4 if r.nombre.begins_with("C") else 6
+			var cercania := r.nombre.begins_with("C")
+			x.n = 4 if cercania else 6
+			for q in x.mallas.size():
+				x.mallas[q].mesh = m_trenes[0] if not cercania else m_trenes[1] if q == 0 else m_trenes[3] if q == x.n - 1 else m_trenes[2]
+				x.mallas[q].rotation.y = PI if cercania and q == x.n - 1 else 0.0
 			x.set_meta("sale", t - v[2])
 			x.visible = true
 			_mover_tren(x, yo, t)
@@ -257,7 +263,7 @@ func _buscar(r: Lineas.Trayecto, yo: Vector3, t: float) -> void:
 			x.aturdido = 0.0
 			x.cotas = Vector2(p.y, p.y)
 			x.visible = true
-			x.malla.set_instance_shader_parameter("pintura", r.color.lerp(Color(0.5, 0.5, 0.5), 0.12).srgb_to_linear())
+			x.malla.set_instance_shader_parameter("pintura", Color(0.16, 0.62, 0.86).srgb_to_linear())
 			for k in 3:
 				var l := x.letreros[k]
 				l.text = r.nombre if k == 1 or r.destino == "" else "%s  %s" % [r.nombre, r.destino.to_upper()]

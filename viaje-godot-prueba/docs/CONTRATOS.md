@@ -1,4 +1,4 @@
-# Contratos y tabla de control · fondo-11
+# Contratos y tabla de control · fondo-12
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -75,6 +75,7 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Aspecto del coche: además, `lunas` ("", espejo, azul, ambar, violeta), `altura` 0–3, `escape` 0–3 y `matricula` (8 caracteres; vacía = una inventada).
 - Vida (`world/vida.gd`): aviones sobre el eje de la pista 13/31 y barcos en rutas inventadas.
 - Transporte (`world/lineas.gd`, `world/transporte.gd`): `horarios.bin` trae los recorridos y viajes reales de la EMT y de Renfe (`herramientas/geo/horarios.py`): un laborable, un sábado y un domingo. El reloj es el del teléfono. Solo existen los vehículos que pasan cerca; el autobús persigue su sitio en el horario y respeta semáforos y coches. Fuera de la capital los autobuses del tráfico son genéricos (`Trafico.BUSES`).
+- Aspecto del transporte (fondo-12): `herramientas/modelos/transporte.py` escribe el cercanías (cabeza, intermedio, cola) y el autobús; los taxis salen de `coche.py` (`taxi_cinco`, `taxi_mono`) y van en `Trafico.TAXIS`; la marquesina es `enseres/marquesina.sculta`. Son diseños propios con los colores locales: sin logotipos, escudos ni modelos comerciales. En `fundir.py` el alfa 0.42 (`led`) es letrero luminoso. `tests/qa/auto/vitrina.gd` retrata modelos sueltos.
 - Puentes (`provincia.py`): se parten las calles que cruzan un río o pasan sobre otra sin puente en el mapa; las pasadas de gálibo se repiten hasta que todos los cruces lo tienen; `revisar()` escribe en el registro los que queden mal. Los cauces se excavan. Claves de celda nuevas: `pp` [tipo 0 talud de tren, 1 puente de tren, 2 pasarela; cotas; cuatro esquinas] y `es` escaleras o torre de una pasarela.
 - Sombras (`rendering/sombras.gd`): lo que proyecta sombra lleva una copia en la capa 11; una cámara ortogonal la dibuja en un mapa de 1024 px solo cuando el jugador avanza 26 m o el sol se mueve. Las demás cámaras excluyen esa capa. Los coches usan `sombra_coche.gdshader`, su malla aplastada sobre el suelo.
 - Edificios con modelo propio (`hitos`, id `x_*`): Atarazanas, Ayuntamiento, el cubo del Pompidou, Teatro Romano y Colomares, versiones simplificadas en `herramientas/modelos/hitos`, estiradas a la planta del mapa.

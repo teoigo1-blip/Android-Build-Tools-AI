@@ -83,9 +83,9 @@ COCHES = {
         puertas=[(.45, -.80)], ventanas=[[(.36, .975), (-.06, 1.145), (-.62, 1.195), (-.70, .975)], [(-.78, .975), (-.70, 1.19), (-1.05, 1.14), (-1.32, 1.03), (-1.28, .975)]],
         parabrisas=(.55, -.06), luneta=(-1.05, -1.82), faro="oval"),
 }
-from tuning import PATRULLAS, TUNING
-COCHES.update(TUNING | PATRULLAS)
-TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina"}
+from tuning import PATRULLAS, TAXIS, TUNING
+COCHES.update(TUNING | PATRULLAS | TAXIS)
+TRAFICO = {"compacto": "euro_hatch", "berlina": "jdm_berlina", "taxi_cinco": "taxi_cinco", "taxi_mono": "taxi_mono"}
 
 
 def f(d):
@@ -136,7 +136,7 @@ def hacer(nombre):
             out.append((l, seccion([(0, z0)] + list(m))))
         return out
 
-    ej, R = c["ejes"], c["rueda"]; kit = c.get("kit", {}) if hi else {}
+    ej, R = c["ejes"], c["rueda"]; kit = c.get("kit", {}) if hi else {}; taxi = nombre.startswith("taxi")
     o = ["# %s: generado por herramientas/modelos/coche.py. Morro a -Y, Z arriba, metros." % nombre,
          "_cuerpo = loft(%s) | rot(90,0,0)" % lista(cuerpo),
          "_dentro = loft(%s) | rot(90,0,0)" % lista(cabina(0)),
@@ -265,7 +265,8 @@ def hacer(nombre):
         cu = "[pipe(0.045,0.036,0.20, segs=20, at=(s*%g,%g+q,0.20), rot=(0,90,0)) for s in [-1,1] for q in [0,0.11]]" % (wl - .01, -(ej[1] + R + .34))
     else:
         cu = "[pipe(0.058,0.046,0.16, segs=%d, at=(s*x,%g,0.285), rot=(90,0,0)) for s in [-1,1] for x in [%s]]" % (24 if hi else 10, -L0 + .03, "0.455,0.585" if hi else "0.45")
-    o.append("escapes = union(%s) | mat(\"chrome\", color=(0.75,0.77,0.8), metallic=1.0, roughness=0.12)" % cu)
+    if not taxi:
+        o.append("escapes = union(%s) | mat(\"chrome\", color=(0.75,0.77,0.8), metallic=1.0, roughness=0.12)" % cu)
     zn = zf + .012
     LL = {"rasgado": [(.50, zn - .008), (.68, zn + .02)], "recto": [(.52, zn - .07), (.70, zn - .07)], "redondo": [(.60, zn - .07)], "oval": [(.60, zn - .03)], "visera": [(.52, zn - .055), (.71, zn - .04)], "gota": [(.62, zn - .035), (.75, zn + .03)], "fino": [(.46, zn - .065), (.58, zn - .055), (.70, zn - .04)],
           "triple": [(.57, zn - .055), (.70, zn - .015), (.80, zn + .01)], "cuadro": [(.56, zn - .08), (.74, zn - .08)]}[c["faro"]] if hi else [(.58, zn)]
@@ -301,6 +302,18 @@ def hacer(nombre):
     if hi:
         o.append("rueda_disco = cyl(0.17,0.022, segs=32, axis=x, at=(0.0,0,0)) | mat(\"disc\", color=(0.3,0.3,0.32), metallic=1.0, roughness=0.35)")
         o.append("pinza = box(0.055,0.09,0.15, at=(0.028,0.14,0)) | bevel(sharp,0.01) | mat(\"caliper\", color=(0.9,0.55,0.0), metallic=0.2, roughness=0.35)")
+    if taxi:
+        # franja azul en las puertas delanteras, de arriba delante a abajo detrás, y el letrero del techo
+        AZ = "mat(\"azul\", color=(0.10,0.34,0.76))"; l0, l1 = c["puertas"][0]; z1, z0 = float(alto((l0 + l1) / 2)) - .10, float(bajo(0)) + .16; an = .17
+        o.append("_franja = extrude2d(%s, -1.3, 1.3, plane=\"yz\")" % lat([(l0 - .06, z1), (l0 - .06 - an, z1), (l1 + .10, z0), (l1 + .10 + an, z0)]))
+        for s_ in (1, -1):
+            o.append("franja%d = _cuerpo | intersect(_franja) | intersect(box(1.3,9,3, at=(%g,0,1))) | move(%g,0,0) | %s" % (s_ + 1, s_ * .95, s_ * .012, AZ))
+            lx = l1 - .40; zx = float(bajo(lx)) + (float(alto(lx)) - float(bajo(lx))) * .56
+            o.append("rotulo%d = text3d(\"TAXI\", height=0.11, depth=0.01) | rot(90,0,%d) | move(%g,%g,%g) | %s" % (s_ + 1, 90 * s_, s_ * (float(ancho(lx)) + .004), -lx, zx, AZ))
+        lt = max(c["techo"], key=c["techo"].get); zt3 = max(c["techo"].values())
+        o.append("letrero = box(0.44,0.13,0.15, at=(0,%g,%g)) | mat(\"caja\", color=(0.03,0.03,0.03))" % (-lt, zt3 + .075))
+        o.append("letras = [text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,0) | move(-0.03,%g,%g), text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,180) | move(0.03,%g,%g)] | mat(\"led\", color=(1.0,0.55,0.08))" % (-lt - .068, zt3 + .075, -lt + .068, zt3 + .075))
+        o.append("libre = [box(0.06,0.01,0.10, at=(s*0.18,%g+s*-0.068,%g)) for s in [-1,1]] | mat(\"led\", color=(0.05,0.95,0.20))" % (-lt, zt3 + .075))
     return "\n".join(o) + "\n"
 
 

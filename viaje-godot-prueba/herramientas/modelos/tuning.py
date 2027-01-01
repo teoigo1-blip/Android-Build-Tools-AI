@@ -70,3 +70,8 @@ PATRULLAS = {
     "patrulla": perfil(2.18, -2.18, .71, .97, 1.08, 1.43, 1.06, .20, -1.20, -1.98, .925, (1.36, -1.32), .335, -.16, wn=.66, wz=.84, faro="fino", puertas=4, rejilla=(.42, .19, -.02)),
     "patrulla_todo": perfil(2.20, -2.22, .84, 1.10, 1.18, 1.56, 1.06, .18, -1.05, -2.00, .945, (1.36, -1.34), .365, -.16, wn=.70, wz=.86, faro="triple", puertas=4, suelo=.24, rejilla=(.40, .24, -.03)),
 }
+# taxis: dos siluetas corrientes de cinco puertas (carrocería de tráfico, pocos triángulos)
+TAXIS = {
+    "taxi_cinco": perfil(2.24, -2.20, .71, .98, 1.14, 1.49, 1.24, .20, -.95, -2.04, .885, (1.40, -1.30), .32, -.16, wn=.62, wz=.84, faro="gota", puertas=4, rejilla=(.40, .12, -.03)),
+    "taxi_mono": perfil(2.24, -2.32, .79, 1.06, 1.16, 1.62, 1.34, .34, -1.72, -2.24, .90, (1.42, -1.36), .33, -.14, wn=.64, wz=.90, faro="visera", puertas=4, rejilla=(.42, .15, -.03)),
+}

@@ -8,6 +8,7 @@ const APARECE_VISTA := 210.0      # si queda delante del jugador
 const APARECE_MAX := 330.0
 const LEJOS := 380.0
 const BUSES := [4, 8]
+const TAXIS := [3, 6, 11]          # blancos con la franja azul; nunca más de tres a la vez
 const TONOS := [Color(0.62, 0.63, 0.66), Color(0.03, 0.03, 0.035), Color(0.75, 0.75, 0.73), Color(0.10, 0.16, 0.36), Color(0.42, 0.04, 0.04), Color(0.22, 0.24, 0.26), Color(0.12, 0.26, 0.20)]
 
 class Movil extends AnimatableBody3D:
@@ -50,6 +51,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	_rayo.hit_back_faces = true
 	var mat := Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
 	var mallas := [Materiales.malla_de("res://assets/3d/trafico_compacto.glb"), Materiales.malla_de("res://assets/3d/trafico_berlina.glb")]
+	var taxis := [Materiales.malla_de("res://assets/3d/trafico_taxi_cinco.glb"), Materiales.malla_de("res://assets/3d/trafico_taxi_mono.glb")]
 	var bus := Materiales.malla_de("res://assets/3d/vida_bus.glb")
 	var sombra := Materiales.mancha(Color(0, 0, 0, 0.9), Materiales.radial(1.0, 0.8), false)
 	var faros := Materiales.mancha(Color(1.0, 0.95, 0.85, 0.13), Materiales.radial(0.9, 0.35), true)
@@ -60,7 +62,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 		x.collision_mask = 0
 		var f := CollisionShape3D.new()
 		var b := BoxShape3D.new()
-		b.size = Vector3(1.7, 1.2, 3.9 if k % 2 == 0 else 4.5)
+		b.size = Vector3(1.7, 1.2, 4.5 if k % 2 == 1 or k in TAXIS else 3.9)
 		if k in BUSES:
 			b.size = Vector3(2.4, 2.4, 10.9)
 			x.medio = 5.5
@@ -68,10 +70,10 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 		f.position.y = 1.6 if k in BUSES else 0.95
 		x.add_child(f)
 		x.malla = MeshInstance3D.new()
-		x.malla.mesh = bus if k in BUSES else mallas[k % 2]
+		x.malla.mesh = bus if k in BUSES else taxis[k % 2] if k in TAXIS else mallas[k % 2]
 		x.malla.material_override = mat
 		x.malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		x.malla.set_instance_shader_parameter("pintura", TONOS[k % TONOS.size()] if not k in BUSES else Color(0.05, 0.20, 0.46))
+		x.malla.set_instance_shader_parameter("pintura", Color(0.02, 0.26, 0.15) if k in BUSES else Color(0.74, 0.75, 0.75) if k in TAXIS else TONOS[k % TONOS.size()])
 		x.add_child(x.malla)
 		x.copias = Sombras.de_coche(x.malla)
 		for q in [[Vector2(2.7, 5.4), sombra, Vector3(0, 0.035, 0)], [Vector2(5.0, 12.0), faros, Vector3(0, 0.05, 8.0)]]:

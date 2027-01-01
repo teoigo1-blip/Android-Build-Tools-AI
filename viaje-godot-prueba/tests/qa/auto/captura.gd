@@ -103,6 +103,40 @@ func _process(dt: float) -> bool:
 						var pg: Vector3 = m.piques._r.global_basis.z
 						m.automatico = false
 						m.reaparecer_en(m.piques.donde() - pg * 9.0 + Vector3(pg.z, 0, -pg.x) * 3.0, atan2(pg.x, pg.z), "prueba")
+				"testa", "zaga", "bus", "busd":      # de cerca: cabeza y cola del tren más próximo, y el autobús por sus dos costados
+					var b7: Node3D = null
+					if v[0] in ["testa", "zaga"]:
+						for t7 in m.transporte.trenes:
+							if t7.rec:
+								b7 = t7.coches[0 if v[0] == "testa" else t7.n - 1]
+					else:
+						for t7 in m.transporte.buses:
+							if t7.rec and (b7 == null or t7.global_position.distance_to(m.coche.global_position) < b7.global_position.distance_to(m.coche.global_position)):
+								b7 = t7
+					if b7 == null:
+						print("no hay ", v[0])
+					else:
+						var z7 := b7.global_basis.z * (-1.0 if v[0] == "zaga" else 1.0)
+						var h7 := 13.0 if v[0] in ["testa", "zaga"] else 5.0
+						m.camara.set_process(false)
+						m.camara.position = b7.global_position + z7 * (h7 + 8.0) + b7.global_basis.x * (-6.0 if v[0] == "busd" else 6.0) + Vector3(0, 3.2, 0)
+						m.camara.look_at(b7.global_position + z7 * (h7 - 4.0) + Vector3(0, 1.6, 0))
+						m.camara.fov = 48
+				"taxis":       # dos taxis parados delante, para verlos de cerca
+					m.trafico.activo = false
+					for k5 in 2:
+						var x5 = m.trafico.moviles[[3, 6][k5]]
+						var f5: Vector3 = m.coche.frente()
+						x5.position = m.coche.global_position + f5 * (11.0 + k5 * 7.0) + Vector3(f5.z, 0, -f5.x) * 1.0 * k5
+						x5.rotation = Vector3(0, m.coche.rumbo, 0)
+						x5.luz = 0.5
+						x5.reset_physics_interpolation()
+					var f6: Vector3 = m.coche.frente()
+					var l6 := Vector3(f6.z, 0, -f6.x) * (1.0 if v.size() < 2 else -1.0)
+					m.camara.set_process(false)
+					m.camara.position = m.coche.global_position + f6 * 23.5 + l6 * 5.5 + Vector3(0, 2.1, 0)
+					m.camara.look_at(m.coche.global_position + f6 * 14.0 + Vector3(0, 0.7, 0))
+					m.camara.fov = 42
 				"tren", "avion", "barco":      # cámara fija junto al más cercano
 					var yo2: Vector3 = m.mundo.a_absoluta(m.coche.global_position)
 					var o2 := Vector3.ZERO
