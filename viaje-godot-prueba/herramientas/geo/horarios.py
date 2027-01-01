@@ -145,8 +145,10 @@ def autobuses(vias, lin, arbol, acu, xz, suelo, log):
 
 
 def trenes(RV, P, Y, marco, xz, log):
-    G = nx.Graph()
-    for v in RV:
+    G = nx.Graph(); de_via = defaultdict(list)
+    for iv, v in enumerate(RV):
+        for a in v["i"]:
+            de_via[a].append(iv)
         f = 3.0 if v["servicio"] else 1.0
         for a, b in zip(v["i"], v["i"][1:]):
             l = math.dist(P[a], P[b]); G.add_edge(a, b, w=l * f, l=l, t=bool(v["tunel"]))
@@ -181,7 +183,13 @@ def trenes(RV, P, Y, marco, xz, log):
             a, b = i[0], i[-1]; cand = []
             for k in range(a, b + 1):
                 if st[k] in den:
-                    d, j = K.query(par[st[k]], k=10); cand.append((k, [(ids[q], float(x)) for x, q in zip(d, j) if x < max(120, d[0] + 15)]))
+                    # el punto más cercano de cada vía: en las estaciones hay andenes en superficie y bajo tierra
+                    c_ = {}
+                    for x, q in zip(*K.query(par[st[k]], k=400, distance_upper_bound=max(170.0, K.query(par[st[k]])[0] + 40))):
+                        if np.isfinite(x):
+                            for w in de_via[ids[q]]:
+                                c_.setdefault(w, (ids[q], float(x)))
+                    cand.append((k, list(dict(c_.values()).items())))
             # entrada y salida de la provincia: la vía que lleva hacia la parada de fuera
             fuera = []
             for lado, k0, k1 in ((0, a, a - 1), (1, b, b + 1)):

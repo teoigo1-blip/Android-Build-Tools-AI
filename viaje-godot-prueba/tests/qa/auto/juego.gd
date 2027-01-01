@@ -839,6 +839,8 @@ func vida() -> void:
 				mal.append("%s no llega" % x.nombre)
 	ok("horarios: nadie va hacia atrás y todos llegan", mal.is_empty(), str(mal.slice(0, 6)))
 	Lineas.dia_fijo = "L"
+	Partida.ajustes["trafico"] = 1
+	m._aplicar_ajustes()
 	# un tren de la C1 a su paso: el reloj se pone a la hora en que pasa por un punto de su vía
 	var c: Lineas.Trayecto = tr.filter(func(x): return x.nombre.begins_with("C") and x.viajes.has("L"))[0]
 	await _cruzarse(c, "tren")
@@ -854,8 +856,10 @@ func vida() -> void:
 func _cruzarse(x: Lineas.Trayecto, que: String) -> void:
 	var t: Transporte = m.transporte
 	var s := x.largo * 0.5
-	while x.oculto(s) and s < x.largo * 0.9:
-		s += 200.0
+	for k in 200:
+		if not x.oculto(s) and not x.oculto(s - 400.0) and Almacen.zona_de(x.en(s)) == "capital":
+			break
+		s = x.largo * k / 200.0
 	var v: Array = x.viajes["L"]
 	var k := (v.size() / 4) * 2
 	var pf := int(v[k + 1])
@@ -864,7 +868,7 @@ func _cruzarse(x: Lineas.Trayecto, que: String) -> void:
 		d += 1.0
 	var q := x.en(s)
 	var g := (x.en(s + 5.0) - x.en(s - 5.0)).normalized()
-	m.reaparecer_en(q + Vector3(-g.z, 0, g.x) * 22.0 + Vector3(0, 1.5, 0), atan2(-g.x, -g.z), "prueba")
+	m.reaparecer_en(q + Vector3(-g.z, 0, g.x) * 22.0 + Vector3(0, 1.5, 0), atan2(g.x, g.z), "prueba")
 	m.hud.bloqueado = true
 	for i in 300:
 		await get_tree().physics_frame
