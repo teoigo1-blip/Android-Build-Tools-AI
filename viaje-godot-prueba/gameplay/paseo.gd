@@ -3,6 +3,7 @@ extends RefCounted
 # Modo paseo: el coche circula solo, a la velocidad de cada calle, parando en los semáforos y cediendo el paso. Sigue el GPS si hay destino; si no, va de un sitio bonito a otro.
 signal rumbo_a(nombre: String)
 signal acabado
+signal atascado
 var coche: CocheArcade
 var mundo: GestorCeldas
 var grafo: Grafo
@@ -21,6 +22,10 @@ var _espera := 0.0
 var _pronto := 200               # límite de la calle que viene
 var _propio := true              # el destino lo elige el paseo
 var _vistos: Array = []
+var _meta := -1
+var _marca := Vector3.INF         # dónde estaba hace unos segundos, para saber si avanza
+var _t_marca := 0.0
+var _pegado := 0
 
 func empezar(destino: int) -> bool:
 	piloto.grafo = grafo
@@ -28,6 +33,8 @@ func empezar(destino: int) -> bool:
 	_cede.clear()
 	_espera = 0.0
 	activo = true
+	_marca = Vector3.INF
+	_pegado = 0
 	if destino >= 0:
 		return ir(destino, true)
 	return _otro()
@@ -37,6 +44,7 @@ func ir(destino: int, del_gps := false) -> bool:
 	if r.size() < 2:
 		return false
 	_propio = not del_gps
+	_meta = destino
 	piloto.nueva(r)
 	return true
 
@@ -82,6 +90,7 @@ func manda(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.1
 		_mirar(0.1)
+	_avanza(dt)
 	var tope := maxf(mini(limite, _pronto), 20) / 3.6 * 0.96
 	# frena con suavidad hasta quedarse a un par de metros de lo que tiene delante
 	var hueco := maxf(0.0, _libre - 2.2)
@@ -101,6 +110,26 @@ func manda(dt: float) -> void:
 		coche.in_gas = 0.0
 		coche.in_freno = 0.0
 		coche.v = Vector3.ZERO
+
+# Con la calle libre y sin avanzar (una ruta que empieza a su espalda, un bordillo): busca otra vez el camino y, si sigue igual, vuelve al carril.
+func _avanza(dt: float) -> void:
+	if _libre < 12.0:
+		_t_marca = 0.0
+		_marca = Vector3.INF
+		return
+	_t_marca += dt
+	if _t_marca < 6.0:
+		return
+	_t_marca = 0.0
+	var p := mundo.a_absoluta(coche.global_position)
+	if _marca != Vector3.INF and p.distance_to(_marca) < 7.0:
+		_pegado += 1
+		if _pegado > 1:
+			atascado.emit()
+		ir(_meta, not _propio)
+	else:
+		_pegado = 0
+	_marca = p
 
 # Metros libres por delante: semáforos, coches, autobuses y cedas.
 func _mirar(dt: float) -> void:

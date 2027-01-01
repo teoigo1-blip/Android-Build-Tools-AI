@@ -221,6 +221,7 @@ func _ready() -> void:
 	paseo.transporte = transporte
 	paseo.monumentos = monumentos
 	paseo.rumbo_a.connect(func(t): hud.avisar("Paseo: " + t.left(40), 3.0); hud.mapa.ruta = paseo.piloto.ruta)
+	paseo.atascado.connect(func(): reaparecer("atasco"))
 	paseo.acabado.connect(func(): hud.paseo = false; hud.avisar("Conduces tú", 1.8); _ruta_gps())
 	guia.grafo = grafo
 	ayuda.grafo = grafo

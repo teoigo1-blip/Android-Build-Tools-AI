@@ -1047,6 +1047,9 @@ func paseo() -> void:
 						fuera_en = [a2.round(), snappedf(x.s, 0.1), snappedf(m.grafo.largo(x.via), 0.1), snappedf(x.giro, 0.01), snappedf(x.giro_p, 0.01), snappedf(x.desvio.length(), 0.1), snappedf(x.medio, 0.1)]
 			else:
 				antes.erase(x)
+		if OS.has_environment("VER") and not lentos.is_empty() and lentos[-1][0] > i / 60 - 21 and i % 60 == 0 and c.vel < 3.0 and m.paseo._libre > 50.0:
+			var u: Piloto = m.paseo.piloto
+			print("   despacio ", i / 60, " s ", p, " rumbo ", snappedf(rad_to_deg(c.rumbo), 1), " v ", snappedf(c.vel, 0.1), " gas ", snappedf(c.in_gas, 0.1), " freno ", snappedf(c.in_freno, 0.1), " giro ", snappedf(c.in_giro, 0.1), " tope ", snappedf(u.tope, 0.1), " i ", u.i, "/", u.ruta.size(), " ruta ", u.ruta.slice(maxi(0, u.i - 1), u.i + 4))
 		if i % 600 == 599:
 			if metros - tramo < 15.0:
 				lentos.append([i / 60, p.round(), m.hud.calle, m.paseo.motivo, snappedf(metros - tramo, 1)])
