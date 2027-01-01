@@ -369,37 +369,45 @@ def y_rail(j, q, Y):
 
 
 # pasos inferiores: el relieve de 25 m no ve la trinchera, así que la calle que pasa por debajo se hunde hasta dejar gálibo, con rampas a los lados
-baja, hoyo, nbajos = {}, [], 0
-for i, v in enumerate(vias):
-    if not v["tunel"] or v["k"] > 7 or lin[i].length > 320:
-        continue
-    s = set(v["n"]); h = 0.0
-    for j in arbol_vias.query(lin[i], predicate="intersects"):
-        w = vias[j]
-        if j == i or w["tunel"] or w["k"] > 6 or s & set(w["n"]):      # también bajo los puentes: la calle de la orilla pasa por debajo del tablero
+hund, nbajos = np.zeros(len(ZR)), 0
+for vuelta in range(3):      # la rampa de un paso puede bajar también la calle de encima: se repasa
+    baja, hoyo = {}, []
+    for i, v in enumerate(vias):
+        if not v["tunel"] or v["k"] > 7:
             continue
-        for q in shapely.get_parts(lin[i].intersection(lin[j])):
-            q = q.centroid; h = max(h, GALIBO + .4 - (z_en(j, q, ZR) - z_en(i, q, ZR)))
-    for j in ARB_RV.query(lin[i], predicate="intersects") if RV else ():
-        if not RV[j]["tunel"] and not RV[j]["puente"]:
-            for q in shapely.get_parts(lin[i].intersection(rlin[j])):
-                q = q.centroid; h = max(h, GALIBO + .4 - (y_rail(j, q, RY) - z_en(i, q, ZR)))
-    if h > .1:
-        nbajos += 1; h = min(h, 7.5)
-        for m in v["i"]:
-            if h > baja.get(m, 0):
-                baja[m] = h; heapq.heappush(hoyo, (-h, m))
-while hoyo:
-    h, n = heapq.heappop(hoyo); h = -h
-    if h < baja[n]:
-        continue
-    for m, d in vec[n]:
-        hm = h - d * .085
-        if hm > baja.get(m, 0.0):
-            baja[m] = hm; heapq.heappush(hoyo, (-hm, m))
-for n, h in baja.items():
-    ZR[n] -= h
-log("pasos inferiores hundidos", nbajos, "nodos", len(baja))
+        s = set(v["n"]); falta_ = []
+        for j in arbol_vias.query(lin[i], predicate="intersects"):
+            w = vias[j]
+            if j == i or w["tunel"] or w["k"] > 6 or s & set(w["n"]):      # también bajo los puentes: la calle de la orilla pasa por debajo del tablero
+                continue
+            for q in shapely.get_parts(lin[i].intersection(lin[j])):
+                q = q.centroid; falta_.append((GALIBO + .4 - (z_en(j, q, ZR) - z_en(i, q, ZR)), q, w["a"] / 2))
+        for j in ARB_RV.query(lin[i], predicate="intersects") if RV else ():
+            if not RV[j]["tunel"] and not RV[j]["puente"]:
+                for q in shapely.get_parts(lin[i].intersection(rlin[j])):
+                    q = q.centroid; falta_.append((GALIBO + .4 - (y_rail(j, q, RY) - z_en(i, q, ZR)), q, 2.5))
+        falta_ = [u for u in falta_ if u[0] > .1]
+        if falta_:
+            nbajos += vuelta == 0; corto = lin[i].length <= 320; h0 = max(u[0] for u in falta_)
+            for m in v["i"]:
+                # un paso corto baja entero; un túnel largo, solo alrededor de cada calle que cruza
+                h = h0 if corto else max([u[0] for u in falta_ if math.dist(XY[m], (u[1].x, u[1].y)) < u[2] + 14] or [0.0])
+                h = min(h, 9.0 - hund[m])
+                if h > baja.get(m, 0):
+                    baja[m] = h; heapq.heappush(hoyo, (-h, m))
+    while hoyo:
+        h, n = heapq.heappop(hoyo); h = -h
+        if h < baja[n]:
+            continue
+        for m, d in vec[n]:
+            hm = h - d * .085
+            if hm > baja.get(m, 0.0):
+                baja[m] = hm; heapq.heappush(hoyo, (-hm, m))
+    for n, h in baja.items():
+        ZR[n] -= h; hund[n] += h
+    if not baja:
+        break
+log("pasos inferiores hundidos", nbajos, "nodos", int((hund > 0).sum()), "vueltas", vuelta + 1, "máx %.1f" % hund.max())
 
 # cruces a distinto nivel: [i, j, punto, orden]; orden 1 = i por encima, 0 = no consta
 CRUCES = []
@@ -726,7 +734,7 @@ def hitos():
     x, z = xz((-5.16588, 36.74072)); v = min((v for v in vias if v["puente"] or v["k"] > 1), key=lambda v: min(math.dist(q, (x, z)) for q in v["p"])); k = min(range(len(v["p"])), key=lambda k: math.dist(v["p"][k], (x, z)))
     if math.dist(v["p"][k], (x, z)) < 60:
         a, b = v["p"][max(k - 1, 0)], v["p"][min(k + 1, len(v["p"]) - 1)]
-        out.append({"id": "puente_nuevo", "nombre": "Puente Nuevo", "x": round(x, 1), "z": round(z, 1), "y": round(float(v["y"][k]), 1), "giro": round(math.atan2(b[0] - a[0], b[1] - a[1]), 3), "corto": 0, "largo": 0, "g": None}); cuenta["puente nuevo"] += 1
+        out.append({"id": "puente_nuevo", "nombre": "Puente Nuevo", "x": round(x, 1), "z": round(z, 1), "y": round(float(v["y"][k]), 1), "giro": round(math.atan2(b[0] - a[0], b[1] - a[1]), 3), "pend": round(float(v["y"][min(k + 1, len(v["y"]) - 1)] - v["y"][max(k - 1, 0)]) / max(math.dist(v["p"][min(k + 1, len(v["y"]) - 1)], v["p"][max(k - 1, 0)]), 1), 4), "corto": 0, "largo": 0, "g": None}); cuenta["puente nuevo"] += 1
     log("  más hitos", dict(cuenta))
     # los demás castillos de la provincia: su perímetro real con torres
     vistos = [(h["x"], h["z"]) for h in out]; n = 0
