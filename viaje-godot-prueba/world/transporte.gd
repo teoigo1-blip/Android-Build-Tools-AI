@@ -22,6 +22,8 @@ class Bus extends AnimatableBody3D:
 	var perfil := 0
 	var s := 0.0
 	var rapidez := 0.0
+	var quieto := 0.0          # segundos parado con el jugador justo detrás
+	var adelanta := false      # deja de esperar a su hora para no tapar la calle
 	var cotas := Vector2.ZERO     # rueda delantera y trasera
 	var aturdido := 0.0
 	var luz := 0.3
@@ -250,6 +252,8 @@ func _buscar(r: Lineas.Trayecto, yo: Vector3, t: float) -> void:
 			x.set_meta("sale", t - v[2])
 			x.s = s
 			x.rapidez = 4.0
+			x.quieto = 0.0
+			x.adelanta = false
 			x.aturdido = 0.0
 			x.cotas = Vector2(p.y, p.y)
 			x.visible = true
@@ -304,11 +308,19 @@ func _mover_bus(x: Bus, yo: Vector3, t: float, dt: float) -> void:
 		return
 	# persigue su sitio en el horario; si se ha quedado atrás recupera sin correr de más
 	var falta := x.rec.donde(x.perfil, d) - x.s
-	if d < -60.0 or absf(falta) > 600.0:      # cambió la hora del teléfono, o lleva mucho rato atascado
+	if d < -60.0 or absf(falta) > 600.0 and not x.adelanta:      # cambió la hora del teléfono, o lleva mucho rato atascado
 		_retirar_bus(x)
 		return
 	var quiero := clampf(falta * 0.55, 0.0, 15.5)
 	var f := Vector3(sin(x.rotation.y), 0, cos(x.rotation.y))
+	# en una calle de un carril no se queda parado indefinidamente delante del jugador
+	x.quieto = x.quieto + dt if x.rapidez < 0.4 and lejos < 24.0 and (x.position - yo).dot(f) > 0.0 else 0.0
+	x.adelanta = x.adelanta or x.quieto > 14.0
+	if x.adelanta:
+		quiero = 9.0
+		if lejos > 130.0 or x.quieto > 30.0 or x.s > x.rec.largo - 6.0:
+			_retirar_bus(x)
+			return
 	if (_turno + buses.find(x)) % 3 == 0:
 		var libre := _delante(x.position, f, yo)
 		for o in trafico.moviles:
