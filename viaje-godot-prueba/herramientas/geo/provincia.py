@@ -176,6 +176,54 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
     vias.append({"p": [u for u, _ in q], "n": [m for _, m in q], "a": a, "c": c, "u": uni, "k": k, "v": num(t.get("maxspeed"), VEL[k]), "nom": t.get("name") or t.get("ref") or "",
                  "puente": t.get("bridge") not in (None, "no"), "tunel": t.get("tunnel") not in (None, "no", "building_passage"), "capa": int(num(t.get("layer"), 0)), "rot": t.get("junction") == "roundabout", "giros": t.get("turn:lanes") or t.get("turn:lanes:forward") or ""})
 log(len(vias), "vías")
+
+
+def partir_pasos(vias):
+    """Calles que pasan por encima de otra sin que el mapa marque el puente (la de abajo va en layer=-1, o es una autovía): se corta ese trozo y se trata como puente.
+    Sin esto la de arriba cruzaba a ras o levantaba un terraplén en mitad de la autovía."""
+    lin_ = [LineString(v["p"]) for v in vias]; arb = STRtree(lin_); nodos = [set(v["n"]) for v in vias]; sal, nid, hechos = [], -50_000_000, 0
+    for i, v in enumerate(vias):
+        huecos = []
+        if not v["puente"] and not v["tunel"] and v["k"] < 7:
+            for j in arb.query(lin_[i], predicate="crosses"):
+                w = vias[j]
+                if j == i or w["tunel"] or w["puente"] or w["k"] > 6 or nodos[i] & nodos[j]:
+                    continue
+                if v["capa"] > w["capa"] or v["capa"] == w["capa"] and w["k"] == 0 and v["k"] > 0:
+                    for q in shapely.get_parts(lin_[i].intersection(lin_[j])):
+                        s_ = lin_[i].project(q.centroid); a_, b_ = lin_[i].interpolate(s_ - 2), lin_[i].interpolate(s_ + 2); t_ = lin_[j].project(q.centroid); c_, d_ = lin_[j].interpolate(max(t_ - 2, 0)), lin_[j].interpolate(t_ + 2)
+                        u, r = (b_.x - a_.x, b_.y - a_.y), (d_.x - c_.x, d_.y - c_.y); sen = abs(u[0] * r[1] - u[1] * r[0]) / (math.hypot(*u) * math.hypot(*r) or 1); m = (w["a"] / 2 + 4 + v["a"] / 2 * .6) / max(sen, .35); huecos.append([s_ - m, s_ + m])
+        if not huecos:
+            sal.append(v); continue
+        huecos.sort(); junta = [huecos[0]]
+        for h in huecos[1:]:
+            if h[0] < junta[-1][1] + 12:
+                junta[-1][1] = max(junta[-1][1], h[1])
+            else:
+                junta.append(h)
+        largo = lin_[i].length; ac = [0.0]
+        for a, b in zip(v["p"], v["p"][1:]):
+            ac.append(ac[-1] + math.dist(a, b))
+        cortes = []      # (distancia, empieza puente)
+        for h in junta:
+            cortes += [(max(h[0], 0.0), True), (min(h[1], largo), False)]
+        pts = list(zip(ac, v["p"], v["n"])); tramo, arriba = [], False
+        def cierra():
+            if len(tramo) > 1:
+                sal.append({**v, "p": [q[0] for q in tramo], "n": [q[1] for q in tramo], "puente": arriba})
+        for d_, abre in cortes:
+            while pts and pts[0][0] < d_ - .3:
+                tramo.append(pts.pop(0)[1:])
+            if pts and abs(pts[0][0] - d_) <= .3:
+                nudo = pts.pop(0)[1:]
+            else:
+                q = lin_[i].interpolate(d_); nudo = ((q.x, q.y), nid); nid -= 1
+            tramo.append(nudo); cierra(); tramo = [nudo]; arriba = abre
+        tramo += [q[1:] for q in pts]; cierra(); hechos += len(junta)
+    log("pasos elevados sin marcar en el mapa", hechos); return sal
+
+
+vias = partir_pasos(vias)
 # puntos cada 25 m como mucho, para que la rasante siga el terreno
 nuevo = -1; pos = {}
 for v in vias:
