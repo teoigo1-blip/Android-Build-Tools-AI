@@ -1379,7 +1379,7 @@ def tesela(tij):
     for i, v in vs.items():
         q = [y - alt(*p) if amplia.contains(Point(p)) else 0.0 for y, p in zip(v["y"], v["p"])]
         # la calle que aun así queda por encima del terreno (otra más baja al lado) lleva su propio talud
-        off[i] = [0.0 if abs(o) < 0.35 or (v["apoya"] and s < 0.05 and (o < .45 or v["k"] > 6)) else float(o) for o, s in zip(q, v["s"])]
+        off[i] = [0.0 if abs(o) < 0.35 or (v["apoya"] and s < 0.05 and (-1.3 < o < .45 or v["k"] > 6)) else float(o) for o, s in zip(q, v["s"])]
         if v["puente"]:
             # un puente siempre lleva tablero, aunque el terreno quede a ras
             off[i] = [max(o, 0.06) if 0 < k < len(q) - 1 or not apoyado[v["i"][k]] else max(o, 0.0) for k, o in enumerate(off[i])]
@@ -1986,7 +1986,7 @@ def tesela(tij):
                     if rr.random() < .72 and dentro.contains(k) and not q.contains(k) and lejos(x, z, 4.2) and any(w.contains(k) for w in agua_) and all(MUELLE[j].distance(k) > 3.2 for j in ARB_MU.query(k.buffer(4))) and libre(x, z, 4):
                         puestas[(int(x // 20), int(z // 20))].append((x, z)); pon_ob("velero" if rr.random() < .55 else "lancha", x, z, math.atan2(n_[0], n_[1]), rr.uniform(.75, 1.2), 90); break
     # muros, vallas, setos y raíles
-    orilla = calzada.buffer(1.4, quad_segs=2) if not calzada.is_empty else None; cerca_ = huella.simplify(3).buffer(85, quad_segs=2) if not huella.is_empty else None
+    orilla = calzada.buffer(1.4, quad_segs=2) if not calzada.is_empty else None; orilla = unary_union([g for g in (orilla, boca) if g is not None]) if boca is not None else orilla; cerca_ = huella.simplify(3).buffer(85, quad_segs=2) if not huella.is_empty else None
 
     def lineal(l, tipo, h):
         l = l.intersection(dentro)
