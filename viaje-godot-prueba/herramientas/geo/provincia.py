@@ -1304,11 +1304,13 @@ def tesela(tij):
         sx, sz, sy, sw_, si_ = [], [], [], [], []
         for i in idx:
             v = vias[i]
-            if not v["apoya"] or v["s"].max() > .05:
+            if not v["apoya"]:
                 continue
             l = ACU[i]; s = np.arange(0, l[-1] + 2, 4.0).clip(0, l[-1]); q_ = np.array(v["p"]); x_, z_ = np.interp(s, l, q_[:, 0]), np.interp(s, l, q_[:, 1]); y_ = np.interp(s, l, v["z"]); tx, tz = np.gradient(x_) if len(s) > 1 else np.ones(1), np.gradient(z_) if len(s) > 1 else np.zeros(1); d_ = np.hypot(tx, tz) + 1e-9
+            # lo que sube a un puente lleva su propio talud: ahí el terreno queda a su aire
+            pe_ = np.where(np.interp(s, l, v["s"]) < .05, 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08, 1e-4)
             for c_ in (-1, 0, 1):
-                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(np.full(len(s), 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08)); si_.append(np.full(len(s), i))
+                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(pe_.copy()); si_.append(np.full(len(s), i))
         if sx:
             sx, sz, sy, sw_, si_ = (np.concatenate(u) for u in (sx, sz, sy, sw_, si_))
             # dos calzadas pegadas a distinta altura: el terreno sigue a la baja y la alta lleva talud propio
