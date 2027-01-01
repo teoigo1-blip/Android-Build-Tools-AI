@@ -5,6 +5,7 @@ var m: Node
 var fallos := 0
 
 func _ready() -> void:
+	Lineas.suelto = true
 	m = load("res://main.tscn").instantiate()
 	add_child(m)
 	_todo()
@@ -366,7 +367,7 @@ func recorrido() -> void:
 		var lr := 0.0
 		for k in m.piloto.ruta.size() - 1:
 			lr += m.piloto.ruta[k].distance_to(m.piloto.ruta[k + 1])
-		while not m.piloto.terminado() and t < 60 * 2400:
+		while not m.piloto.terminado() and t < 60 * maxf(2400.0, lr / 13.0):
 			await get_tree().physics_frame
 			t += 1
 			total += 1
@@ -390,7 +391,7 @@ func recorrido() -> void:
 				antes = ahora
 			if parado == 1:
 				atasco += 1
-				print("   parado en ", m.mundo.a_absoluta(c.global_position), " calle ", m.hud.calle)
+				print("   parado en ", m.mundo.a_absoluta(c.global_position), " calle ", m.hud.calle, " aparta ", m.piloto._aparta, " gas ", c.in_gas, " v ", c.v, " delante ", m.piloto._toca(c, m.piloto._punto(m.mundo.a_absoluta(c.global_position), 0.0), m.piloto._punto(m.mundo.a_absoluta(c.global_position), 12.0)), " bus a ", m.transporte.buses.reduce(func(x, y): return minf(x, y.global_position.distance_to(c.global_position)), 9999.0) if m.get("transporte") else -1.0)
 				m.reaparecer("prueba")
 				m.piloto.nueva(_ruta(d))
 				parado = 0

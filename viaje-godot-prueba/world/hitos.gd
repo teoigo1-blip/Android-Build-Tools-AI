@@ -38,7 +38,9 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 			_torre(h)
 		elif h["id"] == "puente_nuevo":
 			var n := _pieza("puente_nuevo")
-			n.transform = Transform3D(Basis(Vector3.UP, h["giro"]), Vector3(h["x"], h["y"] - 0.95, h["z"]))
+			var b := Basis(Vector3.UP, h["giro"])
+			b.z.y = h.get("pend", 0.0)      # el tablero sigue la cuesta de la calle
+			n.transform = Transform3D(b, Vector3(h["x"], h["y"] - 0.95, h["z"]))
 			n.visibility_range_end = 4000.0
 			add_child(n)
 		elif h["id"] == "rosaleda":

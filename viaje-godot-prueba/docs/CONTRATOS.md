@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-10
+# Contratos y tabla de control · fondo-11
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -66,12 +66,15 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Logros (`gameplay/logros.gd`): cada fila es [id, nombre, qué hay que hacer, cuenta, meta, premio]. Las cuentas viven en `Partida.cuentas`; `@texto` mira los monumentos vistos.
 - Monumentos (`world/monumentos.gd`): `extras.json` → `monumentos` = [nombre, tipo, x, z, población]. Los que son edificio en el mapa se iluminan; los que son un punto llevan el modelo de su tipo (`hitos`, id `m_*`), que es genérico, no una copia del real.
 - Celdas `MLG3`: cabecera de 5 enteros (json crudo y comprimido, binario crudo y comprimido, textura) y las mallas como diferencias de 16 bits por byte alto y bajo. Escribe `provincia.py` (`empaquetar`), lee `constructor_celda.gd` (`leer`). Pesan alrededor de un 30 % menos que las de `malaga-datos-7`.
-- Hora (`rendering/noche.gd`): `hora` 0–24; en automático, un día dura 32 minutos. Escribe los parámetros globales `dia`, `luces`, `sol_dir` y `sol_color`; los sombreadores los usan a través de `comun.gdshaderinc` (`ambiente`, `SODIO`, `reflejo`). De día no hay sombras proyectadas.
-- Cámara (`ui/camera/camara_persecucion.gd`): vistas 0 cerca, 1 lejos, 2 capó, 3 interior. `mirar(d)` solo actúa por debajo de 1,2 m/s o en modo foto. El interior (`rendering/interior.gd`) es genérico, igual en todos los coches; el retrovisor es un `SubViewport` que se dibuja uno de cada tres fotogramas.
+- Hora (`rendering/noche.gd`): `hora` 0–24; en automático, un día dura 32 minutos. Escribe los parámetros globales `dia`, `luces`, `sol_dir` y `sol_color`; los sombreadores los usan a través de `comun.gdshaderinc` (`ambiente`, `SODIO`, `reflejo`). Sombras de día: ver `rendering/sombras.gd`.
+- Cámara (`ui/camera/camara_persecucion.gd`): vistas 0 cerca, 1 lejos, 2 capó, 3 interior. `mirar(d)` solo actúa por debajo de 1,2 m/s o en modo foto. Cada coche tiene su interior (`rendering/interior.gd`, tabla `COCHES`); el retrovisor es un `SubViewport` que se dibuja uno de cada tres fotogramas.
 - Mando (`ui/mando.gd` y `hud.gd`): gatillos gas y freno, palanca izquierda o cruceta dirección, A nitro, derecha mirar, Y cámara, X entrar, Select volver a la calle, Start menú, B atrás.
 - Historia (`gameplay/historia.gd`): cada capítulo de `CAPS` son tres pruebas y un jefe; el recorrido se busca en el mapa con semilla fija. Lo ganado vive en `Partida.historia`.
 - Tableros `e`, tipo 3: paso inferior con otra calle encima (sus paredes no asoman). `xr` = suelo recortado hasta la pared de la trinchera, en lugar de los triángulos `x`. Bajo una autovía no hay trinchera: la autovía pasa en puente.
 - Retos (`gameplay/retos.gd`): por cada cuadro de 1 km, como mucho un radar, un derrape y una rampa, siempre en el mismo sitio. Marcas en `Partida.retos`. Encargos y piques: `encargos.gd` y `piques.gd`.
 - Aspecto del coche: además, `lunas` ("", espejo, azul, ambar, violeta), `altura` 0–3, `escape` 0–3 y `matricula` (8 caracteres; vacía = una inventada).
-- Vida (`world/vida.gd`): trenes sobre `extras.json` → `tren` ([[x, y, z]...] cada 40 m, solo los tramos al aire libre), aviones sobre el eje de la pista 13/31 y barcos en rutas inventadas. Los autobuses son dos de los coches de `trafico.gd` (`BUSES`). No siguen horarios ni líneas reales.
+- Vida (`world/vida.gd`): aviones sobre el eje de la pista 13/31 y barcos en rutas inventadas.
+- Transporte (`world/lineas.gd`, `world/transporte.gd`): `horarios.bin` trae los recorridos y viajes reales de la EMT y de Renfe (`herramientas/geo/horarios.py`): un laborable, un sábado y un domingo. El reloj es el del teléfono. Solo existen los vehículos que pasan cerca; el autobús persigue su sitio en el horario y respeta semáforos y coches. Fuera de la capital los autobuses del tráfico son genéricos (`Trafico.BUSES`).
+- Puentes (`provincia.py`): se parten las calles que cruzan un río o pasan sobre otra sin puente en el mapa; las pasadas de gálibo se repiten hasta que todos los cruces lo tienen; `revisar()` escribe en el registro los que queden mal. Los cauces se excavan. Claves de celda nuevas: `pp` [tipo 0 talud de tren, 1 puente de tren, 2 pasarela; cotas; cuatro esquinas] y `es` escaleras o torre de una pasarela.
+- Sombras (`rendering/sombras.gd`): lo que proyecta sombra lleva una copia en la capa 11; una cámara ortogonal la dibuja en un mapa de 1024 px solo cuando el jugador avanza 26 m o el sol se mueve. Las demás cámaras excluyen esa capa. Los coches usan `sombra_coche.gdshader`, su malla aplastada sobre el suelo.
 - Edificios con modelo propio (`hitos`, id `x_*`): Atarazanas, Ayuntamiento, el cubo del Pompidou, Teatro Romano y Colomares, versiones simplificadas en `herramientas/modelos/hitos`, estiradas a la planta del mapa.

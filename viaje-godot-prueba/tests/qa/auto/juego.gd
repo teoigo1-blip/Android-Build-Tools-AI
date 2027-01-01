@@ -8,6 +8,7 @@ func ok(n: String, bien: bool, dato := "") -> void:
 	fallos += 0 if bien else 1
 
 func _ready() -> void:
+	Lineas.suelto = true
 	Partida.ruta = "user://partida_prueba.json"
 	DirAccess.remove_absolute(Partida.ruta)
 	Partida.cargar()
@@ -891,6 +892,8 @@ func _cruzarse(x: Lineas.Trayecto, que: String) -> void:
 				if w.rec == x:
 					visto = minf(visto, w.position.distance_to(q))
 					var h: float = m.mundo.altura(w.position)
+					if OS.has_environment("VER") and i % 120 == 0:
+						print("   bus s %.0f quiere %.0f v %.1f libre %.0f semáforo %.0f a %.0f m" % [w.s, x.donde(w.perfil, t._tiempo(w, Lineas.fijo)), w.rapidez, w.get_meta("libre", 0.0), m.semaforos.rojo_delante(w.position, Vector3(sin(w.rotation.y), 0, cos(w.rotation.y))), w.position.distance_to(q)])
 					if not is_nan(h) and i % 20 == 0:
 						peor = maxf(peor, h - w.position.y)
 	ok("horarios: el %s de la línea %s pasa a su hora" % [que, x.nombre], visto < 30.0, "a %.0f m, sale a las %02d:%02d" % [visto, int(v[k]) / 3600, int(v[k]) / 60 % 60])

@@ -46,3 +46,8 @@ Autobús, tren, avión y barcos son modelos propios sin operador, compañía ni 
 ## Monumentos
 Los modelos de Atarazanas, Ayuntamiento, el cubo del puerto, Teatro Romano y Colomares son interpretaciones propias y simplificadas. Los jefes y vecinos de la historia son personajes inventados.
 Nombres y posiciones de OpenStreetMap (ODbL), completados con la lista de lugares de España de city-3d (OpenStreetMap y Wikidata, CC0).
+
+## Líneas y horarios
+- Autobuses: «Líneas y horarios bus (Google Transit)», Ayuntamiento de Málaga / EMT, CC BY 4.0. https://datosabiertos.malaga.eu
+- Trenes: «Horarios de Cercanías» y «Horarios de alta velocidad, larga distancia y media distancia», Renfe Operadora, CC BY 4.0. https://data.renfe.com
+Transformados: trazados ajustados a las calles y vías del juego, y solo un laborable, un sábado y un domingo. Ni la EMT ni Renfe participan en el juego ni lo avalan; los vehículos son modelos propios sin sus colores ni logotipos.

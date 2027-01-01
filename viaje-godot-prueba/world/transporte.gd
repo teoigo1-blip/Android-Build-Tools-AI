@@ -191,6 +191,7 @@ func _physics_process(dt: float) -> void:
 	if mundo == null or not listo() or lineas.todos.is_empty():
 		return
 	var yo := mundo.a_absoluta(coche.global_position)
+	Lineas.avanzar(dt)
 	var t := Lineas.ahora()
 	_turno += 1
 	# se repasan unos pocos recorridos por paso: la lista entera, cada par de segundos
@@ -303,6 +304,9 @@ func _mover_bus(x: Bus, yo: Vector3, t: float, dt: float) -> void:
 		return
 	# persigue su sitio en el horario; si se ha quedado atrás recupera sin correr de más
 	var falta := x.rec.donde(x.perfil, d) - x.s
+	if d < -60.0 or absf(falta) > 600.0:      # cambió la hora del teléfono, o lleva mucho rato atascado
+		_retirar_bus(x)
+		return
 	var quiero := clampf(falta * 0.55, 0.0, 15.5)
 	var f := Vector3(sin(x.rotation.y), 0, cos(x.rotation.y))
 	if (_turno + buses.find(x)) % 3 == 0:
@@ -339,11 +343,11 @@ func _mover_bus(x: Bus, yo: Vector3, t: float, dt: float) -> void:
 	x.s = minf(x.s + x.rapidez * dt, x.rec.largo - 5.0)
 	_poner_bus(x)
 
-# Distancia libre desde el morro hasta algo que esté en su carril.
+# Distancia libre desde el morro hasta algo que esté en su carril. Lo que va a su costado no lo para: si no, se quedarían trabados.
 func _delante(p: Vector3, f: Vector3, q: Vector3) -> float:
 	var d := q - p
 	var l := d.dot(f)
-	if absf(d.y) > 3.0 or l < 1.0 or l > 60.0 or absf(d.x * f.z - d.z * f.x) > 2.2:
+	if absf(d.y) > 3.0 or l < 4.5 or l > 60.0 or absf(d.x * f.z - d.z * f.x) > 2.2:
 		return 60.0
 	return l - 5.5 - 2.1
 

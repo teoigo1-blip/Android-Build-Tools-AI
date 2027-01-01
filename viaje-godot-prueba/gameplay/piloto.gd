@@ -8,6 +8,8 @@ var i := 0
 var _ultimo := Vector3.ZERO
 var tope := 22.0
 var usa_nitro := false
+var _aguarda := 0.0
+var _aparta := 0.0      # metros a la izquierda para adelantar a un autobús parado
 
 func nueva(r: PackedVector3Array) -> void:
 	ruta = r
@@ -45,7 +47,23 @@ func manda(c: CocheArcade, dt: float) -> void:
 			cerca = d2
 			i = k
 	var mira := 6.0 + c.vel * 0.55
+	var espera := false
 	var q := _punto(p, mira)
+	# el autobús detenido en la parada se mira sobre el carril, no desde el morro: así lo sigue viendo mientras lo rebasa
+	var ini := _punto(p, -7.0)
+	var fin := _punto(p, 20.0)
+	var bus := _bus_parado(c, ini, fin)
+	if bus or _aparta > 0.01:
+		var u := fin - ini
+		u.y = 0
+		u = u.normalized()
+		var izq := Vector3(u.z, 0, -u.x)
+		# solo sale si no viene nadie de frente; si viene, espera detrás un rato
+		var sale := bus and (_aparta > 1.0 or _aguarda > 3.5 or _toca(c, _punto(p, 3.0) + izq * 3.4, _punto(p, 48.0) + izq * 3.4) == null)
+		_aparta = move_toward(_aparta, 3.5 if sale else 0.0, dt * 3.0)
+		q += izq * _aparta
+		espera = bus and not sale
+	_aguarda = _aguarda + dt if espera or _aguarda > 3.5 and bus else 0.0
 	var lejos := _punto(p, mira + 8.0 + c.vel * 1.5)
 	var d := q - p
 	var falta := wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI)
@@ -53,6 +71,10 @@ func manda(c: CocheArcade, dt: float) -> void:
 	var g := lejos - q
 	var curva := absf(wrapf(atan2(g.x, g.z) - atan2(d.x, d.z), -PI, PI)) + absf(falta) * 0.6
 	var quiero := tope * clampf(1.15 - curva * 1.15, 0.24, 1.0)
+	if _aparta > 0.01:
+		quiero = minf(quiero, 7.0)
+	if espera:
+		quiero = 0.0
 	if c.vel < quiero:
 		c.in_gas = 1.0
 	elif c.vel > quiero + 2.5:
@@ -60,6 +82,19 @@ func manda(c: CocheArcade, dt: float) -> void:
 		if absf(c.in_giro) > 0.3:
 			c.in_giro = signf(c.in_giro) * 0.3     # frena recto, sin provocar el derrape
 	c.in_nitro = usa_nitro and curva < 0.06 and c.vel > 14.0 and c.nitro > 0.3
+
+func _bus_parado(c: CocheArcade, ini: Vector3, fin: Vector3) -> bool:
+	var t := _toca(c, ini, fin) as Transporte.Bus
+	return t != null and t.rapidez < 2.5
+
+# Primer vehículo sobre una línea a la altura de las puertas, sin contar el propio.
+func _toca(c: CocheArcade, ini: Vector3, fin: Vector3) -> Object:
+	var de := mundo.a_local(ini) + Vector3(0, 1.3, 0)
+	var r := PhysicsRayQueryParameters3D.create(de, mundo.a_local(fin) + Vector3(0, 1.3, 0), 8)
+	r.hit_from_inside = true
+	r.exclude = [c.get_rid()]
+	var t := c.get_world_3d().direct_space_state.intersect_ray(r)
+	return t.get("collider")
 
 func _lejos(k: int, p: Vector3) -> float:
 	return Geometry3D.get_closest_point_to_segment(p, ruta[k], ruta[k + 1]).distance_to(p)

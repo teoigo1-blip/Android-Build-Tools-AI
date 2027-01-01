@@ -11,4 +11,4 @@ Tabla de control, contratos y parámetros: `docs/CONTRATOS.md`. APK: workflow **
 
 Límites conocidos: altura de edificio estimada donde no consta ni en OSM ni en el catastro; relieve de 25 m suavizado; los talleres, concesionarios y semáforos son los que figuran en OpenStreetMap.
 
-Mapa © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0). Plantas de edificios: EUBUCCO v0.1 (ODbL). Detalle en `docs/LICENCIAS.md`.
+Horarios: EMT Málaga y Renfe (CC BY 4.0). Mapa © colaboradores de OpenStreetMap (ODbL). Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0). Plantas de edificios: EUBUCCO v0.1 (ODbL). Detalle en `docs/LICENCIAS.md`.

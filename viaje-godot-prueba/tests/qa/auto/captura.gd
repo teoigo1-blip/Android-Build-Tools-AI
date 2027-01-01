@@ -108,13 +108,14 @@ func _process(dt: float) -> bool:
 					var o2 := Vector3.ZERO
 					var mira := Vector3.ZERO
 					if v[0] == "tren":      # tren_C1 | tren_bus | tren_11: el reloj se pone a su paso por aquí
-						var tt: Transporte = m.transporte
+						var LI = load("res://world/lineas.gd")
+						var tt = m.transporte
 						while not tt.listo():
 							OS.delay_msec(20)
-						Lineas.dia_fijo = "L"
-						var xs: Array = tt.lineas.todos.filter(func(x): return (x.nombre == v[1] or v[1] == "bus" and not x.tren) and x.viajes.has("L") and not Lineas.cerca(x, yo2, 120.0).is_empty())
+						LI.dia_fijo = "L"
+						var xs: Array = tt.lineas.todos.filter(func(x): return (x.nombre == v[1] or v[1] == "bus" and not x.tren) and x.viajes.has("L") and not LI.cerca(x, yo2, 120.0).is_empty())
 						print("pasan ", xs.map(func(x): return x.nombre))
-						var x3: Lineas.Trayecto = xs[0]
+						var x3 = xs[0]
 						var s3 := 0.0
 						for k3 in x3.p.size():
 							if x3.p[k3].distance_to(yo2) < x3.en(s3).distance_to(yo2):
@@ -123,14 +124,14 @@ func _process(dt: float) -> bool:
 						var d3 := 0.0
 						while x3.donde(int(x3.viajes["L"][kv + 1]), d3) < s3 and d3 < 20000.0:
 							d3 += 0.25
-						Lineas.fijo = fposmod(float(x3.viajes["L"][kv]) + d3 + 0.5, 86400.0)
+						LI.fijo = fposmod(float(x3.viajes["L"][kv]) + d3 + 0.5, 86400.0)
 						if x3.tren:
 							for z3 in tt.trenes:
 								tt._retirar_tren(z3)
 							tt._k = tt.lineas.todos.find(x3)
-							tt._buscar(x3, yo2, Lineas.fijo)
+							tt._buscar(x3, yo2, LI.fijo)
 						mira = x3.en(s3)
-						var g3 := (x3.en(s3 + 6.0) - x3.en(s3 - 6.0)).normalized()
+						var g3: Vector3 = (x3.en(s3 + 6.0) - x3.en(s3 - 6.0)).normalized()
 						o2 = mira + Vector3(0, 7, 0) + g3 * 24.0 + Vector3(-g3.z, 0, g3.x) * 17.0
 					elif v[0] == "avion":
 						m.vida._t = float(v[1])

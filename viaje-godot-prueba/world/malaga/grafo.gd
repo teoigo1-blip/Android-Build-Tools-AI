@@ -3,7 +3,7 @@ extends RefCounted
 # Red de calles real: carril más cercano, rutas de GPS y salidas de cada cruce. Coordenadas absolutas.
 const CUADRO := 100.0
 # clases: 0 autovía ... 5 residencial, 6 servicio, 7 peatonal, 8 carril del campo. El GPS evita las dos últimas.
-const PESO := [0.55, 0.7, 0.7, 0.8, 0.9, 1.35, 2.0, 7.0, 5.0]
+const PESO := [0.55, 0.7, 0.7, 0.8, 0.9, 1.35, 2.0, 30.0, 30.0]
 const PEATONAL := 7
 const CARRIL := 8
 var nodos := PackedVector3Array()

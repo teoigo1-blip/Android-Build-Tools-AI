@@ -65,9 +65,18 @@ static func tramo(d: float, tt: float, t: float, a: float) -> float:
 	var s := 0.5 * a * t * t if t < ta else v * (t - ta / 2.0) if t < tt - ta else d - 0.5 * a * (tt - t) * (tt - t)
 	return clampf(s / d, 0.0, 1.0)
 
+# Avanza con el juego y se pone en hora con el teléfono si se separan (pausas, tirones). `suelto`: en las pruebas, que van más deprisa que el reloj.
+static var _reloj := -1.0
+static var suelto := false
+static func avanzar(dt: float) -> void:
+	_reloj = fposmod(_reloj + dt, 86400.0) if _reloj >= 0.0 else _real()
+	if not suelto and absf(_reloj - _real()) > 3.0:
+		_reloj = _real()
+
 static func ahora() -> float:
-	if fijo >= 0.0:
-		return fijo
+	return fijo if fijo >= 0.0 else _reloj if _reloj >= 0.0 else _real()
+
+static func _real() -> float:
 	var z: int = Time.get_time_zone_from_system()["bias"] * 60
 	return fposmod(Time.get_unix_time_from_system() + z, 86400.0)
 
