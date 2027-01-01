@@ -1608,9 +1608,92 @@ def tesela(tij):
                         if t.length > 0.4:
                             poner((i, j), t)
 
-    def linea_y(i, d):
+    def embocadura(i, cabo):
+        """Tablero de una calle alzada donde se une a otra que sigue de largo: empieza en el borde de esa otra y a su misma cota, sin meterse en sus carriles.
+        Devuelve (metros que sustituye, filas [s, cota, borde izquierdo, borde derecho]) o None."""
+        v = vias[i]; nd = v["i"][cabo]; n = len(v["p"]); l = ACU[i]; total = float(l[-1]); rev = cabo != 0
+        brazos = []
+        for j in ARB_H.query(Point(v["p"][cabo]), predicate="dwithin", distance=.5):
+            w = vias[j]
+            if j == i or j not in off or w["k"] > 6 or w["tunel"] or nd not in w["i"]:
+                continue
+            q = w["i"].index(nd)
+            for e_ in (1, -1):
+                if 0 <= q + e_ < len(w["p"]):
+                    a_, b_ = w["p"][q], w["p"][q + e_]; t_ = math.dist(a_, b_) or 1; brazos.append((j, ((b_[0] - a_[0]) / t_, (b_[1] - a_[1]) / t_)))
+        a_, b_ = (v["p"][-1], v["p"][-2]) if rev else (v["p"][0], v["p"][1]); t_ = math.dist(a_, b_) or 1; u = ((b_[0] - a_[0]) / t_, (b_[1] - a_[1]) / t_)
+        pares = [(x, y) for x in brazos for y in brazos if x is not y and x[1][0] * y[1][0] + x[1][1] * y[1][1] < -.85 and abs(u[0] * x[1][1] - u[1] * x[1][0]) > .1 and min(vias[x[0]]["a"], vias[y[0]]["a"]) >= v["a"] * .7]
+        if not pares or total < 6:
+            return None
+        js = sorted({pares[0][0][0], pares[0][1][0]}); M = unary_union([huellas[j] for j in js] + [Point(v["p"][cabo]).buffer(min(vias[j]["a"] for j in js) / 2 - .05)]); h_ = v["a"] / 2 + .3; eje = lin[i]
+        def manda(p):
+            j = min(js, key=lambda j: lin[j].distance(Point(p))); return float(np.interp(lin[j].project(Point(p)), ACU[j], vias[j]["y"]))
+        def fila(t):
+            s_ = total - t if rev else t; c = eje.interpolate(s_); a, b = eje.interpolate(max(0.0, s_ - .6)), eje.interpolate(min(total, s_ + .6)); d = math.hypot(b.x - a.x, b.y - a.y) or 1; nx, nz = -(b.y - a.y) / d, (b.x - a.x) / d
+            x, y = (c.x - nx * h_, c.y - nz * h_), (c.x + nx * h_, c.y + nz * h_); g = [q for q in lineas(LineString([x, y]).difference(M)) if q.length > .02]; yo_ = float(np.interp(s_, l, v["y"]))
+            if not g:
+                return None
+            g = max(g, key=lambda q: q.length); e0, e1 = g.coords[0], g.coords[-1]
+            return s_, yo_, e0, e1, g.length < 2 * h_ - .05, ((e1 if math.dist(e0, x) < .05 else e0) if g.length < 2 * h_ - .05 else None)
+        filas, t, tope_ = [], .5, min(total * .6, 55.0)
+        while t < tope_ and fila(t) is None:
+            t += .5
+        if t >= tope_ or t < 1:
+            return None
+        a, b = t - .5, t
+        for _ in range(6):
+            m = (a + b) / 2; a, b = (m, b) if fila(m) is None else (a, m)
+        t = b; suelta = None; dy = 0.0
+        while t < tope_:
+            f_ = fila(t)
+            if f_ is None:
+                return None
+            if f_[4] and suelta is None:
+                dy = manda(f_[5]) - f_[1]; y = f_[1] + dy
+            else:
+                if suelta is None:
+                    suelta = t; dy = dy if filas else manda(f_[2]) - f_[1]
+                y = f_[1] + dy * max(0.0, 1 - (t - suelta) / 18)
+            if abs(y - f_[1]) > 1.9:
+                return None
+            filas.append([f_[0], y, f_[2], f_[3]])
+            if suelta is not None and t - suelta >= 18:
+                break
+            t += 2.0
+        if len(filas) < 3 or suelta is None:
+            return None
+        return filas
+
+    EMB = {}
+    for i, v in vs.items():
+        o = off[i]
+        if v["k"] < 7 and not v["tunel"] and any(o) and min(o) > -.4:
+            for cabo, otro in ((0, 1), (-1, -2)):
+                if grado[v["i"][cabo]] > 2 and (o[cabo] != 0 or o[otro] != 0):
+                    em = embocadura(i, cabo)
+                    if em:
+                        EMB.setdefault(i, []).append((cabo, em))
+
+    def cor(i, s_):
+        """Lo que se ha movido la rasante junto a una embocadura."""
+        v = vias[i]
+        for cabo, em in EMB.get(i, ()):
+            q = em if cabo == 0 else em[::-1]; x = [f_[0] for f_ in q]
+            if cabo == 0 and s_ <= x[-1] or cabo != 0 and s_ >= x[0]:
+                return float(np.interp(s_, x, [f_[1] - float(np.interp(f_[0], ACU[i], v["y"])) for f_ in q]))
+        return 0.0
+
+    def linea_y(i, d, fina=False):
         """Paralela con su altura: SUELO donde apoya, cota absoluta donde va alzada o bajo tierra."""
-        v = vias[i]; return [(p[0], p[1], SUELO if o == 0 else round(float(y), 2)) for p, o, y in zip(paralela(v, d), off[i], v["y"])]
+        v = vias[i]; q = [(p[0], p[1], SUELO if o == 0 else round(float(y) + cor(i, s_), 2)) for p, o, y, s_ in zip(paralela(v, d), off[i], v["y"], ACU[i])]
+        if not fina or i not in EMB:
+            return q
+        q = [(float(s_),) + p for s_, p in zip(ACU[i], q)]
+        for cabo, em in EMB[i]:
+            for s_, y, _, _ in em:
+                if min(abs(s_ - e_[0]) for e_ in q) > .7:
+                    c, a, b = lin[i].interpolate(s_), lin[i].interpolate(max(0.0, s_ - .6)), lin[i].interpolate(s_ + .6); t_ = math.hypot(b.x - a.x, b.y - a.y) or 1; q.append((s_, c.x - (b.y - a.y) / t_ * d, c.y + (b.x - a.x) / t_ * d, round(y, 2)))
+        return [e_[1:] for e_ in sorted(q)]
 
     def por_tipo(q):
         """Separa la línea en tramos de suelo y tramos con altura propia (los de unión van con la altura)."""
@@ -1665,7 +1748,7 @@ def tesela(tij):
             for q in range(1, nc):
                 d = -util / 2 + util * q / nc; tipos.append((2 if not v["u"] and q == nc // 2 else 1, d))
         for tipo, d in tipos:
-            for sobre, l in por_tipo(linea_y(i, d)):
+            for sobre, l in por_tipo(linea_y(i, d, True)):
                 if corta is not None:
                     l = l.difference(corta)
                 for t in lineas(l):
@@ -1714,30 +1797,36 @@ def tesela(tij):
                                 f_ = 1 + (h_ / 2 + .1) / (s + .3); q_ = (p_[0] + (l_[k_][0] - p_[0]) * f_, p_[1] + (l_[k_][1] - p_[1]) * f_)
                                 if ve_.distance(Point(q_)) < h_:
                                     l_[k_] = q_
-            for k in range(len(iz) - 1):
-                if o[k] == 0 and o[k + 1] == 0:
+            FI = [[float(ACU[i][q]), alt(*v["p"][q]) if o[q] == 0 else float(v["y"][q]), iz[q], de[q], float(o[q])] for q in range(len(iz))]; quita = []
+            for cabo, em in EMB.get(i, ()):
+                ult = em[-1][0]; quita.append((0.0, ult) if cabo == 0 else (ult, float(ACU[i][-1]))); est_["embocaduras"] += 1
+                FI = [f_ for f_ in FI if not quita[-1][0] - .01 <= f_[0] <= quita[-1][1] + .01] + [f_[:4] + [float(np.interp(f_[0], ACU[i], o)) or .01] for f_ in em]; FI.sort(key=lambda f_: f_[0])
+            base_ = not quita
+            for k in range(len(FI) - 1):
+                if base_ and o[k] == 0 and o[k + 1] == 0 or not base_ and FI[k][4] == 0 and FI[k + 1][4] == 0:
                     continue
-                y = [alt(*v["p"][q]) if o[q] == 0 else float(v["y"][q]) for q in (k, k + 1)]
-                c = clave((iz[k][0] + de[k + 1][0]) / 2, (iz[k][1] + de[k + 1][1]) / 2)
+                y = [FI[k][1], FI[k + 1][1]]
+                k0 = k if base_ else min(max(int(np.searchsorted(ACU[i], (FI[k][0] + FI[k + 1][0]) / 2)) - 1, 0), len(v["p"]) - 2)
+                c = clave((FI[k][2][0] + FI[k + 1][3][0]) / 2, (FI[k][2][1] + FI[k + 1][3][1]) / 2)
                 if not mio(c):
                     continue
-                t = 2 if min(o[k], o[k + 1]) < -0.4 else 1 if v["puente"] or min(o[k], o[k + 1]) > 4 else 0
+                t = 2 if min(FI[k][4], FI[k + 1][4]) < -0.4 else 1 if v["puente"] or min(FI[k][4], FI[k + 1][4]) > 4 else 0
                 if t == 2:
                     # 3 = con otra calle justo encima: las paredes no pueden asomar por su calzada
-                    seg_ = LineString(v["p"][k:k + 2]).buffer(s + .4, cap_style="flat"); mios_ = set(v["i"])
+                    seg_ = LineString(v["p"][k0:k0 + 2]).buffer(s + .4, cap_style="flat"); mios_ = set(v["i"])
                     if any(j_ != i and not vias[j_]["tunel"] and vias[j_]["k"] < 7 and not mios_ & set(vias[j_]["i"]) for j_ in ARB_H.query(seg_, predicate="intersects")):
                         t = 3
-                if t == 0 and v["k"] < 8 and pasa_debajo(i, k, min(y)):
+                if t == 0 and v["k"] < 8 and pasa_debajo(i, k0, min(y)):
                     t = 1; est_["rellenos abiertos"] += 1
                 f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
                 sin_ = 0
                 if t >= 2:
                     # trincheras contiguas: sin pared entre ellas
-                    for b_, l_ in ((1, iz), (2, de)):
-                        m_ = Point((l_[k][0] + l_[k + 1][0]) / 2, (l_[k][1] + l_[k + 1][1]) / 2)
+                    for b_, l_ in ((1, 2), (2, 3)):
+                        m_ = Point((FI[k][l_][0] + FI[k + 1][l_][0]) / 2, (FI[k][l_][1] + FI[k + 1][l_][1]) / 2)
                         if any(j_ != i and j_ in off and min(off[j_]) < -.4 and vecina(i, j_) for j_ in ARB_H.query(m_, predicate="dwithin", distance=.5)):
                             sin_ |= b_
-                cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]) + ([sin_] if sin_ else []))
+                cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(FI[k][2]) + f(FI[k][3]) + f(FI[k + 1][2]) + f(FI[k + 1][3]) + ([sin_] if sin_ else []))
             if v["puente"]:
                 # la boca del puente se solapa unos metros con la calle que llega, para que no quede hueco en la orilla
                 for cabo in (0, -1):
@@ -2081,7 +2170,7 @@ def tesela(tij):
         if any(off[i]) and not v["tunel"] and min(off[i]) > -0.4:
             corta = recorte(i, 0.3)
             for ld in (-1, 1):
-                for sobre, l in por_tipo(linea_y(i, ld * (v["a"] / 2 + 0.05))):
+                for sobre, l in por_tipo(linea_y(i, ld * (v["a"] / 2 + 0.05), True)):
                     if sobre:
                         continue
                     l = l.difference(corta) if corta is not None else l

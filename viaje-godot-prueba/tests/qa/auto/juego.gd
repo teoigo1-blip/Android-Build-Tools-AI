@@ -969,11 +969,13 @@ func paseo() -> void:
 	var lim_t := 0
 	var ex_en := []
 	var rojos := []
-	var golpes := [0]
+	var golpes := [0, -999]
 	var donde := []
 	var choca := func(f, p, _n, borde):
 		if f > 1.5 and not borde:
-			golpes[0] += 1
+			var ya: int = Engine.get_physics_frames()
+			golpes[0] += 1 if ya - golpes[1] > 60 else 0      # un roce de varios fotogramas es un solo golpe
+			golpes[1] = ya
 			donde.append([m.trafico.moviles.filter(func(x): return x.via >= 0 and x.global_position.distance_to(c.global_position) < 9.0).map(func(x): return [snappedf(x.rapidez, 0.1), snappedf(c.to_local(x.global_position).x, 0.1), snappedf(c.to_local(x.global_position).z, 0.1), snappedf(wrapf(x.rumbo - c.rumbo, -PI, PI), 0.1)]), m.transporte.buses.filter(func(x): return x.rec and x.global_position.distance_to(c.global_position) < 14.0).map(func(x): return [snappedf(x.rapidez, 0.1), snappedf(c.to_local(x.global_position).x, 0.1), snappedf(c.to_local(x.global_position).z, 0.1)]), snappedf(c.vel, 0.1), m.paseo.motivo, snappedf(f, 0.1), m.mundo.a_absoluta(p).round(), m.hud.calle])
 	c.choque.connect(choca)
 	var quieto := 0.0
