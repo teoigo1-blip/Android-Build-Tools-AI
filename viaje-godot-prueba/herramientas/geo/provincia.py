@@ -1610,6 +1610,10 @@ def tesela(tij):
                             cel[c]["p"].append([round(p.x - c[0] * CELDA, 2), round(p.y - c[1] * CELDA, 2), round(float(np.interp(q, acu, v["y"])), 2)])
                         q += 20
                     q += 4
+    def en_calle(g, d):
+        """También sobre los tableros y los caminos: ahí no va ningún pilar ni torre."""
+        return any(not vias[i]["tunel"] for i in ARB_H.query(g, predicate="dwithin", distance=d))
+
     # ---------------- tableros de tren (0 talud, 1 puente) y pasarelas (2), con sus pilares y escaleras
     def tablero(tipo, p, y, semi, poste):
         iz, de = paralela({"p": p}, -semi), paralela({"p": p}, semi); ac = 0.0
@@ -1620,7 +1624,7 @@ def tesela(tij):
                 cel[c]["pp"].append([tipo[k], round(y[k], 2), round(y[k + 1], 2)] + g(iz[k]) + g(de[k]) + g(iz[k + 1]) + g(de[k + 1]))
             if poste and ac > poste:
                 x, z = p[k + 1]
-                if y[k + 1] - alt(x, z) > 3 and calzada.distance(Point(x, z)) > 1.0 and k + 2 < len(p):
+                if y[k + 1] - alt(x, z) > 3 and not en_calle(Point(x, z), 1.0) and k + 2 < len(p):
                     ac = 0.0; c = clave(x, z)
                     if mio(c):
                         cel[c]["p"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(y[k + 1] - (0 if tipo[k] < 2 else -.5), 2)])
@@ -1645,10 +1649,10 @@ def tesela(tij):
             mejor = (0.0, 0.0)
             for w in ((-u[1], u[0]), (u[1], -u[0]), u):
                 l = LineString([(x + u[0] * 1.1 + w[0] * 1.2, z + u[1] * 1.1 + w[1] * 1.2), (x + u[0] * 1.1 + w[0] * (1.2 + h * 1.75), z + u[1] * 1.1 + w[1] * (1.2 + h * 1.75))])
-                if calzada.distance(l) > 1.1 and not (edif and len(ae.query(l, predicate="dwithin", distance=1.2))):
+                if not en_calle(l, 1.1) and not (edif and len(ae.query(l, predicate="dwithin", distance=1.2))):
                     mejor = w; break
             c = clave(x, z)
-            if mio(c):
+            if mio(c) and not (mejor == (0.0, 0.0) and en_calle(Point(x + u[0] * 1.1, z + u[1] * 1.1), 1.7)):
                 cel[c]["es"].append([round(x + u[0] * 1.1 - c[0] * CELDA, 2), round(z + u[1] * 1.1 - c[1] * CELDA, 2), round(mejor[0], 3), round(mejor[1], 3), q["a"], round(y[cabo], 2)])
                 est_["escaleras"] += 1
 
