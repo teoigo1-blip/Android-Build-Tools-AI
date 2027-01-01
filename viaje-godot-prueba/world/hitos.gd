@@ -63,8 +63,8 @@ func _propio(h: Dictionary) -> void:
 	if not PROPIOS.has(id):
 		return
 	var d: Array = PROPIOS[id]
-	var ex := clampf(h["corto"] / d[0], 0.55, 1.6)
-	var ez := clampf(h["largo"] / d[1], 0.55, 1.6)
+	var ex := clampf(h["corto"] / d[0], 0.55, 1.15)
+	var ez := clampf(h["largo"] / d[1], 0.55, 1.15)
 	var n := _pieza(id)
 	n.transform = Transform3D(Basis(Vector3.UP, h["giro"]).scaled_local(Vector3(ex, 1, ez)), Vector3(h["x"], h["y"] - 0.15, h["z"]))
 	n.visibility_range_end = d[2]
