@@ -1627,7 +1627,7 @@ def tesela(tij):
             return None
         js = sorted({pares[0][0][0], pares[0][1][0]}); M = unary_union([huellas[j] for j in js] + [Point(v["p"][cabo]).buffer(min(vias[j]["a"] for j in js) / 2 - .05)]); h_ = v["a"] / 2 + .3; eje = lin[i]
         def manda(p):
-            j = min(js, key=lambda j: lin[j].distance(Point(p))); return float(np.interp(lin[j].project(Point(p)), ACU[j], vias[j]["y"]))
+            j = min(js, key=lambda j: lin[j].distance(Point(p))); t_ = lin[j].project(Point(p)); return float(alt(p[0], p[1]) if abs(float(np.interp(t_, ACU[j], off[j]))) < .02 else np.interp(t_, ACU[j], vias[j]["y"]))
         def fila(t):
             s_ = total - t if rev else t; c = eje.interpolate(s_); a, b = eje.interpolate(max(0.0, s_ - .6)), eje.interpolate(min(total, s_ + .6)); d = math.hypot(b.x - a.x, b.y - a.y) or 1; nx, nz = -(b.y - a.y) / d, (b.x - a.x) / d
             x, y = (c.x - nx * h_, c.y - nz * h_), (c.x + nx * h_, c.y + nz * h_); g = [q for q in lineas(LineString([x, y]).difference(M)) if q.length > .02]; yo_ = float(np.interp(s_, l, v["y"]))
@@ -1635,6 +1635,9 @@ def tesela(tij):
                 return None
             g = max(g, key=lambda q: q.length); e0, e1 = g.coords[0], g.coords[-1]
             return s_, yo_, e0, e1, g.length < 2 * h_ - .05, ((e1 if math.dist(e0, x) < .05 else e0) if g.length < 2 * h_ - .05 else None)
+        def entera(t):
+            s_ = total - t if rev else t; c = eje.interpolate(s_); a, b = eje.interpolate(max(0.0, s_ - .6)), eje.interpolate(min(total, s_ + .6)); d = math.hypot(b.x - a.x, b.y - a.y) or 1; nx, nz = -(b.y - a.y) / d, (b.x - a.x) / d
+            return (c.x - nx * h_, c.y - nz * h_), (c.x + nx * h_, c.y + nz * h_), (c.x, c.y)
         filas, t, tope_ = [], .5, min(total * .6, 55.0)
         while t < tope_ and fila(t) is None:
             t += .5
@@ -1643,7 +1646,7 @@ def tesela(tij):
         a, b = t - .5, t
         for _ in range(6):
             m = (a + b) / 2; a, b = (m, b) if fila(m) is None else (a, m)
-        t = b; suelta = None; dy = 0.0
+        t = b; suelta = None; dy = 0.0; e_ = entera(max(.3, t - 3.0)); solera = [[manda(e_[2]) - .07, e_[0], e_[1]]]
         while t < tope_:
             f_ = fila(t)
             if f_ is None:
@@ -1657,14 +1660,17 @@ def tesela(tij):
             if abs(y - f_[1]) > 1.9:
                 return None
             filas.append([f_[0], y, f_[2], f_[3]])
+            if f_[4] or suelta == t:
+                e_ = entera(t); solera.append([y - .07, e_[0], e_[1]])
             if suelta is not None and t - suelta >= 18:
                 break
             t += 2.0
         if len(filas) < 3 or suelta is None:
             return None
+        SOL.setdefault(i, []).append(solera)          # por debajo de la unión, para que no quede ninguna cuña abierta
         return filas
 
-    EMB = {}
+    EMB, SOL = {}, {}
     for i, v in vs.items():
         o = off[i]
         if v["k"] < 7 and not v["tunel"] and any(o) and min(o) > -.4:
@@ -1801,6 +1807,11 @@ def tesela(tij):
             for cabo, em in EMB.get(i, ()):
                 ult = em[-1][0]; quita.append((0.0, ult) if cabo == 0 else (ult, float(ACU[i][-1]))); est_["embocaduras"] += 1
                 FI = [f_ for f_ in FI if not quita[-1][0] - .01 <= f_[0] <= quita[-1][1] + .01] + [f_[:4] + [float(np.interp(f_[0], ACU[i], o)) or .01] for f_ in em]; FI.sort(key=lambda f_: f_[0])
+            for q in SOL.get(i, ()):
+                for (y0_, a0_, b0_), (y1_, a1_, b1_) in zip(q, q[1:]):
+                    c = clave((a0_[0] + b1_[0]) / 2, (a0_[1] + b1_[1]) / 2)
+                    if mio(c):
+                        cel[c]["e"].append([1, round(y0_, 2), round(y1_, 2)] + [round(w_, 2) for p_ in (a0_, b0_, a1_, b1_) for w_ in (p_[0] - c[0] * CELDA, p_[1] - c[1] * CELDA)])
             base_ = not quita
             for k in range(len(FI) - 1):
                 if base_ and o[k] == 0 and o[k + 1] == 0 or not base_ and FI[k][4] == 0 and FI[k + 1][4] == 0:

@@ -1004,6 +1004,14 @@ func paseo() -> void:
 			ex_en = [p.round(), m.hud.calle, lim]
 		if c.vel < 0.5:
 			quieto += 1.0 / 60.0
+			if OS.has_environment("VER") and i % 300 == 0 and quieto > 18.0:
+				print("   parado ", snappedf(quieto, 1), " s en ", p.round(), " ", m.hud.calle, " por ", m.paseo.motivo, " libre ", snappedf(m.paseo._libre, 0.1), " aparta ", m.paseo.piloto._aparta, " aguarda ", m.paseo.piloto._aguarda)
+				for x in m.transporte.buses:
+					if x.rec and x.global_position.distance_to(c.global_position) < 40.0:
+						print("      bus en ", c.to_local(x.global_position).round(), " v ", snappedf(x.rapidez, 0.1), " libre ", snappedf(x.get_meta("libre", 0.0), 0.1), " quieto ", snappedf(x.quieto, 1), " adelanta ", x.adelanta, " aturdido ", x.aturdido, " falta ", snappedf(x.rec.donde(x.perfil, m.transporte._tiempo(x, Lineas.fijo)) - x.s, 1), " rumbo ", snappedf(wrapf(x.rotation.y - c.rumbo, -PI, PI), 0.1))
+				for x in m.trafico.moviles:
+					if x.via >= 0 and x.global_position.distance_to(c.global_position) < 25.0:
+						print("      coche en ", c.to_local(x.global_position).round(), " v ", snappedf(x.rapidez, 0.1), " quieto ", snappedf(x.quieto, 1), " rumbo ", snappedf(wrapf(x.rumbo - c.rumbo, -PI, PI), 0.1))
 			motivos[m.paseo.motivo] = motivos.get(m.paseo.motivo, 0) + 1
 			if quieto > peor:
 				peor = quieto
@@ -1026,12 +1034,17 @@ func paseo() -> void:
 			if x.via >= 0:
 				antes[x] = [m.mundo.a_absoluta(x.position), x.via]
 				if x.sig >= 0 and i % 30 == 0:
-					var g: Dictionary = m.grafo.cercana(m.mundo.a_absoluta(x.position), Vector3.ZERO, 30.0, 6)
-					if not g.is_empty():
-						var w: float = Vector2(g["punto"].x - m.mundo.a_absoluta(x.position).x, g["punto"].z - m.mundo.a_absoluta(x.position).z).length() - m.grafo.ancho[g["arista"]] * 0.5
-						if w > fuera:
-							fuera = w
-							fuera_en = [m.mundo.a_absoluta(x.position).round(), m.grafo.nodos[m.grafo.extremo(x.via, true)].round(), snappedf(x.s, 0.1), snappedf(m.grafo.largo(x.via), 0.1), snappedf(x.giro, 0.01), snappedf(x.giro_p, 0.01), snappedf(x.desvio.length(), 0.1), snappedf(x.medio, 0.1)]
+					var a2: Vector3 = m.mundo.a_absoluta(x.position)
+					# contra su propia calle y las dos del giro: la más cercana puede ser otra paralela
+					var w := INF
+					for v in [x.via, x.sig, x.previa]:
+						if v >= 0:
+							var u: Vector3 = m.grafo.nodos[m.grafo.extremo(v, false)]
+							var z: Vector3 = m.grafo.nodos[m.grafo.extremo(v, true)]
+							w = minf(w, Geometry2D.get_closest_point_to_segment(Vector2(a2.x, a2.z), Vector2(u.x, u.z), Vector2(z.x, z.z)).distance_to(Vector2(a2.x, a2.z)) - m.grafo.ancho[v >> 1] * 0.5)
+					if w > fuera:
+						fuera = w
+						fuera_en = [a2.round(), snappedf(x.s, 0.1), snappedf(m.grafo.largo(x.via), 0.1), snappedf(x.giro, 0.01), snappedf(x.giro_p, 0.01), snappedf(x.desvio.length(), 0.1), snappedf(x.medio, 0.1)]
 			else:
 				antes.erase(x)
 		if i % 600 == 599:

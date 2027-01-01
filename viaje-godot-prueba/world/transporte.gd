@@ -313,7 +313,8 @@ func _mover_bus(x: Bus, yo: Vector3, t: float, dt: float) -> void:
 		_retirar_bus(x)
 		return
 	# persigue su sitio en el horario; si se ha quedado atrás recupera sin correr de más
-	var falta := x.rec.donde(x.perfil, d) - x.s
+	# (en la última parada el sitio es el final: si no, creería que aún avanza y nadie lo rebasaría)
+	var falta := minf(x.rec.donde(x.perfil, d), x.rec.largo - 5.0) - x.s
 	if d < -60.0 or absf(falta) > 600.0 and not x.adelanta:      # cambió la hora del teléfono, o lleva mucho rato atascado
 		_retirar_bus(x)
 		return
