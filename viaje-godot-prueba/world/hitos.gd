@@ -47,8 +47,42 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 			_muralla(h["muralla"])
 		elif h["id"] == "acueducto":
 			_acueducto(h["linea"])
+		elif (h["id"] as String).begins_with("x_"):
+			_propio(h)
 		elif (h["id"] as String).begins_with("m_"):
 			_menor(h)
+
+# Edificios famosos con modelo propio sobre su planta real: [frente, fondo, distancia, cajas de choque en proporción].
+const PROPIOS := {
+	"atarazanas": [42.0, 52.0, 1500.0, []], "ayuntamiento": [62.0, 46.0, 2500.0, []], "pompidou": [20.0, 20.0, 1500.0, []], "colomares": [26.0, 30.0, 2000.0, []],
+	# el graderío choca; el patio de la escena queda abierto
+	"teatro_romano": [62.0, 40.0, 900.0, [[Vector3(0, 3, 0.15), Vector3(0.96, 8, 0.68)]]]}
+
+func _propio(h: Dictionary) -> void:
+	var id: String = (h["id"] as String).substr(2)
+	if not PROPIOS.has(id):
+		return
+	var d: Array = PROPIOS[id]
+	var ex := clampf(h["corto"] / d[0], 0.55, 1.6)
+	var ez := clampf(h["largo"] / d[1], 0.55, 1.6)
+	var n := _pieza(id)
+	n.transform = Transform3D(Basis(Vector3.UP, h["giro"]).scaled_local(Vector3(ex, 1, ez)), Vector3(h["x"], h["y"] - 0.15, h["z"]))
+	n.visibility_range_end = d[2]
+	add_child(n)
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.collision_mask = 0
+	b.position = Vector3(h["x"], h["y"], h["z"])
+	b.rotation.y = h["giro"]
+	var cajas: Array = d[3] if not d[3].is_empty() else [[Vector3(0, 8, 0), Vector3(0.97, 18, 0.97)]]
+	for q in cajas:
+		var s := BoxShape3D.new()
+		s.size = (q[1] as Vector3) * Vector3(d[0] * ex, 1, d[1] * ez)
+		var f := CollisionShape3D.new()
+		f.shape = s
+		f.position = (q[0] as Vector3) * Vector3(d[0] * ex, 1, d[1] * ez)
+		b.add_child(f)
+	add_child(b)
 
 # Monumentos pequeños que en el mapa son solo un punto: un modelo de su tipo, orientado a la calle.
 # tipo -> [pieza, distancia a la que se ve, cajas de choque [centro, tamaño]]

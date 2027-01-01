@@ -1,0 +1,8 @@
+# Ferri, 120 x 20 m, proa a -Y, línea de flotación en z=0
+def b(m) = m | mat("blanco", color=(0.74,0.75,0.76))
+casco = [extrude2d([(-9.5,-48),(0,-62),(9.5,-48),(10,-30),(10,58),(-10,58),(-10,-30)], -3, 7, plane="xy")] | mat("azul", color=(0.06,0.12,0.26))
+cubierta = b([box(18.5,92,4, at=(0,6,9)), box(17.5,78,3.4, at=(0,8,12.7)), box(16,56,3.2, at=(0,4,16)), box(19.5,9,3.2, at=(0,-30,15.8))])
+luces1 = [box(18.7,86,0.9, at=(0,6,9.6)), box(17.7,72,0.9, at=(0,8,13.1)), box(16.2,50,0.8, at=(0,4,16.3))] | mat("head", color=(1.0,0.80,0.50))
+chimenea = [box(5,9,8, at=(0,30,20.5))] | mat("rojo", color=(0.50,0.05,0.05))
+mastil = b([cyl(0.35,9, segs=6, at=(0,-28,21.5))])
+botes = [box(1.6,7,1.6, at=(s*9.4,y,13.2)) for s in [-1,1] for y in [-12,0,12,24]] | mat("naranja", color=(0.75,0.28,0.04))

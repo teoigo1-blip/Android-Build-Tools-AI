@@ -57,7 +57,7 @@ void fragment() {
 		}
 		float cosv = 1.0 - abs(dot(v, nor));
 		float f = 0.09 + 0.75 * cosv * cosv * cosv * cosv;
-		vec3 refl = textureLod(cubo, reflect(v, nor), 1.0).rgb * f;
+		vec3 refl = reflejo(textureLod(cubo, reflect(v, nor), 1.0).rgb, reflect(v, nor)) * f;
 		bool tienda = baja && capa > 5.5 && capa < 8.5;
 		vec3 dentro;
 		if (tienda) {
@@ -85,9 +85,12 @@ void fragment() {
 			dentro = t.rgb * tono * step(0.66, az2) * (0.35 + 0.65 * azar(id * 1.7 + s));
 		}
 		c = mix(c, vec3(0.012, 0.016, 0.026), t.a);
+		// de día los interiores quedan oscuros detrás del cristal; los escaparates siguen viéndose
+		dentro *= mix(1.0, tienda ? 0.75 : 0.06, dia);
+		if (!tienda) dentro *= mix(0.25, 1.0, max(luces, dia));
 		emite = (dentro + refl) * t.a;
 	}
-	vec3 monumental = foco ? vec3(1.0, 0.78, 0.50) * (0.28 + 1.25 * exp(-alto / 13.0)) * (0.65 + 0.35 * abs(dot(nor, vec3(0.8, 0.0, 0.6)))) : vec3(0.0);
+	vec3 monumental = foco ? luces * vec3(1.0, 0.78, 0.50) * (0.28 + 1.25 * exp(-alto / 13.0)) * (0.65 + 0.35 * abs(dot(nor, vec3(0.8, 0.0, 0.6)))) : vec3(0.0);
 	float bajos = calle * exp(-max(alto - 3.4, 0.0) * 0.6) * 0.06;
-	ALBEDO = emite + c * (ambiente(nor) * 0.95 + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + monumental + faros(mun, nor));
+	ALBEDO = emite + c * (ambiente_g(nor, 0.95) + SODIO * luz * 2.5 * clamp(1.15 - alto / 10.0, 0.0, 1.0) + bajos + monumental + faros(mun, nor));
 }

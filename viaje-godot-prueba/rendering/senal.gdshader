@@ -13,7 +13,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 n = FRONT_FACING ? nor : -nor;
-	vec3 luz = ambiente(n) * 1.5 + SODIO * dat.x * 1.1;
+	vec3 luz = ambiente_g(n, 1.5) + SODIO * dat.x * 1.1;
 	if (UV.x < -0.5) ALBEDO = vec3(0.17, 0.17, 0.18) * (luz + faros(mun, n));
 	else {
 		float f = floor(dat.y * 32.0 + 0.5);

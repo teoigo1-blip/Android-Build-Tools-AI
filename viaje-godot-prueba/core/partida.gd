@@ -7,7 +7,7 @@ const RUTA := "user://partida.json"
 const INICIAL := 12000
 const AJUSTES := {"control": "flechas", "sensibilidad": 1.0, "autogas": false, "ayuda": 1, "bordillos": true, "vibracion": true, "voz": true,
 	"vol_motor": 0.8, "vol_efectos": 0.9, "vol_musica": 0.55, "pista": 0, "trafico": 1, "policia": true, "semaforos": true,
-	"clima": "auto", "calidad": "auto", "ver_fps": true, "todo_gratis": false, "danos": true}
+	"clima": "auto", "hora": "auto", "vista": 0, "espejo": true, "retos": true, "calidad": "auto", "ver_fps": true, "todo_gratis": false, "danos": true}
 const MAX_CARRERAS := 20
 
 var ruta := RUTA
@@ -18,6 +18,8 @@ var ajustes := AJUSTES.duplicate()
 var marcas := {}                 # id de carrera -> mejor tiempo
 var carreras: Array = []         # carreras creadas por el jugador
 var victorias := 0
+var historia := {}               # "capítulo:prueba" -> true
+var retos := {}                  # id -> [mejor marca, estrellas]
 var logros := {}                 # id -> true
 var vistos := {}                 # monumento -> población
 var cuentas := {}                # lo que miden los logros: nombre -> número, o Dictionary con lo ya contado
@@ -36,6 +38,8 @@ func cargar() -> void:
 	comprados = {}
 	marcas = {}
 	carreras = []
+	historia = {}
+	retos = {}
 	logros = {}
 	vistos = {}
 	cuentas = {}
@@ -55,6 +59,13 @@ func cargar() -> void:
 	if d.get("comprados") is Array:
 		for x in d["comprados"]:
 			comprados[str(x)] = true
+	if d.get("historia") is Array:
+		for x in d["historia"]:
+			historia[str(x)] = true
+	if d.get("retos") is Dictionary:
+		for k in d["retos"]:
+			if d["retos"][k] is Array and d["retos"][k].size() == 2:
+				retos[k] = [float(d["retos"][k][0]), int(d["retos"][k][1])]
 	if d.get("logros") is Array:
 		for x in d["logros"]:
 			logros[str(x)] = true
@@ -91,7 +102,7 @@ func guardar() -> void:
 	if f == null:
 		return
 	nueva = false
-	f.store_string(JSON.stringify({"dinero": dinero, "rep": rep, "victorias": victorias, "nombre": nombre, "comprados": comprados.keys(), "logros": logros.keys(), "vistos": vistos, "cuentas": cuentas, "marcas": marcas, "carreras": carreras, "ajustes": ajustes}))
+	f.store_string(JSON.stringify({"dinero": dinero, "rep": rep, "victorias": victorias, "nombre": nombre, "comprados": comprados.keys(), "historia": historia.keys(), "retos": retos, "logros": logros.keys(), "vistos": vistos, "cuentas": cuentas, "marcas": marcas, "carreras": carreras, "ajustes": ajustes}))
 
 # ---- cuentas de los logros: cambian a cada momento, así que se guardan de vez en cuando
 func _process(dt: float) -> void:

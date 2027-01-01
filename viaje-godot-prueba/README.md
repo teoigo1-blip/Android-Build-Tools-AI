@@ -1,6 +1,6 @@
 # Málaga Nocturna (Godot 4.7)
 
-Conducción arcade nocturna por la provincia de Málaga, con calles y edificios de OpenStreetMap y relieve del IGN.
+Conducción arcade, de noche y de día, por la provincia de Málaga, con calles y edificios de OpenStreetMap y relieve del IGN.
 Tabla de control, contratos y parámetros: `docs/CONTRATOS.md`. APK: workflow **Viaje Godot (prueba)**.
 
 - `herramientas/geo/` genera los paquetes por zona (workflow **Viaje Godot (datos de Málaga)**).

@@ -92,6 +92,6 @@ void fragment() {
 	}
 	c = mix(c, vec3(0.80, 0.82, 0.80), r * dentro * (tipo.x > 1.5 && tipo.x < 2.5 ? 0.45 : 0.88));
 	// focos: luz blanca pareja, algo más viva hacia las bandas, donde están los mástiles
-	vec3 foco = vec3(1.02, 1.08, 1.12) * tipo.y * (1.55 + 0.55 * smoothstep(0.2, 1.0, p.y / semi.y) - 0.35 * smoothstep(0.6, 1.0, p.x / semi.x));
-	ALBEDO = c * (ambiente(nor) * 1.3 + foco + faros(mun, nor));
+	vec3 foco = vec3(1.02, 1.08, 1.12) * tipo.y * luces * (1.55 + 0.55 * smoothstep(0.2, 1.0, p.y / semi.y) - 0.35 * smoothstep(0.6, 1.0, p.x / semi.x));
+	ALBEDO = c * (ambiente_g(nor, 1.3) + foco + faros(mun, nor));
 }

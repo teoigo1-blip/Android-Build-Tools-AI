@@ -84,8 +84,8 @@ void fragment() {
 	float x = 1.0 - cosv;
 	float f = 0.055 + 0.945 * x * x * x * x * x;
 	vec3 r = reflect(v, n);
-	vec3 nitido = textureLod(cubo, r, 0.0).rgb;
-	vec3 difuso = textureLod(cubo, r, 4.5).rgb;
+	vec3 nitido = reflejo(textureLod(cubo, r, 0.0).rgb, r);
+	vec3 difuso = reflejo(textureLod(cubo, r, 4.5).rgb, r) * mix(1.0, 0.45, dia);
 	float brilla = azar(floor(loc.xy * 700.0) + floor(loc.z * 700.0)) * smoothstep(7.0, 2.0, -VERTEX.z) * escamas;
 	// el borde se oscurece hacia el tono complementario: da volumen al color plano (amarillos, blancos)
 	vec3 tono = base * mix(0.42, 1.0, pow(cosv, 0.7)) * (0.94 + 0.12 * brilla);

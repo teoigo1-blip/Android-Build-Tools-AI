@@ -39,7 +39,9 @@ var lugares := Lugares.new()
 var policia := Policia.new()
 var semaforos := Semaforos.new()
 var clima := Clima.new()
+var noche := Noche.new()
 var hitos := Hitos.new()
+var vida := Vida.new()
 var sonido := Sonido.new()
 var red := Red.new()
 var menu := Menu.new()
@@ -48,6 +50,13 @@ var ayuda := Ayuda.new()
 var acera := Acera.new()
 var extras := {}
 var logros := Logros.new()
+var historia := Historia.new()
+var retos := Retos.new()
+var encargos := Encargos.new()
+var piques := Piques.new()
+var foto := ModoFoto.new()
+var mando := Mando.new()
+var _apuesta := 0               # pique en marcha
 var monumentos := Monumentos.new()
 var _clase := 4                  # clase de la calle en la que está el coche
 var conductor := Callable()      # las pruebas automáticas conducen por aquí
@@ -67,7 +76,6 @@ func _ready() -> void:
 	var capa := CanvasLayer.new()
 	capa.add_child(_carga)
 	add_child(capa)
-	var noche := Noche.new()
 	add_child(noche)
 	add_child(calidad)
 	calidad.preparar(noche.e)
@@ -81,6 +89,8 @@ func _ready() -> void:
 	mundo.preparar(almacen)
 	add_child(horizonte)
 	horizonte.preparar()
+	noche.horizonte = horizonte
+	noche.aplicar(noche.hora)
 	add_child(descargas)
 	descargas.almacen = almacen
 	descargas.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -103,10 +113,13 @@ func _ready() -> void:
 		await get_tree().process_frame
 	add_child(vfx)
 	vfx.preparar(coche)
+	camara.visual = visual
 	camara.preparar(coche)
+	camara.poner_vista(Partida.ajustes["vista"])
 	add_child(hud)
 	hud.preparar(coche, grafo, mundo)
 	hud.pulsado.connect(_al_pulsar)
+	hud.mirado.connect(camara.mirar)
 	hud.calidad = calidad
 	hud.guia = guia
 	hud.carrera = carrera
@@ -118,12 +131,29 @@ func _ready() -> void:
 	semaforos.preparar(mundo, extras.get("semaforos", []))
 	add_child(hitos)
 	hitos.preparar(mundo, extras.get("hitos", []))
+	add_child(vida)
+	vida.preparar(coche, mundo, extras.get("tren", []))
 	add_child(clima)
 	clima.preparar(noche.e)
 	add_child(lugares)
 	lugares.preparar(mundo, grafo, coche, extras)
 	add_child(policia)
 	policia.preparar(coche, mundo, grafo)
+	add_child(retos)
+	retos.preparar(mundo, grafo, coche)
+	add_child(piques)
+	piques.preparar(mundo, grafo, coche, garaje.catalogo)
+	encargos.grafo = grafo
+	encargos.mundo = mundo
+	encargos.coche = coche
+	encargos.policia = policia
+	add_child(encargos)
+	historia.grafo = grafo
+	historia.almacen = almacen
+	foto.camara = camara
+	foto.noche = noche
+	add_child(foto)
+	foto.cerrado.connect(func(): hud.visible = true)
 	add_child(sonido)
 	sonido.preparar(coche)
 	add_child(garaje)
@@ -145,7 +175,13 @@ func _ready() -> void:
 	logros.coche = coche
 	monumentos.preparar(extras.get("monumentos", []))
 	add_child(menu)
+	mando.principal = self
+	mando.pantallas = [menu, garaje, mapa_ui, foto]
+	add_child(mando)
 	menu.monumentos = monumentos
+	menu.historia = historia
+	menu.encargos = encargos
+	menu.retos = retos
 	menu.grafo = grafo
 	menu.lugares = lugares
 	menu.red = red
@@ -227,7 +263,15 @@ func _al_pulsar(a: String) -> void:
 		"menú":
 			abrir_menu("inicio")
 		"entrar":
-			_entrar()
+			if hud.lugar == "p":
+				_aceptar_pique()
+			else:
+				_entrar()
+		"vista":
+			camara.poner_vista(camara.vista + 1)
+			Partida.ajustes["vista"] = camara.vista
+			Partida.guardar()
+			hud.avisar("Cámara: " + CamaraPersecucion.VISTAS[camara.vista], 1.2)
 		"volver":
 			if carrera.corriendo():
 				carrera.volver()
@@ -292,6 +336,8 @@ func _conectar_juego() -> void:
 			Input.vibrate_handheld(clampi(int(f * 6.0), 15, 140), clampf(f / 20.0, 0.15, 1.0))
 		if not borde:
 			carrera.golpe()
+			if f > 3.0 and not automatico:
+				encargos.golpe()
 			if Partida.ajustes["danos"]:
 				visual.abollar(p, f))
 	lugares.en_lugar.connect(func(t, s):
@@ -316,6 +362,23 @@ func _conectar_juego() -> void:
 		Partida.sumar("huidas")
 		if policia.maximo >= 3:
 			Partida.sumar("huidas3"))
+	policia.escapado.connect(func(_p): encargos.huida(true))
+	policia.atrapado.connect(func(_p): encargos.huida(false))
+	piques.cerca.connect(func(p):
+		if hud.lugar in ["", "p"]:
+			hud.lugar = "p" if not p.is_empty() and not automatico else ""
+			hud.apuesta = p.get("apuesta", 0)
+			hud._distribuir()
+			if hud.lugar == "p":
+				hud.avisar("%s quiere pique con su %s" % [p["apodo"], p["coche"]], 3.0))
+	retos.logrado.connect(func(_t, t, e, n):
+		sonido.golpe("victoria" if n > 0 else "control", -6.0)
+		hud.avisar(t + "   " + "★".repeat(e) + "☆".repeat(3 - e) + ("   +" + Partida.euros(Retos.PREMIO * n) if n > 0 else ""), 3.0))
+	encargos.acabado.connect(func(bien, t, pago):
+		destino = -1
+		_ruta_gps()
+		sonido.golpe("dinero" if bien else "derrota", -3.0)
+		hud.avisar(t + ("   +" + Partida.euros(pago) if bien else ""), 4.0))
 	policia.respetada.connect(func(): Partida.sumar("respeto"))
 	logros.conseguido.connect(func(_l): sonido.golpe("logro", -2.0))
 	monumentos.descubierto.connect(func(m):
@@ -339,6 +402,7 @@ func _jugar() -> void:
 	sonido.callado = false
 	if automatico and not prueba.activa:
 		automatico = false
+		_aplicar_ajustes.call_deferred()
 	hud.tocado = false
 
 func abrir_menu(p: String, dato: Variant = null) -> void:
@@ -367,6 +431,29 @@ func _al_elegir(que: String, dato: Variant) -> void:
 		"mapa":
 			hud.bloqueado = true
 			mapa_ui.abrir()
+		"historia":
+			var h := historia.preparar(dato[0], dato[1])
+			if h.is_empty():
+				hud.avisar("No hay calles cargadas para esa prueba", 4.0)
+				return
+			_correr(h[0], h[1])
+			if dato[1] == 3:
+				hud.avisar(Historia.CAPS[dato[0]]["reto"], 5.0)
+			else:
+				hud.avisar(historia.objetivo(dato[0], dato[1]), 5.0)
+		"encargo":
+			if destino >= 0 and dato["tipo"] != "huida":
+				destino = -1
+			encargos.aceptar(dato)
+			if dato["tipo"] != "huida":
+				_ir_a(dato["calle"], dato["p"].x, dato["p"].z)
+			hud.avisar(dato["texto"], 5.0)
+		"dejar_encargo":
+			encargos.cancelar()
+			_ir_a("", 0, 0)
+		"foto":
+			hud.visible = false
+			foto.abrir()
 		"ir":
 			_ir_a((dato[0] as String).left(30), dato[2], dato[3])
 		"fps":
@@ -386,6 +473,12 @@ func _al_elegir(que: String, dato: Variant) -> void:
 
 func _correr(def: Dictionary, op: Dictionary) -> void:
 	automatico = false
+	encargos.cancelar()
+	piques.retirar()
+	if def.get("id", "") != "pique":
+		_apuesta = 0
+	if not str(def.get("id", "")).begins_with("h_"):
+		historia.actual = []
 	garaje.visible = false
 	hud.bloqueado = false
 	menu.visible = false
@@ -409,6 +502,8 @@ func _correr(def: Dictionary, op: Dictionary) -> void:
 	_aplicar_ajustes()
 
 func _dejar_carrera() -> void:
+	historia.actual = []
+	_apuesta = 0
 	carrera.abandonar()
 	hud.mapa.ruta = PackedVector3Array()
 	lugares.visibles = true
@@ -419,12 +514,40 @@ func _al_terminar(d: Dictionary) -> void:
 	if red.activa():
 		Partida.sumar("wifi")
 	red.he_acabado(d["tiempo"])
-	sonido.golpe("victoria" if d["puesto"] == 1 else "derrota")
+	var h := historia.acabar(d)
+	if not h.is_empty():
+		d["historia"] = h
+		_contar_coches()
+	if _apuesta > 0:
+		var gana: bool = d["puesto"] == 1
+		Partida.ganar(_apuesta if gana else -mini(_apuesta, Partida.dinero), "Pique", 15 if gana else 0)
+		d["historia"] = {"bien": gana, "texto": "Te llevas la apuesta:  +" + Partida.euros(_apuesta) if gana else "Pierdes la apuesta:  -" + Partida.euros(_apuesta)}
+		if gana:
+			Partida.sumar("piques")
+		_apuesta = 0
+	sonido.golpe("victoria" if (d["puesto"] == 1 if h.is_empty() else h["bien"]) else "derrota")
 	hud.soltar()
 	hud.grande("META", 1.6)
 	await get_tree().create_timer(2.2).timeout
 	if carrera.estado == Carrera.FIN:
 		abrir_menu("resultado", d)
+
+func _aceptar_pique() -> void:
+	var p := piques.actual
+	if p.is_empty():
+		return
+	if policia.nivel > 0:
+		hud.avisar("Con la policía detrás, mejor no", 2.5)
+		return
+	var q := piques.carrera(mundo.a_absoluta(coche.global_position))
+	if q.is_empty():
+		hud.avisar("Aquí no hay calle para correr", 3.0)
+		return
+	var n: int = mini(p["apuesta"], Partida.dinero)
+	hud.lugar = ""
+	hud.soltar()
+	_correr(q[0], q[1])
+	_apuesta = n
 
 func _entrar() -> void:
 	var l := lugares.actual
@@ -477,6 +600,8 @@ func _aplicar_ajustes() -> void:
 	coche.con_bordillo = a["bordillos"]
 	ayuda.nivel = a["ayuda"]
 	hud.ver_fps = a["ver_fps"]
+	if camara.coche and camara.vista != a["vista"]:
+		camara.poner_vista(a["vista"])
 	calidad.modo(a["calidad"])
 	var corre := carrera.activa()
 	trafico.maximo = [0, 9, Trafico.N][a["trafico"]]
@@ -485,6 +610,8 @@ func _aplicar_ajustes() -> void:
 		trafico.retirar_todos()
 	semaforos.activos = a["semaforos"]
 	policia.activa = a["policia"] and not corre and not red.activa()
+	retos.activos = not corre and a["retos"]
+	piques.activos = not corre and not red.activa() and not automatico and a["retos"]
 	if not a["danos"]:
 		visual.reparar()
 	hud._distribuir()
@@ -529,6 +656,7 @@ func _adoptar_grafo() -> void:
 	trafico.retirar_todos()
 	grafo.adoptar(_grafo_nuevo)
 	lugares.olvidar()
+	retos.olvidar()
 	_grafo_nuevo = null
 	if automatico:
 		piloto.nueva(ruta_a(1, true))
@@ -599,8 +727,10 @@ func _physics_process(dt: float) -> void:
 		return
 	policia.limite = hud.limite
 	ayuda.locales = lugares.locales
+	hud.mision = encargos.texto() if encargos.activo() else retos.texto
 	coche.agarre_suelo = 1.0 - 0.17 * clima.fuerza
 	sonido.lluvia = clima.fuerza
+	clima.densidad = noche.niebla
 	for r in carrera.rivales:
 		r.agarre_suelo = coche.agarre_suelo
 	if automatico:
@@ -710,6 +840,10 @@ func _iconos(p: Vector3) -> void:
 		for m in monumentos.cerca(p, 235.0):
 			if not Partida.vistos.has(Monumentos.clave(m)):
 				l.append([Vector3(m[2], p.y, m[3]), Color(0.86, 0.45, 1.0), 2.6])
+		for q in retos.cerca(p, 250.0) if retos.activos else []:
+			l.append([q["p"], Retos.COLOR[q["tipo"]], 3.4])
+		if piques._r:
+			l.append([piques.donde(), Color(1, 1, 1)])
 		for q in policia.patrullas:
 			l.append([mundo.a_absoluta(q.global_position), Color(0.3, 0.45, 1.0)])
 	for id in red.jugadores:
@@ -734,7 +868,9 @@ func _notification(que: int) -> void:
 	if not listo:
 		return
 	if que == NOTIFICATION_WM_GO_BACK_REQUEST:      # botón atrás del móvil
-		if garaje.visible:
+		if foto.visible:
+			foto.cerrar()
+		elif garaje.visible:
 			garaje.cerrar()
 		elif mapa_ui.visible:
 			mapa_ui.cerrar()

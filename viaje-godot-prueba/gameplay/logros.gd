@@ -15,6 +15,15 @@ const LISTA := [
 	["gana1", "Primero", "Gana una carrera", "victorias", 1, 800],
 	["gana10", "Dueño de la noche", "Gana 10 carreras", "victorias", 10, 5000],
 	["gana50", "Leyenda de Málaga", "Gana 50 carreras", "victorias", 50, 20000],
+	["jefe1", "Llaves en la mano", "Gana a un jefe en la historia", "jefes", 1, 1500],
+	["jefe4", "Rey de Málaga", "Gana a los cuatro jefes de la capital", "jefes", 4, 6000],
+	["jefe9", "La noche es tuya", "Gana a La Reina y completa la historia", "jefes", 9, 50000],
+	["pique5", "Con ganas de gresca", "Gana 5 piques", "piques", 5, 1500],
+	["encargo1", "Recadero", "Completa un encargo", "encargos", 1, 400],
+	["encargo20", "De confianza", "Completa 20 encargos", "encargos", 20, 6000],
+	["retos10", "Cazaestrellas", "Consigue 10 estrellas en los retos", "estrellas", 10, 1200],
+	["retos60", "Constelación", "Consigue 60 estrellas en los retos", "estrellas", 60, 9000],
+	["foto", "Sonríe", "Guarda una foto", "fotos", 1, 300],
 	["crea", "Trazado propio", "Crea una carrera en el mapa", "creadas", 1, 500],
 	["wifi", "En compañía", "Corre con alguien por wifi", "wifi", 1, 1500],
 	["patrulla10", "Buen ciudadano", "Pasa 10 veces junto a una patrulla sin que te siga", "respeto", 10, 1000],
@@ -68,6 +77,12 @@ static func valor(l: Array) -> float:
 	var k: String = l[3]
 	match k:
 		"victorias": return Partida.victorias
+		"jefes": return Historia.completos()
+		"estrellas":
+			var n := 0
+			for q in Partida.retos:
+				n += int(Partida.retos[q][1])
+			return n
 		"dinero": return Partida.dinero
 		"monumentos": return Partida.vistos.size()
 		"pueblos":

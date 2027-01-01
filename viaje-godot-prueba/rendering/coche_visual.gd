@@ -38,6 +38,11 @@ var _radio := 0.335
 var _rueda := 0.0
 var _freno := 0.0
 var _luz := 0.4
+var _baja := 0.0
+var _tubos: Node3D
+var _rotulo: Label3D
+var _giro_llanta := 0.0
+var interior: Interior           # solo el del jugador
 
 func preparar(c: CocheArcade, m: GestorCeldas) -> void:
 	coche = c
@@ -95,6 +100,8 @@ func poner(f: Dictionary) -> bool:
 		partes["raiz"].queue_free()
 	_llamas.clear()
 	_aleron = null
+	_tubos = null
+	_rotulo = null
 	partes = p
 	ficha = f
 	chasis.add_child(p["raiz"])
@@ -108,6 +115,13 @@ func poner(f: Dictionary) -> bool:
 	(_neon_suelo.mesh as PlaneMesh).size = Vector2(c.size.x + 1.35, c.size.z + 1.35)
 	_neon_mat.set_shader_parameter("tam", Vector2(c.size.x + 1.35, c.size.z + 1.35))
 	_faros_suelo.position.z = c.end.z + 7.4
+	if propio and interior == null:
+		interior = Interior.new()
+		interior.visible = false
+		chasis.add_child(interior)
+	if interior:
+		interior.montar(coche, c, _negro, _carbono, _pintura)
+		por_dentro(interior.visible)
 	_radio = 0.335
 	if p["ruedas"].size() == 4:
 		var w: Array = p["ruedas"]
@@ -127,6 +141,11 @@ func poner(f: Dictionary) -> bool:
 			p["anclas"][n].add_child(mi)
 			_llamas.append(mi)
 	return true
+
+# Vista interior: se enseña el habitáculo y se esconde la carrocería.
+func por_dentro(si: bool) -> void:
+	interior.visible = si
+	partes["raiz"].visible = not si
 
 const MAX_GOLPES := 8
 # Abolla la chapa alrededor de un punto (coordenadas del mundo). El golpe más flojo deja sitio al nuevo.
@@ -192,6 +211,7 @@ func aplicar(t: Dictionary) -> void:
 		RenderingServer.global_shader_parameter_set("neon_color", Vector3(nc.r, nc.g, nc.b))
 	if hay:
 		_neon_mat.set_shader_parameter("color", Color(t["neon"]))
+	_detalles(t)
 	if _aleron:
 		_aleron.queue_free()
 		_aleron = null
@@ -205,9 +225,83 @@ func aplicar(t: Dictionary) -> void:
 				var r := FabricaCoches.rol(m.mesh.surface_get_material(s).resource_name)
 				m.set_surface_override_material(s, _pintura if r == "body" else (_carbono if r == "carbon" else _negro))
 
+const LUNAS := {"": Color(0.010, 0.014, 0.020), "espejo": Color(0.30, 0.33, 0.37), "azul": Color(0.006, 0.040, 0.13), "ambar": Color(0.15, 0.065, 0.008), "violeta": Color(0.060, 0.010, 0.11)}
+# Suspensión, escapes, lunas y matrícula.
+func _detalles(t: Dictionary) -> void:
+	_baja = [0.0, 0.025, 0.05, 0.075][t.get("altura", 0)]
+	_cristal.set_shader_parameter("color", LUNAS.get(t.get("lunas", ""), LUNAS[""]))
+	_cristal.set_shader_parameter("metal", 0.7 if t.get("lunas", "") == "espejo" else 0.0)
+	if _tubos:
+		_tubos.queue_free()
+		_tubos = null
+	var e: int = t.get("escape", 0)
+	if e > 0:
+		_tubos = Node3D.new()
+		partes["raiz"].add_child(_tubos)
+		var l: Vector3 = partes["anclas"]["Exhaust_L"].position
+		var r: Vector3 = partes["anclas"]["Exhaust_R"].position
+		var donde := []
+		match e:
+			1:
+				for o: Vector3 in [l, r]:
+					donde.append([o + Vector3(0.062, 0, 0), 0.052])
+					donde.append([o + Vector3(-0.062, 0, 0), 0.052])
+			2:
+				for x: float in [-0.075, 0.075]:
+					donde.append([Vector3(x, l.y + 0.02, minf(l.z, r.z)), 0.066])
+			3:
+				for o: Vector3 in [l, r]:
+					donde.append([o, 0.092])
+		for d in donde:
+			for q in [[1.0, 0.24, _cromo, 0.0], [0.80, 0.02, _negro, -0.122]]:
+				var c := CylinderMesh.new()
+				c.top_radius = d[1] * q[0]
+				c.bottom_radius = d[1] * q[0]
+				c.height = q[1]
+				c.radial_segments = 14
+				c.rings = 1
+				var mi := MeshInstance3D.new()
+				mi.mesh = c
+				mi.material_override = q[2]
+				mi.layers = 1 | 2
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), (d[0] as Vector3) + Vector3(0, 0, 0.02 + q[3]))
+				_tubos.add_child(mi)
+	if not propio or not partes["piezas"].has("plate"):
+		return
+	if _rotulo == null:
+		# la trasera: el extremo de atrás de las placas del modelo
+		var b := AABB()
+		var hay := false
+		for x in partes["piezas"]["plate"]:
+			var m: MeshInstance3D = x[0]
+			var v: PackedVector3Array = m.mesh.surface_get_arrays(x[1])[Mesh.ARRAY_VERTEX]
+			var tr := FabricaCoches._relativa(m, partes["raiz"])
+			for p in v:
+				var w := tr * p
+				if w.z < 0.0:
+					b = b.expand(w) if hay else AABB(w, Vector3.ZERO)
+					hay = true
+		if not hay:
+			return
+		_rotulo = Label3D.new()
+		_rotulo.font_size = 64
+		_rotulo.outline_size = 0
+		_rotulo.modulate = Color(0.03, 0.03, 0.04)
+		_rotulo.double_sided = false
+		_rotulo.position = Vector3(b.get_center().x, b.get_center().y, b.position.z - 0.006)
+		_rotulo.rotation.y = PI
+		_rotulo.set_meta("ancho", maxf(b.size.x, 0.25))
+		partes["raiz"].add_child(_rotulo)
+	var h := absi(hash(ficha.get("id", "")))
+	var txt: String = t.get("matricula", "")
+	_rotulo.text = txt if txt != "" else "%04d %s%s%s" % [h % 10000, "BCDFGHJKLMNPRSTVWXYZ"[h / 7 % 20], "BCDFGHJKLMNPRSTVWXYZ"[h / 311 % 20], "BCDFGHJKLMNPRSTVWXYZ"[h / 9973 % 20]]
+	_rotulo.pixel_size = minf(float(_rotulo.get_meta("ancho")) * 0.88 / ThemeDB.fallback_font.get_string_size(_rotulo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, 0.0016)
+
 func _physics_process(dt: float) -> void:
 	if coche == null or partes.is_empty():
 		return
+	chasis.position.y = -_baja
 	chasis.rotation = Vector3(coche.cabeceo, 0, coche.alabeo)
 	var plano := Vector3(coche.cabeceo, 0, coche.alabeo) if absf(coche.cabeceo) + absf(coche.alabeo) > 0.05 else Vector3.ZERO
 	var alza := maxf(maxf(coche.alturas[0], coche.alturas[1]), maxf(coche.alturas[2], coche.alturas[3]))
@@ -222,7 +316,7 @@ func _physics_process(dt: float) -> void:
 		var giro := -coche.giro_suave * 0.52 + (atan2(coche.desliza, maxf(coche.vel, 1.0)) * -0.7 if coche.derrapando else 0.0)
 		for k in 4:
 			w[k].basis = (Basis(Vector3.UP, clampf(giro, -0.7, 0.7)) if k < 2 else Basis()) * Basis(Vector3.RIGHT, _rueda)
-			w[k].position.y = _y_ruedas[k] + coche.alturas[k] * 0.6
+			w[k].position.y = _y_ruedas[k] + coche.alturas[k] * 0.6 + _baja
 	var t := coche.global_transform
 	if propio:
 		RenderingServer.global_shader_parameter_set("faro_pos", t * Vector3(0, 0.8, 1.6))

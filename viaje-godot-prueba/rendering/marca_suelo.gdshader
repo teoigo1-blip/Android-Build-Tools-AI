@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, fog_disabled, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color;
 void fragment() {
 	vec2 q = abs(UV * 2.0 - 1.0);

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, fog_disabled, cull_disabled, depth_draw_never, shadows_disabled;
 // Cortina de luz de los puntos de control; la meta lleva damero.
 uniform vec3 color : source_color = vec3(0.2, 0.85, 1.0);
 uniform bool meta = false;

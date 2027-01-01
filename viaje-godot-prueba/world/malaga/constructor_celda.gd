@@ -21,17 +21,75 @@ static var plantillas := []      # arrays de cada enser, leídos una vez en el h
 const RODADO := {2: Color(0.52, 0.40, 0.26, 0.12)}      # tierra pisada de los carriles
 const HORMIGON := Color(0.30, 0.30, 0.31, 0.0)
 
+# Celda: JSON comprimido + mallas y alturas en enteros de 16 bits (diferencias, un plano por byte) + textura RGBA. Ver `empaquetar` en provincia.py.
 static func leer(b: PackedByteArray) -> Dictionary:
-	if b.size() < 12:
+	if b.size() < 20:
 		return {}
 	var crudo := b.decode_u32(0)
 	var tam := b.decode_u32(4)
-	var tex := b.decode_u32(8)
-	var texto := b.slice(12, 12 + tam).decompress(crudo, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8()
-	var d: Variant = JSON.parse_string(texto)
+	var crudo2 := b.decode_u32(8)
+	var tam2 := b.decode_u32(12)
+	var tex := b.decode_u32(16)
+	var d: Variant = JSON.parse_string(b.slice(20, 20 + tam).decompress(crudo, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8())
 	if not d is Dictionary:
 		return {}
-	d["tex"] = b.slice(12 + tam).decompress(tex, FileAccess.COMPRESSION_DEFLATE)
+	var w := b.slice(20 + tam, 20 + tam + tam2).decompress(crudo2, FileAccess.COMPRESSION_DEFLATE)
+	d["tex"] = b.slice(20 + tam + tam2).decompress(tex, FileAccess.COMPRESSION_DEFLATE)
+	var n := w.size() / 2
+	if n < 441:
+		return {}
+	var h := PackedInt32Array()
+	h.resize(441)
+	for k in 441:
+		var x := w[k] | w[k + n] << 8
+		if x > 32767:
+			x -= 65536
+		if k == 0:
+			x = int(d["h0"])
+		elif k < 21:
+			x += h[k - 1]
+		elif k % 21 == 0:
+			x += h[k - 21]
+		else:
+			x += h[k - 1] + h[k - 21] - h[k - 22]
+		h[k] = x
+	d["h"] = h
+	var o := 441
+	for g: Array in d["g"]:
+		var nv := int(g[1])
+		var nt := int(g[2])
+		var v := PackedFloat32Array()
+		v.resize(nv * 2)
+		for e in 2:
+			var s := 0
+			for k in nv:
+				var x := w[o + k] | w[o + k + n] << 8
+				s += x - 65536 if x > 32767 else x
+				v[k * 2 + e] = s * 0.01
+			o += nv
+		var ix := PackedInt32Array()
+		ix.resize(nt * 3)
+		var s := 0
+		for k in nt:
+			var x := w[o + k] | w[o + k + n] << 8
+			s += x - 65536 if x > 32767 else x
+			ix[k * 3] = s
+			for e in [1, 2]:
+				x = w[o + nt * e + k] | w[o + nt * e + k + n] << 8
+				ix[k * 3 + e] = s + (x - 65536 if x > 32767 else x)
+		o += nt * 3
+		var clave: String = g[0]
+		if clave == "v":
+			d["v"] = v
+			d["i"] = ix
+		elif clave == "av":
+			d["av"] = v
+			d["ai"] = ix
+		else:
+			var q := clave.left(2)
+			if not d.has(q):
+				d[q] = []
+			d[q].append([int(clave.substr(2)), v, ix])
 	return d
 
 static func luz(tex: PackedByteArray, x: float, z: float) -> float:
@@ -114,7 +172,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			if not huecos.has(t + 1):
 				suelo.i.append_array([k, k + 22, k + 21])
 	# aceras y bordillos
-	var p: Array = d.get("av", [])
+	var p: PackedFloat32Array = d.get("av", PackedFloat32Array())
 	var base := suelo.v.size()
 	for k in range(0, p.size(), 2):
 		suelo.punto(Vector3(p[k], altura(h, p[k], p[k + 1]) + 0.14, p[k + 1]), _normal(nor, p[k], p[k + 1]), ACERA)
@@ -130,14 +188,14 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	# firmes por los que también se conduce: losa de las peatonales, tierra de los carriles, hormigón de las entradas
 	for q in d.get("fr", []):
 		var col: Color = RODADO.get(int(q[0]), FIRME[int(q[0])])
-		var pts: Array = q[1]
+		var pts: PackedFloat32Array = q[1]
 		var ini := suelo.v.size()
 		for k in range(0, pts.size(), 2):
 			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]), pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
 		suelo.tapa(q[2], ini)
 	suelo.caras(piso)
 	# calzada a nivel
-	p = d.get("v", [])
+	p = d.get("v", PackedFloat32Array())
 	for k in range(0, p.size(), 2):
 		via.punto(Vector3(p[k], altura(h, p[k], p[k + 1]), p[k + 1]), _normal(nor, p[k], p[k + 1]), Color(0, 0, 0))
 	via.tapa(d.get("i", []), 0)
@@ -233,7 +291,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	# plazas, calles peatonales, aparcamientos, caminos, vías de tren...
 	for q in d.get("fi", []):
 		var col: Color = FIRME[int(q[0])]
-		var pts: Array = q[1]
+		var pts: PackedFloat32Array = q[1]
 		var ini := suelo.v.size()
 		for k in range(0, pts.size(), 2):
 			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.005, pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
@@ -335,8 +393,8 @@ static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray
 	for q in d.get("cp", []):
 		grupos.append([q[8], q[9]])
 	for g in grupos:
-		var v: Array = g[0]
-		var ix: Array = g[1]
+		var v: Variant = g[0]
+		var ix: Variant = g[1]
 		for k in range(0, ix.size() - 2, 3):
 			var a := Vector2(v[ix[k] * 2], v[ix[k] * 2 + 1])
 			var b := Vector2(v[ix[k + 1] * 2], v[ix[k + 1] * 2 + 1])

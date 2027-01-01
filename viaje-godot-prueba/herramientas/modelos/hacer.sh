@@ -11,4 +11,5 @@ for n in compacto berlina; do python3 coche.py $n $T/$n.sculta; sc $n $T/$n.scul
 for f in props/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/$n.glb; done
 for f in kits/*.sculta; do n=$(basename $f .sculta); sc $n $f; cp $T/$n.glb $C/$n.glb; done
 for f in enseres/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb ../../assets/enseres/$n.glb; done
+for f in vida/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/vida_$n.glb; done
 for f in hitos/*.sculta; do n=$(basename $f .sculta); sc $n $f; python3 fundir.py $T/$n.glb $D/hito_$n.glb; done

@@ -13,7 +13,12 @@ const NEONES := ["", "#19a8ff", "#ff1f8f", "#8b2bff", "#22ff77", "#ff5a14", "#ff
 const LLANTAS := ["#9095a0", "#17171a", "#c59b3a", "#e8e8ea"]
 const VINILOS := ["Sin vinilo", "Franjas", "Lateral", "Dos tonos", "Cuña", "Garras", "Llamas", "Rayo", "Esquirlas", "Ola"]
 const ALERONES := {"": "Sin alerón", "labio": "Labio", "alto": "Alto", "gt": "GT carbono"}
-const COSTES := {"pintura": 200, "acabado": 80, "vinilo": 150, "vinilo_color": 60, "neon": 250, "llantas": 220, "aleron": 350}
+const LUNAS := {"": "Oscuras", "espejo": "Espejo", "azul": "Azules", "ambar": "Ámbar", "violeta": "Violeta"}
+const ALTURAS := ["De serie", "Baja", "Muy baja", "Al suelo"]
+const ESCAPES := ["De serie", "Doble", "Central", "Cañón"]
+const FAROS := ["", "#ffe08a", "#8ac6ff", "#c8a0ff", "#9dffb0"]
+const PINZAS := ["", "#c01010", "#e8a800", "#0a4fc4", "#1c8a3a", "#f2f2f0"]
+const COSTES := {"lunas": 180, "altura": 300, "escape": 400, "matricula": 60, "faros": 150, "pinzas": 120, "pintura": 200, "acabado": 80, "vinilo": 150, "vinilo_color": 60, "neon": 250, "llantas": 220, "aleron": 350}
 const MEJORAS := {"motor": [1200, 3000, 7500], "agarre": [900, 2200, 5500], "nitro": [800, 1800, 4500]}
 const ARQ := {"jdm": "JDM", "muscle": "Muscle", "euro": "Euro", "super": "Superdeportivo", "importado": "Importado"}
 
@@ -278,8 +283,9 @@ func _construir() -> void:
 		h = HBoxContainer.new()
 		h.add_theme_constant_override("separation", 7)
 		v.add_child(h)
-		for k in [1, 2, 3]:
-			var b := _boton(h, ["", "Aspecto", "Mejoras", "Chapa"][k], func(): _pestana = k; _construir())
+		for k in [1, 4, 2, 3]:
+			var b := _boton(h, ["", "Aspecto", "Mejoras", "Chapa", "Detalles"][k], func(): _pestana = k; _construir())
+			b.custom_minimum_size.x = 60
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.modulate = Color(1, 0.75, 0.3) if maxi(_pestana, 1) == k else Color.WHITE
 	else:
@@ -336,6 +342,30 @@ func _construir() -> void:
 			_boton(h, VINILOS[d["vinilo"]], func(): _poner("vinilo", (int(d["vinilo"]) + 1) % VINILOS.size()))
 			_boton(h, ALERONES[d["aleron"]], func(): _poner("aleron", ALERONES.keys()[(ALERONES.keys().find(d["aleron"]) + 1) % ALERONES.size()]))
 			_boton(h, "Metalizado" if d["acabado"] == "metalizado" else "Sólido", func(): _poner("acabado", "solido" if d["acabado"] == "metalizado" else "metalizado"))
+		4:
+			_colores(v, "Faros", "faros", FAROS)
+			_colores(v, "Pinzas", "pinzas", PINZAS)
+			for q in [["Suspens.", "altura", ALTURAS], ["Escape", "escape", ESCAPES]]:
+				h = _fila(v, q[0])
+				for n in 4:
+					var b := _boton(h, q[2][n], _poner.bind(q[1], n))
+					b.custom_minimum_size.x = 84
+					b.add_theme_font_size_override("font_size", 14)
+					b.modulate = Color(1.0, 0.75, 0.3) if d[q[1]] == n else Color.WHITE
+			h = _fila(v, "Lunas")
+			for k in LUNAS:
+				var b := _boton(h, LUNAS[k], _poner.bind("lunas", k))
+				b.custom_minimum_size.x = 66
+				b.add_theme_font_size_override("font_size", 13)
+				b.modulate = Color(1.0, 0.75, 0.3) if d["lunas"] == k else Color.WHITE
+			h = _fila(v, "Matrícula")
+			var t2 := LineEdit.new()
+			t2.text = d["matricula"]
+			t2.placeholder_text = "Tu texto (8 letras)"
+			t2.max_length = 8
+			t2.custom_minimum_size = Vector2(210, 46)
+			h.add_child(t2)
+			_boton(h, "Poner", func(): _poner("matricula", CatalogoCoches.matricula_limpia(t2.text)))
 		2:
 			for k in [["Motor", "motor"], ["Agarre", "agarre"], ["Nitro", "nitro"]]:
 				h = _fila(v, k[0])

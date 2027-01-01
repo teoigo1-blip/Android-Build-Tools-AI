@@ -15,8 +15,8 @@ void fragment() {
 	float luz = texture(celda, (0.5 + loc.xz * 0.635) / 128.0).r;
 	float grano = texture(ruido, loc.xz * 0.345).r;
 	float grande = texture(ruido, loc.xz * 0.02).r;
-	float charco = smoothstep(0.50 - 0.13 * lluvia, 0.62 - 0.13 * lluvia, grande + (grano - 0.5) * 0.10);
-	vec3 c = vec3(0.115, 0.118, 0.132) * (0.55 + 0.9 * grano) * (0.75 + 0.5 * grande) * mix(1.0, 0.40, charco);
+	float charco = smoothstep(0.50 - 0.13 * lluvia, 0.62 - 0.13 * lluvia, grande + (grano - 0.5) * 0.10) * mix(1.0, 0.25 + 0.75 * lluvia, dia);      // de día, si no llueve, la calle está casi seca
+	vec3 c = vec3(0.115, 0.118, 0.132) * mix((0.55 + 0.9 * grano) * (0.75 + 0.5 * grande), 1.15 + 0.35 * (grano - 0.5) + 0.45 * (grande - 0.5), dia) * mix(1.0, 0.40, charco);
 	if (COLOR.r > 0.5) {
 		float a = 1.0;
 		if (COLOR.a < 0.9) a = smoothstep(0.35, 0.65, texture(pinturas, UV).r);
@@ -45,6 +45,6 @@ void fragment() {
 	r.y = abs(r.y);
 	float cosv = 1.0 - clamp(dot(-v, n), 0.0, 1.0);
 	float f = 0.045 + 0.955 * cosv * cosv * cosv * cosv * cosv;
-	vec3 espejo = textureLod(cubo, r, mix(4.5, 0.6, charco)).rgb;
+	vec3 espejo = reflejo(textureLod(cubo, r, mix(4.5, 0.6, charco)).rgb, r) * mix(1.0, 0.16 + 0.7 * lluvia, dia);
 	ALBEDO = c * (ambiente(nor) + faros(mun, nor)) + (c + 0.006) * SODIO * luz * 4.4 + espejo * f * mix(0.80, 1.9, charco);
 }

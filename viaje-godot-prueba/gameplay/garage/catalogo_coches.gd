@@ -5,7 +5,7 @@ const BASE := "res://assets/cars/catalogo.json"
 const PROPIOS := "user://coches/catalogo.json"
 const DEFECTO := {"stats": {"motor": 1.0, "vmax": 220, "agarre": 1.0, "derrape": 1.0, "peso": 1.0},
 	"aspecto": {"pintura": "#c9ccd2", "acabado": "metalizado", "llantas": "#9095a0", "aleron": "", "vinilo": 0, "vinilo_color": "#101014", "neon": "#19a8ff",
-		"vinilo_color2": "", "faros": "", "pinzas": ""}}
+		"vinilo_color2": "", "faros": "", "pinzas": "", "lunas": "", "altura": 0, "escape": 0, "matricula": ""}}
 
 var fichas: Array = []
 var importados: Array = []
@@ -54,11 +54,22 @@ static func validar(f: Variant) -> Dictionary:
 		if a[k] != "" and not Color.html_is_valid(a[k]):
 			a[k] = ""
 	a["vinilo"] = clampi(int(a["vinilo"]), 0, 9)
+	a["altura"] = clampi(int(a["altura"]), 0, 3)
+	a["escape"] = clampi(int(a["escape"]), 0, 3)
+	a["matricula"] = matricula_limpia(a["matricula"])
 	if r.has("escala"):
 		var e: Variant = r["escala"]
 		if not (e is Array and e.size() == 3 and e.all(func(q): return (q is float or q is int) and q > 0.2 and q < 5.0)):
 			r.erase("escala")
 	return r
+
+# Mayúsculas, números y espacios; ocho como mucho.
+static func matricula_limpia(t: String) -> String:
+	var r := ""
+	for c in t.to_upper():
+		if "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789 -".contains(c):
+			r += c
+	return r.strip_edges().left(8)
 
 func indice(id: String) -> int:
 	for k in fichas.size():

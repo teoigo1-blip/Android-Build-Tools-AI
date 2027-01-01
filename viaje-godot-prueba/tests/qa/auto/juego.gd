@@ -44,6 +44,14 @@ func _ready() -> void:
 		await caminos()
 	if solo == "" or solo.contains("logro"):
 		await logros()
+	if solo == "" or solo.contains("historia"):
+		await historia()
+	if solo == "" or solo.contains("mando"):
+		await mando()
+	if solo == "" or solo.contains("reto"):
+		await retos()
+	if solo == "" or solo.contains("vida"):
+		await vida()
 	print("RESULTADO: ", "TODO BIEN" if fallos == 0 else "%d FALLOS" % fallos)
 	get_tree().quit(1 if fallos else 0)
 
@@ -139,6 +147,7 @@ func giros() -> void:
 	var datos := {}
 	var casos_mal := {}
 	for nivel in [0, 1]:
+		Partida.ajustes["ayuda"] = nivel
 		m.ayuda.nivel = nivel
 		golpes[0] = 0
 		var entra := 0
@@ -700,3 +709,182 @@ func logros() -> void:
 	ok("logros y monumentos quedan guardados", Partida.vistos.size() == v and Partida.logros.has("mon5"))
 	m.medir_siempre = false
 	m.conductor = Callable()
+
+func historia() -> void:
+	var mal := []
+	for c in 4:
+		for k in 4:
+			var r: Array = m.historia.preparar(c, k)
+			var quiero: float = Historia.CAPS[c]["pruebas"][k][2] if k < 3 else 2.6 + 0.35 * Historia.CAPS[c]["nivel"]
+			if r.is_empty() or absf(r[0]["km"] - quiero) > quiero * 0.35:
+				mal.append("%d:%d %s" % [c, k, "" if r.is_empty() else str(r[0]["km"]) + " de " + str(quiero)])
+	ok("historia: las 16 pruebas de la capital tienen recorrido", mal.is_empty(), str(mal))
+	m.historia.actual = []
+	var cerrados := 0
+	for c in range(1, 9):
+		cerrados += int(m.historia.falta(c) != "")
+	ok("historia: empieza solo con el primer capítulo", m.historia.falta(0) == "" and cerrados == 8)
+	m._al_elegir("historia", [0, 3])
+	await pasos(120)
+	ok("historia: el duelo arranca con un rival y el coche del jefe", m.carrera.activa() and m.carrera.rivales.size() == 1)
+	m.historia.actual = [0, 3]
+	var antes := Partida.dinero
+	var h: Dictionary = m.historia.acabar({"puesto": 1, "puntos": 0, "tiempo": 90.0})
+	ok("historia: ganar al jefe da su coche y dinero", h["bien"] and Partida.comprados.has("granate") and Partida.dinero == antes + 3000, h["texto"])
+	ok("historia: se abre el segundo capítulo", m.historia.falta(1) == "")
+	m._al_elegir("abandonar", null)
+	await pasos(30)
+
+func _plantar(p: Vector3, g: Vector3) -> void:
+	m.reaparecer_en(p, atan2(g.x, g.z), "prueba")
+	m.hud.bloqueado = false
+	for i in 400:
+		await get_tree().physics_frame
+		if i > 90 and m.mundo.lista(m.mundo.a_absoluta(m.coche.global_position)) and m.coche.en_suelo:
+			break
+
+func retos() -> void:
+	var c: CocheArcade = m.coche
+	Partida.ajustes["trafico"] = 0
+	Partida.ajustes["retos"] = true
+	m._aplicar_ajustes()
+	var l := {"radar": [], "derrape": [], "salto": []}
+	for x in range(-4, 4):
+		for z in range(-4, 3):
+			for q in m.retos.cuadro(Vector2i(x, z)):
+				l[q["tipo"]].append(q)
+	print("   retos en 56 km2: radares ", l["radar"].size(), " derrapes ", l["derrape"].size(), " saltos ", l["salto"].size())
+	ok("retos: hay de los tres tipos", l["radar"].size() > 8 and l["derrape"].size() > 5 and l["salto"].size() > 5)
+	var visto := [0, 0.0]
+	m.retos.logrado.connect(func(t, _x, _e, _n): visto[0] += 1; print("   ", t, " ", _x, " estrellas ", _e))
+	for tipo in ["radar", "salto"]:
+		var bien := 0
+		var n := 0
+		for q in l[tipo].slice(0, 6):
+			var g: Vector3 = q["g"]
+			await _plantar(q["p"] - g * (13.0 if tipo == "salto" else 24.0), g)
+			await pasos(40)
+			if not m.retos._nodos.has(q["id"]):
+				print("   sin montar ", q["id"])
+				continue
+			n += 1
+			m.set_physics_process(false)
+			c.set_physics_process(true)
+			c.v = c.frente() * 24.0
+			var antes: int = visto[0]
+			for i in 200:
+				c.in_gas = 1.0
+				c.in_giro = 0.0
+				c.in_freno = 0.0
+				await get_tree().physics_frame
+				if visto[0] > antes:
+					break
+			bien += int(visto[0] > antes)
+			m.set_physics_process(true)
+		ok("retos: %s registra la marca" % tipo, n >= 4 and bien >= n - 1, "%d de %d" % [bien, n])
+	# encargos
+	await _plantar(Vector3(-150, 8, 60), Vector3.RIGHT)
+	var yo: Vector3 = m.mundo.a_absoluta(c.global_position)
+	var e: Array = m.encargos.ofrecer(yo)
+	ok("encargos: tres en la lista", e.size() == 3, str(e.map(func(x): return [x["tipo"], int(x["m"]), x["pago"]])))
+	var r: Array = e.filter(func(x): return x["tipo"] == "reparto")
+	if r.size():
+		var antes := Partida.dinero
+		m._al_elegir("encargo", r[0])
+		await pasos(20)
+		ok("encargos: en marcha", m.encargos.activo() and m.hud.mision != "", m.hud.mision)
+		await _plantar(r[0]["p"], Vector3.RIGHT)
+		ok("encargos: entregar paga", not m.encargos.activo() and Partida.dinero > antes, "+%d" % (Partida.dinero - antes))
+	# piques
+	await _plantar(Vector3(-150, 8, 60), Vector3.RIGHT)
+	for i in 20:
+		if m.piques._r == null:
+			m.piques._poner(m.mundo.a_absoluta(c.global_position))
+	ok("piques: aparece un rival aparcado", m.piques._r != null)
+	if m.piques._r:
+		var d: Vector3 = m.piques.donde()
+		var g: Vector3 = m.piques._r.global_basis.z
+		await pasos(30)
+		ok("piques: el rival está apoyado en la calle", absf(m.mundo.altura(m.piques.donde()) - m.piques.donde().y) < 0.8, str(m.piques.donde()))
+		m.reaparecer_en(d + Vector3(g.z, 0, -g.x) * 3.4, atan2(g.x, g.z), "prueba")
+		await pasos(60)
+		ok("piques: al parar a su lado se ofrece", not m.piques.actual.is_empty())
+		Partida.dinero = 9000
+		m._aceptar_pique()
+		await pasos(60)
+		ok("piques: aceptar arranca el duelo", m.carrera.activa() and m._apuesta > 0, str(m._apuesta))
+		m._al_elegir("abandonar", null)
+
+func vida() -> void:
+	var v: Vida = m.vida
+	ok("vida: hay vías de tren", v.lineas.size() > 3, str(v.largos.map(func(x): return int(x / 1000.0))))
+	if v.lineas.is_empty():
+		return
+	# un tren pasa cerca del jugador, va por su vía y no se sale
+	var q := v.cercana(Vector3(-1500, 8, 900))
+	var l: PackedVector3Array = v.lineas[q[2]]
+	m.reaparecer_en(q[0] + Vector3(30, 1, 30), 0.0, "prueba")
+	m.set_physics_process(false)
+	var peor := 0.0
+	var visto := INF
+	for i in 60 * 70:
+		await get_tree().physics_frame
+		m.coche.v = Vector3.ZERO
+		for t in v.trenes:
+			if t.linea >= 0:
+				for b in t.coches:
+					visto = minf(visto, b.position.distance_to(q[0]))
+					if i % 30 == 0:
+						var d := INF
+						for k in v.lineas[t.linea].size() - 1:
+							d = minf(d, Geometry3D.get_closest_point_to_segment(b.position, v.lineas[t.linea][k], v.lineas[t.linea][k + 1]).distance_to(b.position))
+						peor = maxf(peor, d)
+	m.set_physics_process(true)
+	ok("vida: el tren pasa al lado", visto < 40.0, "%.0f m" % visto)
+	ok("vida: los vagones siguen la vía", peor < 2.5, "%.1f m" % peor)
+
+func _tecla(b: int) -> void:
+	for p in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = p
+		e.pressure = 1.0 if p else 0.0
+		Input.parse_input_event(e)
+		for i in 3:
+			await get_tree().process_frame
+
+# Menús solo con el mando, mirar a los lados con el coche parado y guardar una foto.
+func mando() -> void:
+	await _tecla(JOY_BUTTON_START)
+	ok("mando: Start abre el menú", m.menu.visible and m.menu.pagina == "inicio")
+	await _tecla(JOY_BUTTON_DPAD_DOWN)
+	await _tecla(JOY_BUTTON_DPAD_DOWN)
+	var f: Control = get_viewport().gui_get_focus_owner()
+	ok("mando: la cruceta recorre los botones", f is Button, f.text if f is Button else "")
+	await _tecla(JOY_BUTTON_A)
+	ok("mando: A entra en la página", m.menu.visible and m.menu.pagina != "inicio", m.menu.pagina)
+	await _tecla(JOY_BUTTON_B)
+	ok("mando: B vuelve", m.menu.visible and m.menu.pagina == "inicio")
+	await _tecla(JOY_BUTTON_START)
+	ok("mando: Start lo cierra", not m.menu.visible)
+	print("   ui_accept: ", InputMap.action_get_events("ui_accept").map(func(x): return x.as_text()))
+	var v: int = m.camara.vista
+	await _tecla(JOY_BUTTON_Y)
+	ok("mando: Y cambia la cámara", m.camara.vista == (v + 1) % 4)
+	for k in 4:
+		m.camara.poner_vista(k)
+		await _plantar(m.grafo.punto_carril(m.grafo.cercana(Vector3(-150, 4, 60), Vector3.ZERO, 200.0)["arista"] * 2, 0, 2.0), Vector3.RIGHT)
+		m.coche.v = Vector3.ZERO
+		await pasos(5)
+		m.camara.mirar(Vector2(200, 0))
+		await pasos(20)
+		var quieto: float = absf(m.camara.libre_y)
+		m.hud.bloqueado = true
+		m.coche.v = m.coche.frente() * 15.0
+		await pasos(5)
+		m.camara.mirar(Vector2(200, 0))
+		await pasos(40)
+		if k == 0 or quieto < 1.0:
+			ok("mirar a los lados parado, y volver al frente al andar (vista %d)" % k, quieto > 1.0 and absf(m.camara.libre_y) < 0.5, "%.2f y %.2f" % [quieto, m.camara.libre_y])
+	m.camara.poner_vista(0)
+	m.hud.bloqueado = false

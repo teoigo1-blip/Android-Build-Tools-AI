@@ -41,5 +41,8 @@ SOFTWARE.
 Hechos para este juego con las herramientas del repositorio. Los coches de policía llevan rotulación propia inspirada en las reales, sin escudos oficiales ni marcas de fabricante.
 Las señales de tráfico siguen la forma y el color reglamentarios, dibujadas en `herramientas/texturas/senales.py`. Los rótulos de comercio son palabras genéricas: no corresponden al negocio real de cada local.
 
+Autobús, tren, avión y barcos son modelos propios sin operador, compañía ni logotipo.
+
 ## Monumentos
+Los modelos de Atarazanas, Ayuntamiento, el cubo del puerto, Teatro Romano y Colomares son interpretaciones propias y simplificadas. Los jefes y vecinos de la historia son personajes inventados.
 Nombres y posiciones de OpenStreetMap (ODbL), completados con la lista de lugares de España de city-3d (OpenStreetMap y Wikidata, CC0).

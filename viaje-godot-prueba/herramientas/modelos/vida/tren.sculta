@@ -1,0 +1,11 @@
+# Coche de tren de cercanías, 24 x 2,95 x 3,9 m. Simétrico: vale de cabeza y de cola. Colores propios
+def chapa(m) = m | mat("blanco", color=(0.72,0.73,0.74))
+caja = chapa(extrude2d([(-12,1.0),(12,1.0),(12,2.3),(11.3,3.5),(10.6,3.85),(-10.6,3.85),(-11.3,3.5),(-12,2.3)], -1.475, 1.475, plane="yz"))
+faja = [box(2.97,23.9,0.42, at=(0,0,1.45))] | mat("rojo", color=(0.55,0.04,0.05))
+lunas = [box(2.99,2.3,0.85, at=(0,y,2.65)) for y in [-8.6,-5.9,-1.5,1.5,5.9,8.6]] | mat("luz", color=(1.0,0.80,0.52))
+puertas = [box(3.0,1.3,2.15, at=(0,y,2.15)) for y in [-3.75,3.75]] | mat("puerta", color=(0.30,0.31,0.33))
+cabina = [extrude2d([(s*11.98,2.35),(s*11.42,3.38),(s*11.30,3.32),(s*11.86,2.29)], -1.2, 1.2, plane="yz") for s in [-1,1]] | mat("glass", color=(0.06,0.07,0.08))
+faros = [box(0.35,0.06,0.18, at=(x,-12.02,1.7)) for x in [-1.0,1.0]] | mat("head", color=(1,1,1))
+pilotos = [box(0.25,0.06,0.18, at=(x,12.02,1.7)) for x in [-1.0,1.0]] | mat("tail", color=(0.8,0.02,0.02))
+bogies = [box(2.3,3.0,0.75, at=(0,y,0.55)) for y in [-8.2,8.2]] | mat("negro", color=(0.05,0.05,0.055))
+techo = [box(1.8,4.0,0.28, at=(0,y,3.95)) for y in [-5,5]] | mat("gris", color=(0.35,0.36,0.38))

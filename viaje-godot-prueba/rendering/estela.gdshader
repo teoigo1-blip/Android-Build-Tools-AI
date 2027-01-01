@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+global uniform float luces;
 // Reflejo alargado de cada farola en el suelo mojado: se orienta a la cámara en la GPU, sin coste de CPU.
 uniform sampler2D ruido : filter_linear_mipmap, repeat_enable;
 varying float fuerza;
@@ -25,5 +26,5 @@ void fragment() {
 	vec2 q = abs(UV - 0.5) * 2.0;
 	float a = pow(max(1.0 - q.x, 0.0), 1.8) * pow(max(1.0 - q.y, 0.0), 1.2);
 	a *= 0.35 + 0.9 * texture(ruido, suelo * 0.22).r;
-	ALBEDO = vec3(1.0, 0.62, 0.30) * a * fuerza * 0.34;
+	ALBEDO = vec3(1.0, 0.62, 0.30) * a * fuerza * 0.34 * luces;
 }

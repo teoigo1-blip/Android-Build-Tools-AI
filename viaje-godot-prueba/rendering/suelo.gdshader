@@ -28,8 +28,8 @@ void fragment() {
 			float o = texture(ruido, loc.xz * 0.05 + TIME * 0.012).r - 0.5;
 			vec3 n = normalize(vec3(o * 0.5, 1.0, (g - 0.5) * 0.4));
 			vec3 v = normalize(mun - CAMERA_POSITION_WORLD);
-			c = mix(c, vec3(0.004, 0.012, 0.02), m.a);
-			brillo = textureLod(cubo, reflect(v, n), 2.0).rgb * (0.12 + 0.6 * pow(1.0 - abs(dot(v, n)), 4.0)) * m.a;
+			c = mix(c, mix(vec3(0.004, 0.012, 0.02), vec3(0.03, 0.12, 0.20), dia), m.a);
+			brillo = reflejo(textureLod(cubo, reflect(v, n), 2.0).rgb, reflect(v, n)) * (0.12 + 0.6 * pow(1.0 - abs(dot(v, n)), 4.0)) * m.a;
 		}
 	} else if (COLOR.a > 0.7) {
 		// agua de piscina, encendida por dentro
@@ -56,5 +56,6 @@ void fragment() {
 		c *= 1.0 - 0.22 * lejos * step(0.47, max(l.x, l.y));
 	}
 	ALBEDO = c * (ambiente(nor) + SODIO * m.r * 3.4 * clamp(1.0 - alto / 11.0, 0.0, 1.0) + faros(mun, nor)) + brillo;
+	if (COLOR.a > 0.7 && COLOR.a < 0.8) ALBEDO = mix(brillo, vec3(0.05, 0.42, 0.55) * luz_de_dia(vec3(0.0, 1.0, 0.0)), dia);
 	if (tira) ALBEDO = COLOR.rgb * 2.2;
 }

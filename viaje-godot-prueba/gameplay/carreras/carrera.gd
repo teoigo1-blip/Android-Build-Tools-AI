@@ -83,7 +83,7 @@ func empezar(def: Dictionary, op: Dictionary) -> String:
 	var n := clampi(op.get("rivales", 3), 0, 5) if modo == "carrera" else 0
 	var fila := n + int(op.get("puesto", 0))
 	for k in n:
-		_poner_rival(k, 6.0 + (fila - k) * 5.0)
+		_poner_rival(k, 6.0 + (fila - k) * 5.0, op.get("jefe", {}) if k == 0 else {})
 	coche.bloqueado = true
 	_colocar_jugador(6.0, 1.0 if fila % 2 else -1.0)
 	estado = ESPERA
@@ -101,16 +101,21 @@ func _colocar_jugador(d: float, lado: float) -> void:
 	s = d
 	coche.colocar(mundo.a_local(q[0]) + Vector3(0, 0.05, 0), q[1], "carrera")
 
-func _poner_rival(k: int, d: float) -> void:
+# `jefe`: {id, apodo, aspecto?} fija el coche y el nombre del rival (historia y piques).
+func _poner_rival(k: int, d: float, jefe := {}) -> void:
 	var r := Rival.new()
 	add_child(r)
 	# rivales de un nivel parecido al del coche del jugador
 	var l := catalogo.fichas.filter(func(f): return f["arquetipo"] != "importado")
 	l.sort_custom(func(a, b): return absf(_nota(a) - _nota_jugador()) < absf(_nota(b) - _nota_jugador()))
 	var f: Dictionary = l[(k * 3 + randi() % 3) % mini(14, l.size())]
-	r.montar(mundo, f, f["aspecto"])
+	if not jefe.is_empty():
+		f = catalogo.fichas[catalogo.indice(jefe["id"])]
+	r.montar(mundo, f, jefe.get("aspecto", f["aspecto"]))
 	r.recorrido = recorrido
 	r.apodo = Rival.NOMBRES[(hash(definicion.get("id", "")) + k * 3) % Rival.NOMBRES.size()]
+	if jefe.has("apodo"):
+		r.apodo = jefe["apodo"]
 	r.habilidad = [0.72, 0.84, 0.94, 1.02][dificultad] * randf_range(0.97, 1.03)
 	r.mejora_motor = [0.0, 0.3, 0.7, 1.0][dificultad]
 	r.mejora_agarre = r.mejora_motor
@@ -367,7 +372,7 @@ func _acabar() -> void:
 	if puesto == 1 and corredores() > 1 and modo == "carrera":
 		Partida.victorias += 1
 	Partida.ganar(premio, "Premio", int(premio / 25.0) + 5)
-	terminada.emit({"puesto": puesto, "de": corredores(), "tiempo": tiempo, "premio": premio, "record": record, "modo": modo, "puntos": int(puntos_derrape), "nombre": definicion.get("nombre", "Carrera")})
+	terminada.emit({"puesto": puesto, "de": corredores(), "tiempo": tiempo, "premio": premio, "record": record, "modo": modo, "puntos": int(puntos_derrape), "nombre": definicion.get("nombre", "Carrera"), "id": definicion.get("id", "")})
 
 static func hora(t: float) -> String:
 	return "%d:%05.2f" % [int(t / 60.0), fmod(t, 60.0)]

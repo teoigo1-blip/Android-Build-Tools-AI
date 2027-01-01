@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+global uniform float luces;
 // Halo suave de farola: cartel hacia la cámara que se atenúa con la niebla.
 uniform vec3 tono = vec3(1.0, 0.66, 0.34);
 uniform float tam = 1.0;
@@ -15,5 +16,5 @@ void vertex() {
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;
 	float a = pow(max(1.0 - r, 0.0), 2.6);
-	ALBEDO = tono * (a * 0.55 + pow(max(1.0 - r * 3.0, 0.0), 2.0) * 0.8) * fuerza;
+	ALBEDO = tono * (a * 0.55 + pow(max(1.0 - r * 3.0, 0.0), 2.0) * 0.8) * fuerza * luces;
 }

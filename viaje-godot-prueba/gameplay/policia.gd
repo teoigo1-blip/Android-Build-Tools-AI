@@ -64,6 +64,12 @@ func quien() -> String:
 			return CUERPOS[p.cuerpo]["nombre"]
 	return "policía"
 
+# Persecución provocada por un encargo: empieza ya con varias estrellas.
+func llamar(n: int) -> void:
+	if nivel == 0:
+		_empezar()
+	_persecucion = [0.0, 0.0, 26.0, 61.0][clampi(n, 1, 3)]
+
 func retirar() -> void:
 	for p in patrullas:
 		p.queue_free()

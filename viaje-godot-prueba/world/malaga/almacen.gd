@@ -43,7 +43,7 @@ static func _copiar(de: String, a: String) -> void:
 
 func instalar(id: String) -> bool:
 	var f := FileAccess.open(ruta(id), FileAccess.READ)
-	if f == null or f.get_buffer(4).get_string_from_ascii() != "MLG2":
+	if f == null or f.get_buffer(4).get_string_from_ascii() != "MLG3":
 		return false
 	var crudo := f.get_32()
 	var tam := f.get_32()

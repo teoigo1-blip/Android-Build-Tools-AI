@@ -81,6 +81,70 @@ func _process(dt: float) -> bool:
 					m.menu.cerrar()
 					m.garaje.visible = false
 					m.hud.bloqueado = false
+				"ojea":      # ojea_pixeles: gira la cabeza con el coche parado
+					m.conductor = Callable()
+					m.automatico = false
+					m.hud.bloqueado = true
+					m.coche.v = Vector3.ZERO
+					m.coche.vel = 0.0
+					m.coche.bloqueado = true
+					m.camara.mirar(Vector2(float(v[1]), 0))
+				"reto":      # reto_salto | reto_radar | reto_derrape: planta el coche delante del más cercano
+					var l2: Array = m.retos.cerca(m.mundo.a_absoluta(m.coche.global_position), 2500.0).filter(func(x): return x["tipo"] == v[1])
+					m.automatico = false
+					m.reaparecer_en(l2[0]["p"] - l2[0]["g"] * 16.0, atan2(l2[0]["g"].x, l2[0]["g"].z), "prueba")
+				"pique":
+					for k in 20:
+						if m.piques._r == null:
+							m.piques._poner(m.mundo.a_absoluta(m.coche.global_position))
+					if m.piques._r:
+						var pg: Vector3 = m.piques._r.global_basis.z
+						m.automatico = false
+						m.reaparecer_en(m.piques.donde() - pg * 9.0 + Vector3(pg.z, 0, -pg.x) * 3.0, atan2(pg.x, pg.z), "prueba")
+				"tren", "avion", "barco":      # cámara fija junto al más cercano
+					var yo2: Vector3 = m.mundo.a_absoluta(m.coche.global_position)
+					var o2 := Vector3.ZERO
+					var mira := Vector3.ZERO
+					if v[0] == "tren":
+						var tr = m.vida.trenes[0]
+						if tr.linea < 0:
+							m.vida._salir(tr, yo2)
+						var cc: Array = m.vida.cercana(yo2)
+						tr.linea = cc[2]
+						tr.s = clampf(cc[1], 300.0, m.vida.largos[cc[2]] - 300.0)
+						tr.v = 0.0
+						print("tren ", cc, " ", m.vida.largos[cc[2]])
+						m.vida._colocar(tr)
+						mira = tr.coches[0].position
+						o2 = mira + tr.coches[0].basis * Vector3(16, 7, 24)
+					elif v[0] == "avion":
+						m.vida._t = float(v[1])
+						m.vida._process(0.0)
+						mira = m.vida.aviones[0].position
+						o2 = mira + m.vida.aviones[0].basis * Vector3(40, 6, 46)
+					else:
+						mira = m.vida.barcos[int(v[1])][0].position + Vector3(0, 4, 0)
+						var l3 := 22.0 if m.vida.barcos[int(v[1])][3] < 2000.0 else 130.0
+						o2 = mira + Vector3(l3, l3 * 0.25, l3 * 0.6)
+					m.camara.set_process(false)
+					m.camara.position = m.mundo.a_local(o2)
+					m.camara.look_at(m.mundo.a_local(mira))
+					m.camara.fov = 55
+				"vista":
+					m.camara.poner_vista(int(v[1]))
+				"foto":
+					m._al_elegir("foto", null)
+				"piques":
+					m.piques._poner(m.mundo.a_absoluta(m.coche.global_position))
+				"detalle":
+					m.garaje.datos().merge({"altura": 2, "escape": 1, "lunas": "espejo", "matricula": "JAVIER"}, true)
+					m.garaje.aplicar(false)
+				"historia":
+					m._al_elegir("historia", [int(v[1]), int(v[2])])
+					m.conductor = _conduce
+				"hora":
+					m.get_node("/root/Partida").ajustes["hora"] = "auto"
+					m.noche.hora = float(v[1])
 				"ajuste":      # ajuste_clave_valor
 					m.get_node("/root/Partida").ajustes[v[1]] = str_to_var(v[2]) if v[2].is_valid_int() or v[2] in ["true", "false"] else v[2]
 					m._aplicar_ajustes()
@@ -103,6 +167,9 @@ func _process(dt: float) -> bool:
 					m.policia._empezar()
 				"mis":
 					m._al_elegir("garaje", null)
+				"taller":      # abre el taller donde esté el coche
+					m.hud.bloqueado = true
+					m.garaje.abrir("taller")
 				"pestana":
 					m.garaje._pestana = int(v[1])
 					m.garaje._construir()

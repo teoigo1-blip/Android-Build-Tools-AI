@@ -14,6 +14,10 @@ var en_juego := false            # ya se ha pulsado JUGAR alguna vez
 var en_carrera := false
 var red: Red
 var monumentos: Monumentos
+var historia: Historia
+var encargos: Encargos
+var retos: Retos
+var _cap := -1
 var _pueblo := 0
 var sonido: Sonido
 var pagina := ""
@@ -71,6 +75,8 @@ func _construir() -> void:
 		"carreras": _carreras()
 		"editor": _editor()
 		"ajustes": _ajustes()
+		"historia": _historia()
+		"encargos": _encargos()
 		"logros": _logros()
 		"monumentos": _monumentos()
 		"red": _en_red()
@@ -109,12 +115,83 @@ func _inicio() -> void:
 		_b(v, "Reiniciar la carrera", func(): accion.emit("reiniciar", null), 340)
 		_b(v, "Abandonar la carrera", func(): accion.emit("abandonar", null), 340)
 	else:
-		_b(v, "Carreras", func(): _ir("carreras"), 340)
-		_b(v, "Mis coches", func(): accion.emit("garaje", null), 340)
+		_b(v, "Historia   %d/%d" % [Historia.completos(), Historia.CAPS.size()], func(): _ir("historia"), 340)
+		var h := Tema.fila(v, 8)
+		_b(h, "Carreras", func(): _ir("carreras"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_b(h, "Encargos", func(): _ir("encargos"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h = Tema.fila(v, 8)
+		_b(h, "Mis coches", func(): accion.emit("garaje", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_b(h, "Modo foto", func(): accion.emit("foto", null), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_b(v, "Mapa, GPS y zonas", func(): accion.emit("mapa", null), 340)
-		_b(v, "Multijugador por wifi", func(): _ir("red"), 340)
-	_b(v, "Logros y monumentos", func(): _ir("logros"), 340)
-	_b(v, "Ajustes", func(): _ir("ajustes"), 340)
+		_b(v, "Logros y monumentos", func(): _ir("logros"), 340)
+	var u := Tema.fila(v, 8)
+	_b(u, "Ajustes", func(): _ir("ajustes"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not en_carrera:
+		_b(u, "Jugar por wifi", func(): _ir("red"), 166).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+# ---------------------------------------------------------------- historia
+func _historia() -> void:
+	var v := _marco("Historia")
+	var h := Tema.fila(v, 16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if _cap < 0:
+		_cap = 0
+		for c in Historia.CAPS.size():
+			if not Historia.completo(c) and historia.falta(c) == "":
+				_cap = c
+				break
+	var izq := Tema.desliza(h)
+	for c in Historia.CAPS.size():
+		var d: Dictionary = Historia.CAPS[c]
+		var n := range(4).filter(func(k): return Historia.hecho(c, k)).size()
+		var cerrado := historia.falta(c) != ""
+		var b := _b(izq, "%s   %s" % [d["nombre"], "✓" if n == 4 else "cerrado" if cerrado else "%d/4" % n], func(): _cap = c; _repintar(), 100, 48, c == _cap)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.modulate.a = 0.55 if cerrado else 1.0
+	var p := Tema.panel(h)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_stretch_ratio = 2.1
+	var der := Tema.columna(p, 8, true)
+	var d: Dictionary = Historia.CAPS[_cap]
+	Tema.texto(der, d["nombre"], 25, d["color"])
+	Tema.texto(der, d["texto"], 16, Color(1, 1, 1, 0.85), true)
+	var falta := historia.falta(_cap)
+	if falta != "":
+		Tema.texto(der, falta, 18, Tema.AMBAR, true)
+		return
+	for k in 4:
+		var f := Tema.fila(der, 10)
+		var hecho := Historia.hecho(_cap, k)
+		var abierta := k < 3 or range(3).all(func(q): return Historia.hecho(_cap, q))
+		var t := Tema.columna(f, 0, true)
+		Tema.texto(t, ("✓  " if hecho else "") + (d["pruebas"][k][0] if k < 3 else "Duelo con " + d["jefe"]), 18, d["color"] if k == 3 else Color(1, 1, 1, 0.95))
+		Tema.texto(t, ("%s  ·  %s" % [Carrera.MODOS[d["pruebas"][k][1]], historia.objetivo(_cap, k)]) if k < 3 else "Un solo rival. Si ganas, su coche es tuyo.", 13, Color(1, 1, 1, 0.6))
+		var b := _b(f, "REPETIR" if hecho else "CORRER", func(): accion.emit("historia", [_cap, k]), 132, 46, not hecho and abierta)
+		b.disabled = not abierta
+
+# ---------------------------------------------------------------- encargos
+func _encargos() -> void:
+	var v := _marco("Encargos")
+	if encargos.activo():
+		Tema.texto(v, encargos.actual["texto"], 19, Color.WHITE, true)
+		Tema.texto(v, "En marcha. Pago: " + Partida.euros(encargos.actual["pago"]), 17, Tema.AMBAR)
+		var h := Tema.fila(v)
+		_b(h, "SEGUIR", cerrar, 220, 54, true)
+		_b(h, "Dejar el encargo", func(): accion.emit("dejar_encargo", null), 220, 54)
+		return
+	var l := Tema.desliza(v)
+	for e in encargos.ofrecer(yo):
+		var p := Tema.panel(l, Color(0.03, 0.035, 0.06, 0.85))
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var h := Tema.fila(p, 14)
+		var c := Tema.columna(h, 2, true)
+		Tema.texto(c, Encargos.TIPOS[e["tipo"]][0], 20, Tema.AMBAR)
+		Tema.texto(c, e["texto"], 16, Color(1, 1, 1, 0.9), true)
+		Tema.texto(c, Encargos.TIPOS[e["tipo"]][1] + ("  ·  %.1f km  ·  %s" % [e["m"] / 1000.0, Carrera.hora(e["t"]).left(-3)] if e["m"] > 0.0 else ""), 14, Color(1, 1, 1, 0.6), true)
+		_b(h, "ACEPTAR\n" + Partida.euros(e["pago"]), func(): accion.emit("encargo", e), 150, 64, true)
+	if encargos.lista.is_empty():
+		Tema.texto(l, "Ahora no hay nada por aquí. Muévete un poco y vuelve a mirar.", 17)
 
 # ---------------------------------------------------------------- carreras
 func todas() -> Array:
@@ -369,8 +446,10 @@ func _ajustes() -> void:
 	_ajuste(a, "Daños", "danos", [[true, "Sí"], [false, "No"]])
 	Tema.texto(a, "Ciudad", 20, Tema.AMBAR)
 	_ajuste(a, "Tráfico", "trafico", [[0, "Nada"], [1, "Normal"], [2, "Mucho"]])
+	_ajuste(a, "Retos y piques", "retos", [[true, "Sí"], [false, "No"]])
 	_ajuste(a, "Semáforos", "semaforos", [[true, "Sí"], [false, "No"]])
 	_ajuste(a, "Policía", "policia", [[true, "Sí"], [false, "No"]])
+	_ajuste(a, "Hora", "hora", [["auto", "Cambia"], ["dia", "Día"], ["atardecer", "Tarde"], ["noche", "Noche"]])
 	_ajuste(a, "Tiempo", "clima", [["auto", "Cambia"], ["seco", "Seco"], ["lluvia", "Lluvia"]])
 	Tema.texto(b, "Sonido", 20, Tema.AMBAR)
 	_barra(b, "Motor", "vol_motor", 0.0, 1.0)
@@ -380,6 +459,8 @@ func _ajustes() -> void:
 	_ajuste(b, "Voz del GPS", "voz", [[true, "Sí"], [false, "No"]])
 	Tema.texto(b, "Imagen", 20, Tema.AMBAR)
 	_ajuste(b, "Calidad", "calidad", [["auto", "Automática"], ["baja", "Fluida"], ["alta", "Bonita"]])
+	_ajuste(b, "Cámara", "vista", [[0, "Cerca"], [1, "Lejos"], [2, "Capó"], [3, "Interior"]])
+	_ajuste(b, "Retrovisor", "espejo", [[true, "Sí"], [false, "No"]])
 	_ajuste(b, "Ver FPS", "ver_fps", [[true, "Sí"], [false, "No"]])
 	Tema.texto(b, "Partida", 20, Tema.AMBAR)
 	_ajuste(b, "Todo gratis", "todo_gratis", [[false, "No"], [true, "Sí"]])
@@ -462,7 +543,9 @@ func _resultado() -> void:
 			["Nueva mejor marca" if _res["record"] else "", 18, Tema.CIAN], ["Premio  +" + Partida.euros(_res["premio"]), 24, Color(0.45, 1.0, 0.55)]]:
 		if q[0] != "":
 			Tema.texto(v, q[0], q[1], q[2]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _res.has("historia"):
+		Tema.texto(v, _res["historia"]["texto"], 19, Tema.AMBAR if _res["historia"]["bien"] else Color(1.0, 0.45, 0.4), true).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var h := Tema.fila(v, 10)
 	_b(h, "Repetir", func(): accion.emit("reiniciar", null), 170, 54)
-	_b(h, "Otra carrera", func(): accion.emit("abandonar", null); _ir("carreras"), 180, 54)
+	_b(h, "Historia" if str(_res.get("id", "")).begins_with("h_") else "Otra carrera", func(): accion.emit("abandonar", null); _ir("historia" if str(_res.get("id", "")).begins_with("h_") else "carreras"), 180, 54)
 	_b(h, "SEGUIR", func(): accion.emit("abandonar", null), 180, 54, true)

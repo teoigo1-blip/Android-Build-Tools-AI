@@ -36,5 +36,19 @@ void sky() {
 		vec3 cn = mix(vec3(0.105, 0.070, 0.085), vec3(0.030, 0.036, 0.070), smoothstep(0.05, 0.55, h)) + vec3(0.10, 0.115, 0.15) * pow(max(d, 0.0), 14.0);
 		c = mix(c, cn * (0.65 + 0.9 * n), nube * 0.72);
 	}
+	if (dia > 0.001) {
+		vec3 k = cielo_de_dia(EYEDIR);
+		float d = max(dot(EYEDIR, sol_dir), 0.0);
+		k += sol_color * (smoothstep(0.99935, 0.99965, d) * 9.0 + pow(d, 260.0) * 0.9 + pow(d, 12.0) * 0.16);
+		if (!AT_CUBEMAP_PASS && !AT_HALF_RES_PASS && h > 0.02) {
+			vec2 p = EYEDIR.xz / (h + 0.16);
+			float n = texture(ruido, p * 0.055).r * 0.62 + texture(ruido, p * 0.16 + 0.37).r * 0.38;
+			float nube = smoothstep(0.46 - 0.26 * lluvia, 0.70 - 0.18 * lluvia, n) * smoothstep(0.02, 0.16, h);
+			vec3 cn = mix(vec3(0.92, 0.94, 0.98), sol_color * 1.15 + 0.12, smoothstep(0.40, 0.05, sol_dir.y) * 0.8) * mix(1.05, 0.62, smoothstep(0.45, 0.85, n)) * mix(1.0, 0.55, lluvia);
+			k = mix(k, cn, nube * 0.85);
+		}
+		k = mix(k, vec3(0.50, 0.54, 0.58), lluvia * 0.55);
+		c = mix(c, mix(niebla, k, smoothstep(0.0, 0.05, h)), dia);
+	}
 	COLOR = c + (trama(FRAGCOORD.xy) - 0.5) * 0.004;
 }

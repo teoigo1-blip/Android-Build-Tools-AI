@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-9
+# Contratos y tabla de control · nocturna-10
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-7` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-8` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -46,7 +46,7 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - **Los fps en Android solo los da el teléfono**: Garaje → Prueba de FPS (60 s).
 
 ## Puerta de QA
-`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía, portones, peatonales y carriles, logros). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.
+`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía, portones, peatonales y carriles, logros, historia, retos, encargos, piques y trenes). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.
 - Acera (`gameplay/acera.gd`): por debajo de 18 km/h el bordillo se puede subir; arriba el tope es 13 km/h y, a los 13 m recorridos o 14 s, el coche vuelve a la calzada. En carrera no se puede subir.
 - Patrullas: Policía Nacional en calles urbanas de la capital y la costa, Guardia Civil en el resto (`Policia.cuerpo_en`). Rotulación en `herramientas/texturas/patrullas.py`.
 - Campos de fútbol: `cp` = [cx, cz, eje x, eje z, largo, ancho, superficie (0 césped, 1 artificial, 2 tierra, 3 pista), focos, vértices, índices]; `po` porterías y `fo` focos = [x, z, cota, giro, escala]. Salen de `leisure=pitch` con `sport` de fútbol.
@@ -65,3 +65,12 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Talleres y concesionarios (`world/porton.gd`): en `extras.json`, [x, z, umbral x, umbral z, rumbo hacia dentro]; con solo [x, z] no hay hueco para la nave y queda la marca en la calzada. `provincia.py` (`portal`) corta acera y edificios donde va la nave de 8,6 × 9,6 m.
 - Logros (`gameplay/logros.gd`): cada fila es [id, nombre, qué hay que hacer, cuenta, meta, premio]. Las cuentas viven en `Partida.cuentas`; `@texto` mira los monumentos vistos.
 - Monumentos (`world/monumentos.gd`): `extras.json` → `monumentos` = [nombre, tipo, x, z, población]. Los que son edificio en el mapa se iluminan; los que son un punto llevan el modelo de su tipo (`hitos`, id `m_*`), que es genérico, no una copia del real.
+- Celdas `MLG3`: cabecera de 5 enteros (json crudo y comprimido, binario crudo y comprimido, textura) y las mallas como diferencias de 16 bits por byte alto y bajo. Escribe `provincia.py` (`empaquetar`), lee `constructor_celda.gd` (`leer`). Pesan alrededor de un 30 % menos que las de `malaga-datos-7`.
+- Hora (`rendering/noche.gd`): `hora` 0–24; en automático, un día dura 32 minutos. Escribe los parámetros globales `dia`, `luces`, `sol_dir` y `sol_color`; los sombreadores los usan a través de `comun.gdshaderinc` (`ambiente`, `SODIO`, `reflejo`). De día no hay sombras proyectadas.
+- Cámara (`ui/camera/camara_persecucion.gd`): vistas 0 cerca, 1 lejos, 2 capó, 3 interior. `mirar(d)` solo actúa por debajo de 1,2 m/s o en modo foto. El interior (`rendering/interior.gd`) es genérico, igual en todos los coches; el retrovisor es un `SubViewport` que se dibuja uno de cada tres fotogramas.
+- Mando (`ui/mando.gd` y `hud.gd`): gatillos gas y freno, palanca izquierda o cruceta dirección, A nitro, derecha mirar, Y cámara, X entrar, Select volver a la calle, Start menú, B atrás.
+- Historia (`gameplay/historia.gd`): cada capítulo de `CAPS` son tres pruebas y un jefe; el recorrido se busca en el mapa con semilla fija. Lo ganado vive en `Partida.historia`.
+- Retos (`gameplay/retos.gd`): por cada cuadro de 1 km, como mucho un radar, un derrape y una rampa, siempre en el mismo sitio. Marcas en `Partida.retos`. Encargos y piques: `encargos.gd` y `piques.gd`.
+- Aspecto del coche: además, `lunas` ("", espejo, azul, ambar, violeta), `altura` 0–3, `escape` 0–3 y `matricula` (8 caracteres; vacía = una inventada).
+- Vida (`world/vida.gd`): trenes sobre `extras.json` → `tren` ([[x, y, z]...] cada 40 m, solo los tramos al aire libre), aviones sobre el eje de la pista 13/31 y barcos en rutas inventadas. Los autobuses son dos de los coches de `trafico.gd` (`BUSES`). No siguen horarios ni líneas reales.
+- Edificios con modelo propio (`hitos`, id `x_*`): Atarazanas, Ayuntamiento, el cubo del Pompidou, Teatro Romano y Colomares, versiones simplificadas en `herramientas/modelos/hitos`, estiradas a la planta del mapa.

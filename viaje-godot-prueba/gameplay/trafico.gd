@@ -7,6 +7,7 @@ const APARECE_MIN := 95.0         # fuera de la vista
 const APARECE_VISTA := 210.0      # si queda delante del jugador
 const APARECE_MAX := 330.0
 const LEJOS := 380.0
+const BUSES := [4, 8]
 const TONOS := [Color(0.62, 0.63, 0.66), Color(0.03, 0.03, 0.035), Color(0.75, 0.75, 0.73), Color(0.10, 0.16, 0.36), Color(0.42, 0.04, 0.04), Color(0.22, 0.24, 0.26), Color(0.12, 0.26, 0.20)]
 
 class Movil extends AnimatableBody3D:
@@ -21,6 +22,7 @@ class Movil extends AnimatableBody3D:
 	var cabeceo := 0.0
 	var luz := 0.3
 	var cota := 0.0
+	var medio := 2.1              # media longitud
 	func golpear(impulso: Vector3) -> void:
 		empujon += impulso.limit_length(9.0) * 0.45
 		aturdido = 1.2
@@ -46,6 +48,7 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	_rayo.hit_back_faces = true
 	var mat := Materiales.crear("coche_trafico", {"cubo": Materiales.cubo()})
 	var mallas := [Materiales.malla_de("res://assets/3d/trafico_compacto.glb"), Materiales.malla_de("res://assets/3d/trafico_berlina.glb")]
+	var bus := Materiales.malla_de("res://assets/3d/vida_bus.glb")
 	var sombra := Materiales.mancha(Color(0, 0, 0, 0.9), Materiales.radial(1.0, 0.8), false)
 	var faros := Materiales.mancha(Color(1.0, 0.95, 0.85, 0.13), Materiales.radial(0.9, 0.35), true)
 	for k in N:
@@ -56,22 +59,27 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 		var f := CollisionShape3D.new()
 		var b := BoxShape3D.new()
 		b.size = Vector3(1.7, 1.2, 3.9 if k % 2 == 0 else 4.5)
+		if k in BUSES:
+			b.size = Vector3(2.4, 2.4, 10.9)
+			x.medio = 5.5
 		f.shape = b
-		f.position.y = 0.95
+		f.position.y = 1.6 if k in BUSES else 0.95
 		x.add_child(f)
 		x.malla = MeshInstance3D.new()
-		x.malla.mesh = mallas[k % 2]
+		x.malla.mesh = bus if k in BUSES else mallas[k % 2]
 		x.malla.material_override = mat
 		x.malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		x.malla.set_instance_shader_parameter("pintura", TONOS[k % TONOS.size()])
+		x.malla.set_instance_shader_parameter("pintura", TONOS[k % TONOS.size()] if not k in BUSES else Color(0.05, 0.20, 0.46))
 		x.add_child(x.malla)
 		for q in [[Vector2(2.7, 5.4), sombra, Vector3(0, 0.035, 0)], [Vector2(5.0, 12.0), faros, Vector3(0, 0.05, 8.0)]]:
 			var p := PlaneMesh.new()
 			p.size = q[0]
+			if k in BUSES:
+				p.size += Vector2(0.9, 7.2 if q[1] == sombra else 0.0)
 			var mi := MeshInstance3D.new()
 			mi.mesh = p
 			mi.material_override = q[1]
-			mi.position = q[2]
+			mi.position = q[2] + Vector3(0, 0, 3.4 if k in BUSES and q[1] == faros else 0.0)
 			mi.visibility_range_end = 160.0
 			x.add_child(mi)
 		x.position = Vector3(0, -200, 0)
@@ -98,7 +106,7 @@ func _aparecer(x: Movil) -> void:
 		ang = coche.rumbo + _rng.randf_range(-1.0, 1.0)
 	var p := yo + Vector3(sin(ang), 0, cos(ang)) * _rng.randf_range(APARECE_MIN, APARECE_MAX)
 	var c := grafo.cercana(p, Vector3.ZERO, 70.0, 5)
-	if c.is_empty() or grafo.clase[c["arista"]] > 5 or grafo.largo(c["arista"] * 2) < 4.0:
+	if c.is_empty() or grafo.clase[c["arista"]] > (4 if x.medio > 3.0 else 5) or grafo.largo(c["arista"] * 2) < 4.0:
 		return
 	var sentido := 0 if grafo.unico[c["arista"]] else _rng.randi() % 2
 	var via: int = c["arista"] * 2 + sentido
@@ -112,7 +120,7 @@ func _aparecer(x: Movil) -> void:
 	if (q - yo).normalized().dot(coche.frente()) > 0.3 and d < APARECE_VISTA:
 		return
 	for o in moviles:
-		if o.via >= 0 and mundo.a_absoluta(o.position).distance_to(q) < 14.0:
+		if o.via >= 0 and mundo.a_absoluta(o.position).distance_to(q) < 10.0 + x.medio + o.medio:
 			return
 	x.via = via
 	x.carril = carril
@@ -163,10 +171,10 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	var libre := 60.0
 	for o in moviles:
 		if o != x and o.via >= 0:
-			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)))
-	libre = minf(libre, _delante(p, f, yo))
+			libre = minf(libre, _delante(p, f, mundo.a_absoluta(o.position)) - o.medio - x.medio + 4.2)
+	libre = minf(libre, _delante(p, f, yo) + 2.1 - x.medio)
 	if semaforos:
-		libre = minf(libre, semaforos.rojo_delante(p, f) + 4.5)
+		libre = minf(libre, semaforos.rojo_delante(p, f) + 6.6 - x.medio)
 	var quiero := minf(tope, maxf(0.0, (libre - 7.5) * 0.85))
 	# burbuja de cortesía: cerca del jugador no acelera ni cambia de carril
 	if lejos < RADIO_SEGURO:

@@ -6,6 +6,7 @@ var quiero := 0.0
 var entorno: Environment
 var _t := 70.0
 var _niebla := 0.0
+var densidad := 1.0              # de día la niebla es más tenue (main.gd)
 
 func preparar(e: Environment) -> void:
 	entorno = e
@@ -35,7 +36,7 @@ func _process(dt: float) -> void:
 	fuerza = move_toward(fuerza, quiero, dt * 0.12)
 	RenderingServer.global_shader_parameter_set("lluvia", fuerza)
 	visible = fuerza > 0.03
-	entorno.fog_density = _niebla * (1.0 + 0.8 * fuerza)
+	entorno.fog_density = _niebla * (1.0 + 0.8 * fuerza) * densidad
 	if visible:
 		var c := get_viewport().get_camera_3d()
 		if c:

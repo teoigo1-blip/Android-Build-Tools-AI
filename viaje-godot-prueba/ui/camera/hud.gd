@@ -2,6 +2,7 @@ class_name Hud
 extends CanvasLayer
 # HUD horizontal: minimapa a la izquierda, tacómetro y nitro a la derecha, botones compactos abajo.
 signal pulsado(accion: String)
+signal mirado(d: Vector2)         # dedo que arrastra fuera de los botones
 
 var coche: CocheArcade
 var mapa: Minimapa
@@ -31,6 +32,9 @@ var _donde: Control
 var _lineas := ColorRect.new()
 var _mat_lineas: ShaderMaterial
 var _dedos := {}
+var _mirada := -1                # dedo que mueve la cámara
+var apuesta := 0
+var mision := ""                 # encargo o reto en marcha
 var _botones := {}              # nombre -> [centro, radio]
 var _pildoras := {}             # nombre -> Rect2
 var _seguro := Rect2()
@@ -93,9 +97,9 @@ func _distribuir() -> void:
 		"nitro": [Vector2(b.x - 60, b.y - 190), 40.0]}
 	var x := a.x + 196
 	_pildoras = {}
-	for n in ["menú", "mapa", "volver"]:
-		_pildoras[n] = Rect2(x, a.y + 2, 92, 38)
-		x += 100
+	for n in ["menú", "mapa", "volver", "vista"]:
+		_pildoras[n] = Rect2(x, a.y + 2, 86, 38)
+		x += 93
 	var c: String = Partida.ajustes["control"]
 	if c != "flechas":
 		_botones.erase("izq")
@@ -121,14 +125,20 @@ func _input(e: InputEvent) -> void:
 			tocado = true
 			if _botones.has("volante") and (e.position as Vector2).distance_to(_botones["volante"][0]) < 150.0:
 				_dedo_volante = e.index
+			elif _mirada < 0 and not _botones.keys().any(func(n): return (e.position as Vector2).distance_to(_botones[n][0]) < _botones[n][1] * 1.4):
+				_mirada = e.index
 		else:
 			_dedos.erase(e.index)
+			if e.index == _mirada:
+				_mirada = -1
 			if e.index == _dedo_volante:
 				_dedo_volante = -1
 	elif e is InputEventScreenDrag and _dedos.has(e.index):
 		if e.index == _dedo_volante:
 			var o: Vector2 = _botones["volante"][0]
 			_volante = clampf(_volante + wrapf((e.position - o).angle() - ((_dedos[e.index] as Vector2) - o).angle(), -PI, PI), -2.3, 2.3)
+		if e.index == _mirada:
+			mirado.emit((e.position as Vector2) - (_dedos[e.index] as Vector2))
 		_dedos[e.index] = e.position
 
 func activo(n: String) -> bool:
@@ -159,15 +169,27 @@ func mandar(c: CocheArcade) -> void:
 	if Partida.ajustes["autogas"] and c.in_gas < 0.1:
 		c.in_gas = 1.0
 	c.in_freno = maxf(1.0 if activo("freno") else 0.0, t.call(KEY_DOWN))
-	c.in_nitro = activo("nitro") or t.call(KEY_SHIFT) > 0
+	var j := mando()
+	if j >= 0:
+		var x := Input.get_joy_axis(j, JOY_AXIS_LEFT_X)
+		c.in_giro = clampf(c.in_giro + signf(x) * pow(maxf(absf(x) - 0.12, 0.0) / 0.88, 1.35) + float(Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_LEFT)), -1, 1)
+		c.in_gas = maxf(c.in_gas, Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT))
+		c.in_freno = maxf(c.in_freno, maxf(Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT), float(Input.is_joy_button_pressed(j, JOY_BUTTON_B))))
+	c.in_nitro = activo("nitro") or t.call(KEY_SHIFT) > 0 or j >= 0 and (Input.is_joy_button_pressed(j, JOY_BUTTON_A) or Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER))
 	if c.in_freno > 0.1 and Partida.ajustes["autogas"]:
 		c.in_gas = 0.0
 	if Partida.ajustes["control"] == "flechas" and sens != 1.0:
 		c.in_giro *= clampf(sens, 0.5, 1.0)
 
+# Primer mando conectado, o -1.
+static func mando() -> int:
+	var l := Input.get_connected_joypads()
+	return l[0] if not l.is_empty() else -1
+
 func soltar() -> void:
 	_dedos.clear()
 	_dedo_volante = -1
+	_mirada = -1
 
 func _process(dt: float) -> void:
 	if coche == null:
@@ -180,8 +202,13 @@ func _process(dt: float) -> void:
 	_lineas.visible = f > 0.02
 	if _lineas.visible:
 		_mat_lineas.set_shader_parameter("fuerza", f)
+	var j := mando()
+	if j >= 0 and not bloqueado:
+		var r := Vector2(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X), Input.get_joy_axis(j, JOY_AXIS_RIGHT_Y))
+		if r.length() > 0.2:
+			mirado.emit(r * dt * 420.0)
 	_lienzo.queue_redraw()
-	var f2 := "%d|%s|%s|%s|%d|%s|%d|%s|%s|%d|%s" % [Partida.dinero, guia.texto + str(int(guia.metros / 10.0)) if guia else "", lugar, calle, limite, destino, int(falta / 100.0), aviso if _aviso_t > 0 else "", _botones.keys().map(func(b): return activo(b)), Engine.get_frames_per_second() if ver_fps else 0, _seguro]
+	var f2 := mision + "%d|%s|%s|%s|%d|%s|%d|%s|%s|%d|%s" % [Partida.dinero, guia.texto + str(int(guia.metros / 10.0)) if guia else "", lugar, calle, limite, destino, int(falta / 100.0), aviso if _aviso_t > 0 else "", _botones.keys().map(func(b): return activo(b)), Engine.get_frames_per_second() if ver_fps else 0, _seguro]
 	if f2 != _firma:
 		_firma = f2
 		_fijo.queue_redraw()
@@ -265,7 +292,7 @@ func _dibujar_fijo() -> void:
 		var r: Rect2 = _pildoras[n]
 		if n == "entrar":
 			_donde.draw_style_box(_caja(Color(0.45, 0.28, 0.02, 0.85), AMBAR), r)
-			_texto(r.get_center() + Vector2(0, 8), "ENTRAR AL TALLER" if lugar == "t" else "VER COCHES", 20, Color.WHITE)
+			_texto(r.get_center() + Vector2(0, 8), "PICARSE  ·  " + Partida.euros(apuesta) if lugar == "p" else "ENTRAR AL TALLER" if lugar == "t" else "VER COCHES", 20, Color.WHITE)
 			continue
 		_donde.draw_style_box(_caja(Color(0.02, 0.03, 0.06, 0.45), Color(1, 1, 1, 0.22)), r)
 		_texto(r.get_center() + Vector2(0, 6), n.to_upper(), 16, Color(1, 1, 1, 0.85))
@@ -288,6 +315,11 @@ func _dibujar_fijo() -> void:
 		var s := float(guia.lado)
 		_donde.draw_colored_polygon([u + Vector2(10 * s, 0), u + Vector2(-5 * s, -10), u + Vector2(-5 * s, 10)], AMBAR)
 		_texto(o + Vector2(-66, 23), "%d m  %s" % [int(guia.metros / 10.0) * 10, guia.texto.left(30)], 16, Color.WHITE, false)
+	if mision != "":
+		var w := _fuente.get_string_size(mision, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 36
+		var o := Vector2(_seguro.get_center().x + 15 - w / 2.0, _seguro.position.y + 84)
+		_donde.draw_style_box(_caja(Color(0.02, 0.03, 0.06, 0.62), Color(0.35, 0.85, 1.0, 0.5)), Rect2(o, Vector2(w, 32)))
+		_texto(o + Vector2(18, 22), mision, 17, Color.WHITE, false)
 	if ver_fps:
 		_texto(Vector2(_seguro.get_center().x + 130, _seguro.position.y + 18), "%d fps  %dp" % [Engine.get_frames_per_second(), int(calidad.escala() * get_window().size.y) if calidad else 0], 14, Color(1, 1, 1, 0.55))
 	_texto(Vector2(_seguro.get_center().x, _seguro.end.y), credito, 11, Color(1, 1, 1, 0.4))

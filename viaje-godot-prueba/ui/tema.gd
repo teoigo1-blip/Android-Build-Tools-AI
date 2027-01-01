@@ -28,6 +28,7 @@ static func boton(padre: Node, t: String, f: Callable, ancho := 150.0, alto := 4
 	var c := AMBAR if resalta else Color(1, 1, 1)
 	for e in [["normal", Color(c.r, c.g, c.b, 0.20 if resalta else 0.07)], ["hover", Color(c.r, c.g, c.b, 0.26 if resalta else 0.11)], ["pressed", Color(c.r, c.g, c.b, 0.42)], ["disabled", Color(1, 1, 1, 0.025)]]:
 		b.add_theme_stylebox_override(e[0], caja(e[1], Color(c.r, c.g, c.b, 0.55 if resalta else 0.16), 10, 8))
+	b.add_theme_stylebox_override("focus", caja(Color(0, 0, 0, 0), CIAN, 10, 8))
 	b.add_theme_color_override("font_color", AMBAR.lightened(0.25) if resalta else Color(1, 1, 1, 0.92))
 	b.pressed.connect(f)
 	padre.add_child(b)
