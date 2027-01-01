@@ -164,6 +164,8 @@ for o in fp:
             d["arboles"].append((q, o.id))
         elif t.get("highway") == "crossing":
             d["pasos"].append((q, o.id))
+            if t.get("crossing") == "traffic_signals" or t.get("crossing:signals") == "yes":
+                d["semaforos"].append((q, o.id, "paso"))
         elif t.get("place") in ("city", "town", "village") and t.get("name"):
             d["lugares"].append((t["name"], t["place"], q, int(t.get("population", "0").replace(".", "")) if t.get("population", "0").replace(".", "").isdigit() else 0))
         continue

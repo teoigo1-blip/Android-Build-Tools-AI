@@ -161,6 +161,15 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
         c = 1
     c = min(c, 6)
     a = max(3.6 if c == 1 else c * 3.1, min(num(t.get("width"), c * 3.3), c * 4.0))
+    if c == 1 and 2 <= k <= 6:          # un carril suelto: sitio para girar y, si es de doble sentido, para cruzarse
+        a = max(a, (4.6 if uni else 5.4) if k < 6 else 4.0)
+    if 2 <= k <= 6 and t.get("bridge") in (None, "no") and t.get("tunnel") in (None, "no"):
+        # nunca más ancha que el hueco entre fachadas
+        L_ = LineString(p); m_ = [L_.interpolate(s) for s in np.arange(min(4.0, L_.length / 2), L_.length, 6.0)]
+        d_ = AC0.query_nearest(m_, return_distance=True, all_matches=False)[1] if len(AC0.geometries) else []
+        d_ = d_[d_ > 1.2] if len(d_) else d_
+        if len(d_) and np.percentile(d_, 8) * 2 - .9 < a:
+            a = max(3.4, float(np.percentile(d_, 8)) * 2 - .9)
     if k == 0:
         a = c * 3.5 + 1.6
     elif k == 7:
@@ -755,18 +764,22 @@ def hitos():
 
 HITOS = hitos()
 # edificios con modelo propio: nombre en el mapa, medidas nominales (fachada, fondo), superficie admisible y hacia dónde mira la fachada
-for ide, nom, cer, med, sup, mira in (("atarazanas", "Mercado de Atarazanas", (-228, -47), (42, 52), (1200, 5000), (0, 1)), ("ayuntamiento", "Ayuntamiento de Málaga", (578, -260), (62, 46), (1500, 6000), (0, 1)), ("pompidou", "Centro Pompidou Málaga", (791, -122), (20, 20), (200, 700), (0, 1)),
+for ide, nom, cer, med, sup, mira in (("atarazanas", "Mercado de Atarazanas", (-228, -47), (42, 52), (1200, 5000), (0, 1)), ("ayuntamiento", "Ayuntamiento de Málaga", (578, -260), (62, 46), (1500, 6000), (0, 1)), ("pompidou", "Centro Pompidou Málaga", (791, -122), (20, 20), (0, 0), (-.1, 1)),
                                       ("teatro_romano", "Teatro Romano", (379, -345), (62, 40), (0, 0), (-.95, .3)), ("colomares", "Castillo Monumento Colomares", (-13475, 14101), (26, 30), (0, 0), (0, 1))):
     q_ = next((xz(m[2]) for m in D["monumentos"] if m[0] == nom and math.dist(xz(m[2]), cer) < 400), cer); g = None
     if sup[1]:
         l_ = [(casas[k][0].distance(Point(q_)), k) for k in ARB_C.query(Point(q_), predicate="dwithin", distance=70) if sup[0] < casas[k][0].area < sup[1]]
         g = casas[min(l_)[1]][0] if l_ else None
+    if ide == "pompidou":          # el Cubo está en el Muelle Uno, del lado del puerto: a poniente del Paseo de la Farola
+        log("  Pompidou en el mapa", [round(v) for v in q_], "edificios cerca", [(round(casas[k][0].area), round(casas[k][0].centroid.x), round(casas[k][0].centroid.y)) for k in ARB_C.query(Point(cer), predicate="dwithin", distance=45)])
+        if math.dist(q_, cer) > 30:
+            q_ = cer
     c = g.centroid if g is not None else Point(q_); giro, l1, l2 = math.atan2(*mira), *med
     if g is not None:
         r = list(g.minimum_rotated_rectangle.exterior.coords); e = [(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]) for k in (0, 1)]; u = max(e + [(-a, -b) for a, b in e], key=lambda u: (u[0] * mira[0] + u[1] * mira[1]) / math.hypot(*u)); o = e[1] if abs(e[0][0] * u[0] + e[0][1] * u[1]) > .5 * math.hypot(*e[0]) * math.hypot(*u) else e[0]
         giro, l1, l2 = math.atan2(*u), math.hypot(*o), math.hypot(*u); c = g.minimum_rotated_rectangle.centroid
     HITOS.append({"id": "x_" + ide, "nombre": nom, "x": round(c.x, 1), "z": round(c.y, 1), "y": round(max(float(mdt([c.x], [c.y])[0]), .5), 1), "giro": round(giro, 3), "corto": round(l1, 1), "largo": round(l2, 1), "g": g}); log("  modelo propio", ide, "con planta" if g is not None else "sin planta", HITOS[-1]["x"], HITOS[-1]["z"], round(math.degrees(giro)), round(l1), round(l2))
-quita = [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"].startswith("x_") and h["g"] is not None or h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda", "faro", "torre_vigia")]
+quita = [Point(h["x"], h["z"]).buffer(17) for h in HITOS if h["id"] == "x_pompidou"] + [h["g"].buffer(1.0) if h["g"] is not None else Point(h["x"], h["z"]).buffer(9 if h["id"] == "farola" else 24) for h in HITOS if h["id"].startswith("x_") and h["g"] is not None or h["id"] in ("catedral", "farola", "plaza_toros", "rosaleda", "faro", "torre_vigia")]
 fuera_ = [k for k, c in enumerate(casas) if any(q.contains(c[0].centroid) for q in quita)]
 quien = {j: k for j, k in quien.items() if k not in set(fuera_)}
 # ---------------------------------------------------------------- campos de fútbol
@@ -919,10 +932,28 @@ def semaforos():
         for k, m in enumerate(v["n"]):
             if m > 0 and v["k"] < 7:
                 por_nodo[m].append((i, k))
-    out = []
+    out = []; extra_sem = []
     def pon(v, p, d, l):
         n = math.hypot(*d) or 1; out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"]])
-    for q, m, di in D["semaforos"]:
+    # cruces importantes de la ciudad en los que el mapa no trae ninguno: se ponen por deducción
+    hay_ = cKDTree([xz(q) for q, _, _ in D["semaforos"]] or [(9e9, 9e9)]); mas = []
+    for m, l in por_nodo.items():
+        brazos = 0; menor = 0; mal_ = False
+        for i, k in l:
+            v = vias[i]; b_ = (k > 0) + (k < len(v["n"]) - 1); mal_ |= v["rot"] or v["tunel"] or v["puente"] or v["k"] == 0 or v["v"] > 60
+            brazos += b_ if v["k"] in (2, 3, 4) else 0; menor += b_
+        if brazos < 3 or mal_ or len({vias[i]["nom"] for i, _ in l if vias[i]["nom"]}) < 2:
+            continue
+        x, z = pos[m]
+        if hay_.query((x, z))[0] > 45 and len(ARB_C.query(Point(x, z), predicate="dwithin", distance=55)) >= 5:
+            d_ = min((math.dist((x, z), u) for u in mas), default=9e9)          # los nudos de un mismo cruce van juntos; otro cruce, a más de 60 m
+            if 30 < d_ < 60:
+                continue
+            if d_ > 30:
+                mas.append((x, z))
+            extra_sem.append((m, "cruce"))
+    log("semáforos deducidos", len(extra_sem), "pasos con semáforo", sum(d == "paso" for _, _, d in D["semaforos"]))
+    for q, m, di in D["semaforos"] + [(None, m, d) for m, d in extra_sem]:
         for i, k in por_nodo.get(m, []):
             v = vias[i]; p = v["p"]; cruce = grado[v["i"][k]] > 2
             if v["tunel"]:
@@ -946,6 +977,8 @@ def semaforos():
                             if grado[v["i"][j]] > 2:
                                 dd[e] = l; break
                     s = -1 if di == "backward" else 1 if di == "forward" else min(dd, key=dd.get) if dd else 1
+                if di == "paso" and not v["u"] and 0 < k < len(p) - 1:          # paso de peatones: manda en los dos sentidos
+                    pon(v, p[k], (p[k - s][0] - p[k][0], p[k - s][1] - p[k][1]), 0)
                 j = k + s if 0 <= k + s < len(p) else k - s; d = (p[j][0] - p[k][0], p[j][1] - p[k][1]); d = d if j == k + s else (-d[0], -d[1]); pon(v, p[k], d, 0)
     # agrupa por cruce (35 m) y da fase según el eje de llegada
     fin, grupos = [], []
@@ -1260,6 +1293,27 @@ def tesela(tij):
         if cs_:
             r_[toca_] *= np.clip(shapely.distance(unary_union(cs_), PT[toca_]) / 5, 0, 1)
         r_ = r_ * r_ * (3 - 2 * r_); M_ = np.minimum(H - hondo_ * (H > 0), cap_); H = np.where(toca_, np.minimum(H, H + (M_ - H) * r_), H); H = np.where(toca_ & (hondo_ > 0), np.maximum(H, 0.0), H)
+    # la malla es de 10 m: se ajusta hasta que pasa por la rasante de cada calle apoyada (eje y los dos bordes)
+    if idx:
+        sx, sz, sy, sw_ = [], [], [], []
+        for i in idx:
+            v = vias[i]
+            if not v["apoya"] or v["s"].max() > .05:
+                continue
+            l = ACU[i]; s = np.arange(0, l[-1] + 2, 4.0).clip(0, l[-1]); q_ = np.array(v["p"]); x_, z_ = np.interp(s, l, q_[:, 0]), np.interp(s, l, q_[:, 1]); y_ = np.interp(s, l, v["z"]); tx, tz = np.gradient(x_) if len(s) > 1 else np.ones(1), np.gradient(z_) if len(s) > 1 else np.zeros(1); d_ = np.hypot(tx, tz) + 1e-9
+            for c_ in (-1, 0, 1):
+                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(np.full(len(s), 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08))
+        if sx:
+            sx, sz, sy, sw_ = (np.concatenate(u) for u in (sx, sz, sy, sw_)); u = (sx - gx[0]) / G; w = (sz - gz[0]) / G; ok_ = (u > 0) & (w > 0) & (u < n - 1.001) & (w < n - 1.001); u, w, sy, sw_ = u[ok_], w[ok_], sy[ok_], sw_[ok_]
+            i_, j_ = u.astype(int), w.astype(int); u -= i_; w -= j_; baja_ = u >= w
+            # los tres vértices del triángulo y sus pesos, con la misma diagonal que el juego
+            na = j_ * n + i_; nd = (j_ + 1) * n + i_ + 1; nm = np.where(baja_, j_ * n + i_ + 1, (j_ + 1) * n + i_); ba = np.where(baja_, 1 - u, 1 - w); bd = np.where(baja_, w, u); bm = 1 - ba - bd; F_ = H.ravel().copy()
+            for _ in range(25):
+                r = sy - (F_[na] * ba + F_[nm] * bm + F_[nd] * bd); nu, de_ = np.zeros(n * n), np.zeros(n * n)
+                for q_, b_ in ((na, ba), (nm, bm), (nd, bd)):
+                    np.add.at(nu, q_, sw_ * b_ * r); np.add.at(de_, q_, sw_ * b_)
+                F_ += np.where(de_ > 1e-6, nu / np.maximum(de_, .02), 0) * 1.15
+            H = F_.reshape(H.shape)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
@@ -1274,7 +1328,8 @@ def tesela(tij):
     off = {}
     for i, v in vs.items():
         q = [y - alt(*p) if amplia.contains(Point(p)) else 0.0 for y, p in zip(v["y"], v["p"])]
-        off[i] = [0.0 if abs(o) < 0.35 or (v["apoya"] and s < 0.05) else float(o) for o, s in zip(q, v["s"])]
+        # la calle que aun así queda por encima del terreno (otra más baja al lado) lleva su propio talud
+        off[i] = [0.0 if abs(o) < 0.35 or (v["apoya"] and s < 0.05 and (o < .45 or v["k"] > 6)) else float(o) for o, s in zip(q, v["s"])]
         if v["puente"]:
             # un puente siempre lleva tablero, aunque el terreno quede a ras
             off[i] = [max(o, 0.06) if 0 < k < len(q) - 1 or not apoyado[v["i"][k]] else max(o, 0.0) for k, o in enumerate(off[i])]
@@ -1305,7 +1360,9 @@ def tesela(tij):
     calzada = shapely.make_valid(unary_union(suelo)) if suelo else Polygon()
     extra = []
     if suelo:
-        ex = calzada.buffer(3.5, quad_segs=4).buffer(-3.5, quad_segs=4).difference(calzada)
+        ex = calzada.buffer(5.0, quad_segs=4).buffer(-5.0, quad_segs=4).difference(calzada); cs_ = [casas[i][0].buffer(.9) for i in ARB_C.query(amplia)]
+        if cs_:
+            ex = ex.difference(unary_union(cs_))
         cru = {}
         for i, v in vs.items():
             for q, m_, o in zip(v["i"], v["p"], off[i]):
@@ -1555,8 +1612,9 @@ def tesela(tij):
         bajo = altos is not None and v["k"] > 0 and max(o) == 0 and L.distance(altos) < 9
         if any(alto) or bajo:
             c2 = recorte(i, 2.0)
-            if v["puente"]:
-                ot_ = [huellas[j].buffer(2.6) for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and j in off and not vias[j]["tunel"] and vecina(i, j)]
+            if v["puente"] or v["k"] > 0:
+                # entre calzadas contiguas no hay valla: los huecos de menos de 4,7 m los cierra el tablero
+                ot_ = [huellas[j].buffer(4.7) for j in ARB_H.query(huellas[i], predicate="dwithin", distance=5.0) if j != i and j in off and not vias[j]["tunel"] and vecina(i, j)]
                 if ot_:
                     c2 = unary_union(ot_ + ([c2] if c2 is not None else []))
             for ld in (-1, 1):
@@ -1608,6 +1666,28 @@ def tesela(tij):
                         t = 3
                 f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
                 cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]))
+            if v["puente"]:
+                # la boca del puente se solapa unos metros con la calle que llega, para que no quede hueco en la orilla
+                for cabo in (0, -1):
+                    nd_ = v["i"][cabo]
+                    for j in ARB_H.query(Point(v["p"][cabo]), predicate="dwithin", distance=1.0):
+                        w_ = vias[j]
+                        if j == i or w_["puente"] or w_["tunel"] or w_["k"] > 7 or nd_ not in w_["i"]:
+                            continue
+                        q0 = w_["i"].index(nd_)
+                        for e_ in (1, -1):
+                            k_, l_ = q0, 0.0; pp, yy = [w_["p"][q0]], [float(w_["y"][q0])]
+                            while 0 <= k_ + e_ < len(w_["p"]) and l_ < 7.0:
+                                a_, b_ = w_["p"][k_], w_["p"][k_ + e_]; t_ = math.dist(a_, b_) or .01; f_ = min(1.0, (7.0 - l_) / t_)
+                                pp.append((a_[0] + (b_[0] - a_[0]) * f_, a_[1] + (b_[1] - a_[1]) * f_)); yy.append(float(w_["y"][k_] + (w_["y"][k_ + e_] - w_["y"][k_]) * f_)); l_ += t_ * f_; k_ += e_
+                            if len(pp) < 2 or any(off.get(j, [0.0] * len(w_["p"]))[q_] > .3 for q_ in range(min(q0, k_), max(q0, k_) + 1)):
+                                continue
+                            i_, d_ = paralela({"p": pp}, -w_["a"] / 2 - .2), paralela({"p": pp}, w_["a"] / 2 + .2)
+                            for q_ in range(len(pp) - 1):
+                                c = clave((pp[q_][0] + pp[q_ + 1][0]) / 2, (pp[q_][1] + pp[q_ + 1][1]) / 2)
+                                if mio(c):
+                                    f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
+                                    cel[c]["e"].append([1, round(yy[q_] - .04, 2), round(yy[q_ + 1] - .04, 2)] + f(i_[q_]) + f(d_[q_]) + f(i_[q_ + 1]) + f(d_[q_ + 1])); est_["bocas"] += 1
             if max(o) > 3.5:
                 acu = np.concatenate([[0], np.cumsum(L_v(i))]); q = 6.0
                 while q < L.length:
