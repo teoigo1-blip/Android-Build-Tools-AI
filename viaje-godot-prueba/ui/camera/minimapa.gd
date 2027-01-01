@@ -78,8 +78,9 @@ func _draw() -> void:
 			draw_circle(q, 2.5, Color(1, 0.35, 0.3, 0.9))
 	for o in iconos:
 		var q := g * (Vector2(o[0].x - p.x, o[0].z - p.z) * R / ALCANCE)
-		draw_circle(q.limit_length(R - 6), 5.5, Color(0, 0, 0, 0.7))
-		draw_circle(q.limit_length(R - 6), 4.2, o[1])
+		var r: float = o[2] if o.size() > 2 else 4.2
+		draw_circle(q.limit_length(R - 6), r + 1.3, Color(0, 0, 0, 0.7))
+		draw_circle(q.limit_length(R - 6), r, o[1])
 	draw_colored_polygon([Vector2(0, -9), Vector2(6, 7), Vector2(0, 3), Vector2(-6, 7)], Color(0.35, 0.9, 1.0))
 	draw_set_transform(Vector2.ZERO)
 	draw_arc(c, R, 0, TAU, 64, Color(1, 1, 1, 0.45), 2.0, true)

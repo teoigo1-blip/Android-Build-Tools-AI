@@ -18,6 +18,10 @@ var ajustes := AJUSTES.duplicate()
 var marcas := {}                 # id de carrera -> mejor tiempo
 var carreras: Array = []         # carreras creadas por el jugador
 var victorias := 0
+var logros := {}                 # id -> true
+var vistos := {}                 # monumento -> población
+var cuentas := {}                # lo que miden los logros: nombre -> número, o Dictionary con lo ya contado
+var _sucio := 0.0
 var nombre := ""
 var nueva := true                # todavía no se ha guardado nunca
 
@@ -32,6 +36,9 @@ func cargar() -> void:
 	comprados = {}
 	marcas = {}
 	carreras = []
+	logros = {}
+	vistos = {}
+	cuentas = {}
 	ajustes = AJUSTES.duplicate()
 	nombre = "Piloto %d" % (100 + randi() % 900)
 	if not FileAccess.file_exists(ruta):
@@ -48,6 +55,16 @@ func cargar() -> void:
 	if d.get("comprados") is Array:
 		for x in d["comprados"]:
 			comprados[str(x)] = true
+	if d.get("logros") is Array:
+		for x in d["logros"]:
+			logros[str(x)] = true
+	if d.get("vistos") is Dictionary:
+		for k in d["vistos"]:
+			vistos[k] = str(d["vistos"][k])
+	if d.get("cuentas") is Dictionary:
+		for k in d["cuentas"]:
+			if d["cuentas"][k] is float or d["cuentas"][k] is Dictionary:
+				cuentas[k] = d["cuentas"][k]
 	if d.get("marcas") is Dictionary:
 		for k in d["marcas"]:
 			if d["marcas"][k] is float:
@@ -74,7 +91,35 @@ func guardar() -> void:
 	if f == null:
 		return
 	nueva = false
-	f.store_string(JSON.stringify({"dinero": dinero, "rep": rep, "victorias": victorias, "nombre": nombre, "comprados": comprados.keys(), "marcas": marcas, "carreras": carreras, "ajustes": ajustes}))
+	f.store_string(JSON.stringify({"dinero": dinero, "rep": rep, "victorias": victorias, "nombre": nombre, "comprados": comprados.keys(), "logros": logros.keys(), "vistos": vistos, "cuentas": cuentas, "marcas": marcas, "carreras": carreras, "ajustes": ajustes}))
+
+# ---- cuentas de los logros: cambian a cada momento, así que se guardan de vez en cuando
+func _process(dt: float) -> void:
+	_sucio += dt
+	if _sucio > 20.0:
+		_sucio = 0.0
+		if not nueva:
+			guardar()
+
+func _notification(que: int) -> void:
+	if (que == NOTIFICATION_APPLICATION_PAUSED or que == NOTIFICATION_WM_CLOSE_REQUEST) and not nueva:
+		guardar()
+
+func sumar(k: String, n := 1.0) -> void:
+	cuentas[k] = cuenta(k) + n
+
+func tope(k: String, n: float) -> void:
+	if n > cuenta(k):
+		cuentas[k] = n
+
+func marcar(k: String, que: String) -> void:
+	if not cuentas.get(k) is Dictionary:
+		cuentas[k] = {}
+	cuentas[k][que] = true
+
+func cuenta(k: String) -> float:
+	var v: Variant = cuentas.get(k, 0.0)
+	return v.size() if v is Dictionary else float(v)
 
 func ajustar(k: String, v: Variant) -> void:
 	ajustes[k] = v

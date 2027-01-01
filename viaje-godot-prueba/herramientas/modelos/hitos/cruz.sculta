@@ -1,0 +1,8 @@
+# Crucero de piedra sobre gradas
+def p(m) = m | mat("piedra", color=(0.62,0.55,0.43), roughness=0.9)
+gradas = p([cyl(1.7-i*0.42,0.28, segs=8, at=(0,0,0.14+i*0.28)) for i in range(3)])
+basa = p([box(0.72,0.72,0.9, at=(0,0,1.25)), box(0.85,0.85,0.12, at=(0,0,1.72))])
+fuste = p(cone(0.19,0.14,2.5, segs=8, at=(0,0,3.0)))
+capitel = p(box(0.46,0.46,0.24, at=(0,0,4.3)))
+cruz = [box(0.15,0.13,1.35, at=(0,0,5.05)), box(0.86,0.13,0.15, at=(0,0,5.25))] | mat("hierro", color=(0.16,0.14,0.13), roughness=0.6)
+foco = [box(0.2,0.14,0.14, at=(0,-1.9,0.1)), box(0.14,0.2,0.14, at=(1.9,0,0.1))] | mat("luz", color=(1.0,0.72,0.38), emissive=(1,1,1))

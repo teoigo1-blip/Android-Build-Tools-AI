@@ -82,7 +82,7 @@ func paso(ay: Ayuda, c: CocheArcade, p: Vector3, dt: float) -> bool:
 			falta += _p[q].distance_to(_p[q + 1])
 	c.tope_giro = sqrt(v_curva * v_curva + 2.0 * FRENADA * maxf(0.0, falta - 1.0))
 	if _k > (_ini + _fin) / 2:
-		c.tope_giro += 0.35 * (_k - (_ini + _fin) / 2)      # sale acelerando
+		c.tope_giro += (0.35 if via_salida >= 0 else 0.0) * (_k - (_ini + _fin) / 2)      # sale acelerando
 	if c.vel > c.tope_giro - 0.3:
 		c.in_gas = 0.0      # el motor no empuja contra la frenada
 	# volante: hacia un punto de la curva por delante del coche
@@ -98,6 +98,9 @@ func paso(ay: Ayuda, c: CocheArcade, p: Vector3, dt: float) -> bool:
 
 # Primera bocacalle hacia el lado pulsado que ya toca preparar.
 func _buscar(ay: Ayuda, c: CocheArcade, p: Vector3) -> bool:
+	for q in ay.locales:
+		if _porton(ay, c, p, q):
+			return true
 	var g := ay.grafo
 	var via := ay._via
 	var falta := g.largo(via) - ay._s
@@ -123,6 +126,44 @@ func _buscar(ay: Ayuda, c: CocheArcade, p: Vector3) -> bool:
 		falta += g.largo(via)
 	return false
 
+# Entrar en un taller o concesionario: curva desde el carril hasta el centro del portón y recto hacia dentro.
+func _porton(ay: Ayuda, c: CocheArcade, p: Vector3, q: Dictionary) -> bool:
+	var d: Vector3 = ay.grafo.direccion(ay._via)
+	var g: Vector3 = q["g"]
+	var der := Vector3(-d.z, 0, d.x)
+	if g.dot(der) * _lado < 0.6:
+		return false
+	var r: Vector3 = q["p"] - p
+	var a := r.dot(d)                    # lo que falta por la calle
+	var b := r.dot(g)                    # lo que queda hasta el umbral
+	if a < 2.2 or a > 45.0 or b < 1.5 or b > 16.0 or absf(r.y) > 3.0:
+		return false
+	var t := clampf(minf(a, b + 1.5), 2.2, 7.0)
+	v_curva = clampf(sqrt(LATERAL * 0.55 * t), 2.6, 4.8)
+	var frenada := maxf(0.0, c.vel * c.vel - v_curva * v_curva) / (2.0 * FRENADA)
+	if a - t > frenada + 3.0 + c.vel * 0.12:
+		espera = true
+		return false
+	if a - t * 0.5 < frenada * 0.35:
+		return false
+	var cruce := p + d * a
+	var b0 := cruce - d * t
+	var b3 := cruce + g * t
+	_p = PackedVector3Array([p])
+	if a - t < 0.5:
+		b0 = p
+	else:
+		_p.push_back(b0)
+	_ini = _p.size() - 1
+	for k in range(1, 13):
+		_p.push_back(b0.bezier_interpolate(b0 + d * t * 0.55, b3 - g * t * 0.55, b3, k / 12.0))
+	var fin: Vector3 = q["p"] + g * 5.2
+	for k in range(1, 5):
+		_p.push_back(b3.lerp(fin, k / 4.0))
+	_fin = _p.size() - 2
+	via_salida = -1
+	return true
+
 func _probar(ay: Ayuda, c: CocheArcade, p: Vector3, via: int, n: int, d1: Vector3, falta: float) -> bool:
 	var g := ay.grafo
 	var der := Vector3(-d1.z, 0, d1.x)
@@ -131,7 +172,8 @@ func _probar(ay: Ayuda, c: CocheArcade, p: Vector3, via: int, n: int, d1: Vector
 	var ang := 0.0
 	var recto := INF
 	for v in g.salidas[n]:
-		if v >> 1 == via >> 1:
+		# a una peatonal o a un carril solo se entra si se insiste un poco
+		if v >> 1 == via >> 1 or (g.clase[v >> 1] > 6 and _pulsa < 0.30 and c.vel > 7.0):
 			continue
 		var h := _hacia(ay, v, n)
 		var w := atan2(h.dot(der), h.dot(d1))

@@ -45,6 +45,88 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 			_estadio(h)
 		elif h.has("muralla"):
 			_muralla(h["muralla"])
+		elif h["id"] == "acueducto":
+			_acueducto(h["linea"])
+		elif (h["id"] as String).begins_with("m_"):
+			_menor(h)
+
+# Monumentos pequeños que en el mapa son solo un punto: un modelo de su tipo, orientado a la calle.
+# tipo -> [pieza, distancia a la que se ve, cajas de choque [centro, tamaño]]
+const MENORES := {
+	"m_dolmen": ["dolmen", 700.0, [[Vector3(0, 1.5, -2.6), Vector3(12, 4, 11)]]],
+	"m_puerta": ["puerta", 900.0, [[Vector3(-3.2, 4, 0), Vector3(2.2, 8, 2.8)], [Vector3(3.2, 4, 0), Vector3(2.2, 8, 2.8)]]],
+	"m_cruz": ["cruz", 350.0, [[Vector3(0, 2, 0), Vector3(2.4, 5, 2.4)]]],
+	"m_molino": ["molino", 1400.0, [[Vector3(0, 4, 0), Vector3(5.6, 8, 5.6)]]],
+	"m_ruinas": ["ruinas", 500.0, [[Vector3(0, 1, -4.4), Vector3(14, 3, 1)], [Vector3(0, 1, 3.2), Vector3(11, 3, 1.2)]]],
+	"m_ermita": ["ermita", 900.0, [[Vector3(0, 3, 0), Vector3(7, 7, 10.5)]]],
+	"m_torre": ["torre", 1600.0, [[Vector3(0, 6, 0), Vector3(5.6, 14, 5.6)]]]}
+
+func _menor(h: Dictionary) -> void:
+	if h["id"] == "m_castillo":
+		var p := []
+		for q in [[-8.0, -8.0], [8.0, -8.0], [8.0, 8.0], [-8.0, 8.0]]:
+			var v := Vector2(q[0], q[1]).rotated(h["giro"])
+			p.append([h["x"] + v.x, h["y"], h["z"] + v.y])
+		_muralla(p)
+		return
+	if not MENORES.has(h["id"]):
+		return
+	var d: Array = MENORES[h["id"]]
+	var n := _pieza(d[0])
+	var e := 0.7 if h["id"] == "m_torre" else 1.0
+	n.transform = Transform3D(Basis(Vector3.UP, h["giro"]).scaled_local(Vector3(e, e * 1.1 if e < 1.0 else 1.0, e)), Vector3(h["x"], h["y"] - 0.1, h["z"]))
+	n.visibility_range_end = d[1]
+	add_child(n)
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.collision_mask = 0
+	b.position = Vector3(h["x"], h["y"], h["z"])
+	b.rotation.y = h["giro"]
+	for q in d[2]:
+		var s := BoxShape3D.new()
+		s.size = q[1]
+		var f := CollisionShape3D.new()
+		f.shape = s
+		f.position = q[0]
+		b.add_child(f)
+	add_child(b)
+
+# Arquería sobre su trazado real: la coronación va nivelada y cada vano baja hasta el terreno.
+func _acueducto(l: Array) -> void:
+	var t := []
+	var alto := -INF
+	# el canal cruza la hondonada a la altura de sus orillas; en llano, sobre arcos bajos
+	var bajo := INF
+	for p in l:
+		alto = maxf(alto, p[1])
+		bajo = minf(bajo, p[1])
+	alto += 2.0 if alto - bajo > 5.0 else 5.5
+	for k in l.size() - 1:
+		var a := Vector3(l[k][0], alto, l[k][2])
+		var b := Vector3(l[k + 1][0], alto, l[k + 1][2])
+		var d := b - a
+		var n := maxi(1, roundi(d.length() / 8.0))
+		for q in n:
+			t.append(Transform3D(Basis(Vector3.UP, atan2(-d.z, d.x)).scaled_local(Vector3(d.length() / n / 8.0, 1, 1)), a.lerp(b, (q + 0.5) / n)))
+	_repetir("arco", t, 2500.0)
+
+func _repetir(pieza: String, donde: Array, lejos: float) -> void:
+	# el multimalla se centra en su primer elemento: así el alcance se mide desde donde está
+	var o: Vector3 = (donde[0] as Transform3D).origin
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Materiales.malla_de("res://assets/3d/hito_%s.glb" % pieza)
+	mm.instance_count = donde.size()
+	for k in donde.size():
+		mm.set_instance_transform(k, Transform3D((donde[k] as Transform3D).basis, (donde[k] as Transform3D).origin - o))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = o
+	mi.material_override = _mat
+	mi.visibility_range_end = lejos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(mi)
 
 # Faros y torres vigía de la costa, a la altura que da el mapa.
 func _torre(h: Dictionary) -> void:
@@ -128,16 +210,5 @@ func _muralla(p: Array) -> void:
 		var n := maxi(1, roundi(l / 10.0))
 		for q in n:
 			muros.append(Transform3D(Basis(Vector3.UP, r).scaled_local(Vector3(l / n / 10.0, 1, 1)), a.lerp(b, (q + 0.5) / n)))
-	for g in [["torre", torres], ["lienzo", muros]]:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Materiales.malla_de("res://assets/3d/hito_%s.glb" % g[0])
-		mm.instance_count = g[1].size()
-		for k in g[1].size():
-			mm.set_instance_transform(k, g[1][k])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = _mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(mi)
+	_repetir("torre", torres, 4000.0)
+	_repetir("lienzo", muros, 4000.0)

@@ -47,7 +47,11 @@ var guia := Guia.new()
 var ayuda := Ayuda.new()
 var acera := Acera.new()
 var extras := {}
+var logros := Logros.new()
+var monumentos := Monumentos.new()
+var _clase := 4                  # clase de la calle en la que está el coche
 var conductor := Callable()      # las pruebas automáticas conducen por aquí
+var _local := {}                 # taller o concesionario en el que está metido el coche
 var _ultima := []                # [definición, opciones] de la última carrera
 var _fuera_t := 0.0
 var _tope_t := 0.0
@@ -124,16 +128,24 @@ func _ready() -> void:
 	sonido.preparar(coche)
 	add_child(garaje)
 	garaje.preparar(coche, visual)
-	garaje.cerrado.connect(func(): hud.bloqueado = false; _al_cambiar_coche())
+	garaje.cerrado.connect(func(): hud.bloqueado = false; _al_cambiar_coche(); _salir_del_local())
 	garaje.llevar.connect(_llevar)
-	garaje.comprado.connect(func(): sonido.golpe("dinero"))
+	garaje.comprado.connect(func():
+		sonido.golpe("dinero")
+		Partida.sumar("piezas")
+		_contar_coches())
+	_contar_coches()
 	add_child(carrera)
 	carrera.preparar(coche, mundo, grafo, garaje.catalogo)
 	red.name = "Red"
 	add_child(red)
 	red.preparar(coche, mundo, garaje.catalogo, carrera)
 	red.mi_ficha = func(): return [garaje.actual, garaje.datos()]
+	add_child(logros)
+	logros.coche = coche
+	monumentos.preparar(extras.get("monumentos", []))
 	add_child(menu)
+	menu.monumentos = monumentos
 	menu.grafo = grafo
 	menu.lugares = lugares
 	menu.red = red
@@ -251,7 +263,7 @@ func _predefinidas() -> Array:
 			var n := grafo.nodo_de_calle(q[0], Vector3(q[1], 8.0, q[2]))
 			if n < 0 or grafo.nodos[n].distance_to(Vector3(q[1], 8.0, q[2])) > 900.0:
 				n = -1
-				var c := grafo.cercana(Vector3(q[1], 8.0, q[2]), Vector3.ZERO, 260.0)
+				var c := grafo.cercana(Vector3(q[1], 8.0, q[2]), Vector3.ZERO, 260.0, 6)
 				if not c.is_empty():
 					n = grafo.a[c["arista"]]
 			if n >= 0 and (l.is_empty() or l[-1] != grafo.nodos[n]):
@@ -282,18 +294,34 @@ func _conectar_juego() -> void:
 			carrera.golpe()
 			if Partida.ajustes["danos"]:
 				visual.abollar(p, f))
-	coche.golpe_a_coche.connect(func(f):
-		if f > 5.0 and not carrera.activa():
-			policia.choque_trafico())
 	lugares.en_lugar.connect(func(t, s):
 		hud.lugar = t if t in ["t", "c"] and not automatico else ""
 		hud._distribuir()
 		if hud.lugar != "":
 			hud.avisar(("Taller" if t == "t" else "Concesionario") + (" · " + s["calle"] if s.get("calle", "") != "" else ""), 3.0))
+	lugares.dentro.connect(func(l):
+		if automatico or carrera.activa() or garaje.visible or menu.visible:
+			return
+		if policia.nivel > 0:
+			hud.avisar("Despista antes a la policía", 2.5)
+			return
+		coche.v = Vector3.ZERO
+		_local = l
+		_entrar())
 	lugares.repostado.connect(func(): sonido.golpe("control"); hud.avisar("Nitro lleno", 1.6))
-	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la %s!" % (Policia.CUERPOS[policia.patrullas[0].cuerpo]["nombre"] if not policia.patrullas.is_empty() else "policía"), 3.0))
+	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la %s!" % policia.quien(), 3.0))
 	policia.escapado.connect(func(p): sonido.golpe("victoria", -4.0); hud.avisar("¡Te has escapado!  +" + Partida.euros(p), 4.0))
 	policia.atrapado.connect(func(p): sonido.golpe("derrota", -4.0); hud.avisar("Te han pillado  -" + Partida.euros(p), 4.0))
+	policia.escapado.connect(func(_p):
+		Partida.sumar("huidas")
+		if policia.maximo >= 3:
+			Partida.sumar("huidas3"))
+	policia.respetada.connect(func(): Partida.sumar("respeto"))
+	logros.conseguido.connect(func(_l): sonido.golpe("logro", -2.0))
+	monumentos.descubierto.connect(func(m):
+		sonido.golpe("control")
+		Partida.ganar(100, "Monumento", 4)
+		hud.avisar("%s · %s   %d de %d" % [(m[0] as String).left(38), m[4], Partida.vistos.size(), monumentos.lista.size()], 4.0))
 	Partida.ajustes_cambiados.connect(_aplicar_ajustes)
 	red.cambio.connect(menu.refrescar_red)
 	red.aviso.connect(func(t): hud.avisar(t, 3.0))
@@ -339,6 +367,8 @@ func _al_elegir(que: String, dato: Variant) -> void:
 		"mapa":
 			hud.bloqueado = true
 			mapa_ui.abrir()
+		"ir":
+			_ir_a((dato[0] as String).left(30), dato[2], dato[3])
 		"fps":
 			empezar_prueba()
 		"empezar":
@@ -385,6 +415,9 @@ func _dejar_carrera() -> void:
 	_aplicar_ajustes()
 
 func _al_terminar(d: Dictionary) -> void:
+	Partida.sumar("terminadas")
+	if red.activa():
+		Partida.sumar("wifi")
 	red.he_acabado(d["tiempo"])
 	sonido.golpe("victoria" if d["puesto"] == 1 else "derrota")
 	hud.soltar()
@@ -397,12 +430,21 @@ func _entrar() -> void:
 	var l := lugares.actual
 	if l.is_empty():
 		return
+	Partida.sumar("talleres" if l["tipo"] == "t" else "tiendas")
 	hud.soltar()
 	hud.bloqueado = true
 	hud.lugar = ""
 	hud._distribuir()
 	sonido.golpe("control")
 	garaje.abrir("taller" if l["tipo"] == "t" else "tienda", l)
+
+# Al cerrar el taller o el concesionario, el coche queda en el umbral mirando a la calle y con el portón abierto.
+func _salir_del_local() -> void:
+	if _local.is_empty():
+		return
+	var s := lugares.salida(_local)
+	_local = {}
+	reaparecer_en(s[0], s[1], "local")
 
 # GPS o grúa hasta el taller o concesionario más cercano.
 func _llevar(tipo: String, ya: bool) -> void:
@@ -416,8 +458,12 @@ func _llevar(tipo: String, ya: bool) -> void:
 	elif policia.nivel > 0:
 		hud.avisar("Con la policía detrás no viene la grúa", 3.0)
 	elif Partida.pagar(200, "Grúa"):
-		var g: Vector3 = l["dir"]
-		reaparecer_en(l["p"], atan2(g.x, g.z), "grua")
+		if l.has("u"):
+			# la grúa deja el coche en la puerta, mirando hacia dentro
+			reaparecer_en(lugares._umbral(l) - Vector3(sin(l["giro"]), 0, cos(l["giro"])) * 2.2, l["giro"], "grua")
+			hud.avisar("Ya puedes entrar: el portón se abre solo", 3.0)
+		else:
+			reaparecer_en(l["p"], l["rumbo"], "grua")
 	else:
 		hud.avisar("No te llega para la grúa", 3.0)
 
@@ -552,6 +598,7 @@ func _physics_process(dt: float) -> void:
 	if not firme:
 		return
 	policia.limite = hud.limite
+	ayuda.locales = lugares.locales
 	coche.agarre_suelo = 1.0 - 0.17 * clima.fuerza
 	sonido.lluvia = clima.fuerza
 	for r in carrera.rivales:
@@ -571,7 +618,11 @@ func _physics_process(dt: float) -> void:
 		hud.mandar(coche)
 		if not coche.bloqueado:
 			ayuda.aplicar(coche, carrera.recorrido if carrera.corriendo() else null, carrera.s, dt)
-	acera.paso(not carrera.activa() and not automatico, dt)
+	if lugares.en_porton and not carrera.activa():
+		acera.bajar()
+		coche.suelta_bordillo = true
+	else:
+		acera.paso(not carrera.activa() and not automatico, dt)
 	# si la celda siguiente aún no está montada, no se deja al coche entrar a ciegas
 	if not mundo.lista(p + coche.v * 0.6):
 		coche.v *= exp(-3.0 * dt)
@@ -589,22 +640,27 @@ func _physics_process(dt: float) -> void:
 				reaparecer("atasco")
 			if automatico:
 				piloto.reenganchar(mundo.a_absoluta(coche.global_position))
+	if not automatico and not conductor.is_valid() or medir_siempre:
+		logros.medir(dt, _clase, hud.calle, Almacen.zona_de(p), clima.fuerza)
+		monumentos.paso(p, dt)
 	_t_calle -= dt
 	if _t_calle <= 0.0:
 		_t_calle = 0.35
 		var c := grafo.cercana(p, coche.frente(), 60.0)
 		if not c.is_empty() and c["distancia"] < 25.0:
+			_clase = grafo.clase[c["arista"]]
 			hud.calle = grafo.nombres[grafo.nombre[c["arista"]]]
 			hud.limite = grafo.limite[c["arista"]]
 			if coche.en_suelo:
 				_seguro = c["punto"]
 		# con bordillos activos nadie debería acabar fuera; si un golpe raro lo saca, vuelve solo
 		var semi: float = grafo.ancho[c["arista"]] / 2.0 if not c.is_empty() else 0.0
-		_fuera_t = _fuera_t + 0.35 if coche.con_bordillo and not carrera.activa() and (c.is_empty() or c["distancia"] > semi + 9.0) else 0.0
+		_fuera_t = _fuera_t + 0.35 if coche.con_bordillo and not carrera.activa() and not lugares.en_porton and (c.is_empty() or c["distancia"] > semi + 9.0) else 0.0
 		if _fuera_t > 1.6:
 			_fuera_t = 0.0
 			reaparecer("fuera")
 		guia.paso(p)
+		_esperar_en_rojo(p)
 		_iconos(p)
 		hud.mapa.otros = trafico.moviles.filter(func(x): return x.via >= 0).map(func(x): return mundo.a_absoluta(x.position))
 		if coche.en_suelo and mundo.en_agua(p) and absf(p.y - mundo.altura(p)) < 0.6:
@@ -625,6 +681,20 @@ func _physics_process(dt: float) -> void:
 			destino = -1
 			_ruta_gps()
 
+var medir_siempre := false       # para las pruebas
+var _parado_rojo := 0.0
+func _esperar_en_rojo(p: Vector3) -> void:
+	if not automatico and semaforos.activos and coche.v.length() < 0.5 and semaforos.rojo_delante(p, coche.frente()) < 14.0:
+		_parado_rojo += 0.35
+		if _parado_rojo > 2.0 and _parado_rojo < 100.0:
+			_parado_rojo = 100.0
+			Partida.sumar("rojos")
+	elif coche.v.length() > 4.0:
+		_parado_rojo = 0.0
+
+func _contar_coches() -> void:
+	Partida.cuentas["coches"] = float(garaje.catalogo.fichas.filter(func(f): return Partida.comprados.has(f["id"])).size())
+
 func _iconos(p: Vector3) -> void:
 	var l := []
 	if carrera.activa():
@@ -636,6 +706,10 @@ func _iconos(p: Vector3) -> void:
 		for q in lugares.lista():
 			if q.has("p") and Vector2(q["x"] - p.x, q["z"] - p.z).length() < 420.0:
 				l.append([q["p"], Lugares.TIPOS[q["tipo"]][1]])
+		# solo los que faltan por ver y caben en el plano: en el centro hay decenas
+		for m in monumentos.cerca(p, 235.0):
+			if not Partida.vistos.has(Monumentos.clave(m)):
+				l.append([Vector3(m[2], p.y, m[3]), Color(0.86, 0.45, 1.0), 2.6])
 		for q in policia.patrullas:
 			l.append([mundo.a_absoluta(q.global_position), Color(0.3, 0.45, 1.0)])
 	for id in red.jugadores:

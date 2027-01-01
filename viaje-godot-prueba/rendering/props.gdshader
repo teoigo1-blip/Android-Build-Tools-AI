@@ -7,8 +7,14 @@ varying float farola;
 varying float alto;
 varying vec3 mun;
 varying vec3 nor;
+varying vec3 loc;
+varying float hoja;
 void vertex() {
 	farola = INSTANCE_CUSTOM.x;
+	loc = VERTEX;
+	// copas de los árboles: verdes claramente dominantes
+	hoja = step(COLOR.r * 1.45, COLOR.g) * step(COLOR.b * 1.6, COLOR.g) * step(1.2, VERTEX.y) * step(0.02, COLOR.a);
+	if (hoja > 0.5) VERTEX.xz += vec2(sin(TIME * 1.3 + MODEL_MATRIX[3].x), cos(TIME * 1.1 + MODEL_MATRIX[3].z)) * 0.022 * (VERTEX.y - 1.0);
 	alto = VERTEX.y;
 	mun = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	nor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -20,6 +26,16 @@ void fragment() {
 	vec3 n = FRONT_FACING ? nor : -nor;
 	float emite = step(COLOR.a, 0.02);
 	vec3 c = COLOR.rgb;
+	if (hoja > 0.5) {
+		// ramilletes de hojas: claros y huecos en el volumen, y el contorno se deshace
+		vec3 q = loc * 5.5;
+		float a = azar(floor(q.xy) + floor(q.z) * 17.0);
+		float b = azar(floor(q.zy * 2.1) + floor(q.x * 2.1) * 31.0);
+		float perfil = abs(dot(normalize(NORMAL), normalize(VIEW)));
+		if (cerca < 70.0 && b > 0.35 + perfil * 2.3) discard;
+		c *= (0.50 + 0.62 * a + 0.38 * b) * mix(0.62, 1.15, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+		c = mix(c, c * vec3(1.25, 1.08, 0.72), step(0.72, b) * 0.6);
+	}
 	vec3 l = ambiente(n) * 2.3 + SODIO * farola * 2.6 * (0.6 + 0.4 * n.y) * clamp(1.2 - alto / 12.0, 0.2, 1.0) + faros(mun, n);
 	ALBEDO = c * mix(l, vec3(2.4), emite);
 }

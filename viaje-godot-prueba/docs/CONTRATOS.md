@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-8
+# Contratos y tabla de control · nocturna-9
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-6` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-7` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -46,14 +46,22 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - **Los fps en Android solo los da el teléfono**: Garaje → Prueba de FPS (60 s).
 
 ## Puerta de QA
-`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.
+`godot --headless --path . --fixed-fps 60 res://tests/qa/auto/pruebas.tscn` y `.../juego.tscn` (bordillos, siete carreras, editor, taller, concesionario, policía, portones, peatonales y carriles, logros). `red.tscn` prueba el multijugador con dos copias (ROL=anfitrion / ROL=invitado). GitHub Actions no genera el APK si falla.
 - Acera (`gameplay/acera.gd`): por debajo de 18 km/h el bordillo se puede subir; arriba el tope es 13 km/h y, a los 13 m recorridos o 14 s, el coche vuelve a la calzada. En carrera no se puede subir.
 - Patrullas: Policía Nacional en calles urbanas de la capital y la costa, Guardia Civil en el resto (`Policia.cuerpo_en`). Rotulación en `herramientas/texturas/patrullas.py`.
 - Campos de fútbol: `cp` = [cx, cz, eje x, eje z, largo, ancho, superficie (0 césped, 1 artificial, 2 tierra, 3 pista), focos, vértices, índices]; `po` porterías y `fo` focos = [x, z, cota, giro, escala]. Salen de `leisure=pitch` con `sport` de fútbol.
 - La Rosaleda (`hitos`, id `rosaleda`): `herramientas/city-3d/tools/landmarks/models/estadio-la-rosaleda.ts` y `herramientas/modelos/estadio/exportar.ts`.
 - Giro asistido (`gameplay/giro_calle.gd`): al pulsar hacia una bocacalle a menos de 70 m, el coche frena lo que pide la curva (7,5 m/s² laterales) y la traza hasta el carril de salida. Se cancela al soltar antes de entrar, al contravolantear, con nitro o derrapando. No actúa en carrera ni con la ayuda en «No».
 - Edificios del catastro: las piezas de EUBUCCO que OpenStreetMap no tiene se agrupan por altura y se añaden como edificios normales (`provincia.py`, «faltaban del catastro»).
-- Superficies `fi` = [firme, vértices, índices]; firme: 0 losa, 1 asfalto, 2 tierra, 3 carril bici, 4 balasto, 6 goma, 7 hormigón, 8 césped de golf, 9 arena. Solo se ven, no se conducen.
+- Superficies `fi` = [firme, vértices, índices]; firme: 0 losa, 1 asfalto, 2 tierra, 3 carril bici, 4 balasto, 6 goma, 7 hormigón, 8 césped de golf, 9 arena. Solo se ven; las que se conducen van en `fr`.
 - `pi` piscinas [cota, contorno, índices]; `mu` líneas [tipo (0 muro, 1 valla, 2 seto, 3 vía de tren, 4 muralla), alto, x, z...]; `ob` objetos [tipo, x, z, giro, escala] en el orden de `ConstructorCelda.ENSERES`.
 - Los objetos se copian dentro de la malla `detalle` de la celda (o de `suelo` los grandes): no añaden dibujos. Modelos en `herramientas/modelos/enseres`, máximo recomendado 350 triángulos.
 - Coches aparcados y barcos amarrados: la plaza y el pantalán son los del mapa; qué coche o barco hay en cada uno, no.
+- Policía (`gameplay/policia.gd`): hasta dos patrullas aparcadas cerca del jugador. Solo sale la que ve pasar el coche a menos de 24 m (`VE`) y a más de 10 km/h (`MARGEN`) sobre el límite de la calle. Los choques no la llaman.
+- Clases de vía del grafo: 0 autovía … 5 residencial, 6 servicio, 7 peatonal, 8 carril del campo. 7 y 8 se conducen, pero no llevan tráfico, ni carreras, y el GPS las evita (`Grafo.PESO`). Carriles: los que salen de una carretera, hasta 450 m de ella.
+- Superficies `fr` = [firme, vértices, índices]: como `fi`, pero se conducen (0 losa de peatonal, 2 tierra, 7 entrada de un local).
+- Marcas `m`: además de 0–3, 4 línea de detención y 5 línea de ceda el paso. `de` = [dibujo de `marcas.png`, x, z, rumbo] flechas, triángulo y STOP. `se` = [tipo, x, z, giro, valor] señales: 0 stop, 1 ceda, 2 límite, 3 prohibido, 4 paso de peatones, 5 rotonda, 6 zona peatonal, 7 cartel de población, 8 obligatorio, 9 camino.
+- De dónde salen las señales: límites, sentidos únicos, rotondas, pasos y semáforos son los del mapa. El stop o el ceda de cada bocacalle es el de OpenStreetMap si consta; si no, se pone un ceda donde una calle menor llega a otra mayor.
+- Talleres y concesionarios (`world/porton.gd`): en `extras.json`, [x, z, umbral x, umbral z, rumbo hacia dentro]; con solo [x, z] no hay hueco para la nave y queda la marca en la calzada. `provincia.py` (`portal`) corta acera y edificios donde va la nave de 8,6 × 9,6 m.
+- Logros (`gameplay/logros.gd`): cada fila es [id, nombre, qué hay que hacer, cuenta, meta, premio]. Las cuentas viven en `Partida.cuentas`; `@texto` mira los monumentos vistos.
+- Monumentos (`world/monumentos.gd`): `extras.json` → `monumentos` = [nombre, tipo, x, z, población]. Los que son edificio en el mapa se iluminan; los que son un punto llevan el modelo de su tipo (`hitos`, id `m_*`), que es genérico, no una copia del real.

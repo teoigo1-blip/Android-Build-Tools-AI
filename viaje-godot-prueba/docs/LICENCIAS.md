@@ -39,3 +39,7 @@ SOFTWARE.
 
 ## Modelos, texturas y sonido
 Hechos para este juego con las herramientas del repositorio. Los coches de policía llevan rotulación propia inspirada en las reales, sin escudos oficiales ni marcas de fabricante.
+Las señales de tráfico siguen la forma y el color reglamentarios, dibujadas en `herramientas/texturas/senales.py`. Los rótulos de comercio son palabras genéricas: no corresponden al negocio real de cada local.
+
+## Monumentos
+Nombres y posiciones de OpenStreetMap (ODbL), completados con la lista de lugares de España de city-3d (OpenStreetMap y Wikidata, CC0).

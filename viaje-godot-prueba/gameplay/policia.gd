@@ -1,9 +1,13 @@
 class_name Policia
 extends Node3D
-# Patrullas: esperan aparcadas y solo persiguen si pasas muy por encima del límite o llevas varios choques con el tráfico.
+# Patrullas aparcadas por las calles, con las luces apagadas. Solo persiguen si pasas a su lado por encima del límite de la calle.
 signal nivel_cambiado(n: int)
 signal escapado(premio: int)
 signal atrapado(multa: int)
+signal respetada                 # has pasado a su lado sin pasarte del límite
+const VE := 24.0                 # metros a los que una patrulla te ve pasar
+const MARGEN := 10               # km/h de cortesía sobre el límite
+const PARADAS := 2               # patrullas aparcadas a la vez
 const STATS := {"motor": 1.25, "vmax": 238.0, "agarre": 1.15, "derrape": 0.9, "peso": 1.2}
 const ASPECTO := {"pintura": "#eef0f2", "acabado": "solido", "llantas": "#17171a", "aleron": "", "vinilo": 0, "vinilo_color": "#0a1a5c", "neon": ""}
 # Policía Nacional en las ciudades; Guardia Civil en pueblos, carreteras y autovías.
@@ -18,6 +22,7 @@ class Patrulla extends CocheArcade:
 	var sirena := AudioStreamPlayer3D.new()
 	var cuerpo := ""
 	var persigue := false
+	var cerca := false
 	var t_ruta := 0.0
 	var t_parado := 0.0
 
@@ -26,13 +31,13 @@ var mundo: GestorCeldas
 var grafo: Grafo
 var activa := true
 var nivel := 0
+var maximo := 0                  # estrellas a las que ha llegado la última persecución
 var limite := 0                  # km/h de la calle actual
 var patrullas: Array[Patrulla] = []
 var _t := 25.0
 var _persecucion := 0.0
 var _perdido := 0.0
 var _preso := 0.0
-var _choques: Array = []
 var _reloj := 0.0
 var _mat_luces: ShaderMaterial
 var _catalogo := {}
@@ -52,11 +57,12 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 			p.position += d
 			p.reset_physics_interpolation())
 
-func choque_trafico() -> void:
-	_choques.append(_reloj)
-	_choques = _choques.filter(func(t): return _reloj - t < 60.0)
-	if activa and nivel == 0 and _choques.size() >= 3:
-		_empezar()
+# Nombre del cuerpo que persigue, para los avisos.
+func quien() -> String:
+	for p in patrullas:
+		if p.persigue:
+			return CUERPOS[p.cuerpo]["nombre"]
+	return "policía"
 
 func retirar() -> void:
 	for p in patrullas:
@@ -66,6 +72,8 @@ func retirar() -> void:
 	_poner_nivel(0)
 
 func _poner_nivel(n: int) -> void:
+	if n > 0:
+		maximo = n if nivel == 0 else maxi(maximo, n)
 	if n != nivel:
 		nivel = n
 		nivel_cambiado.emit(n)
@@ -74,13 +82,15 @@ func _empezar() -> void:
 	_persecucion = 0.0
 	_perdido = 0.0
 	_preso = 0.0
-	_choques = []
+	# sale la que te ha visto; las demás siguen aparcadas y solo se suman como refuerzo
 	for p in patrullas:
-		p.persigue = true
+		p.persigue = vista == null or p == vista
+	vista = null
 	if patrullas.is_empty():
 		_nueva(-1.0, true)
 	_poner_nivel(1)
 
+var vista: Patrulla               # la que te ha visto pasar
 var forzar := ""                  # solo para las capturas
 func cuerpo_en(p: Vector3, arista: int) -> String:
 	if forzar != "":
@@ -94,7 +104,7 @@ func _nueva(lado: float, persigue: bool) -> void:
 	for intento in 16:
 		var a := coche.rumbo + (0.0 if lado > 0.0 else PI) + randf_range(-0.6, 0.6)
 		var q := yo + Vector3(sin(a), 0, cos(a)) * randf_range(120.0, 230.0)
-		var c := grafo.cercana(q, Vector3.ZERO, 60.0)
+		var c := grafo.cercana(q, Vector3.ZERO, 60.0, 5)
 		if c.is_empty() or grafo.clase[c["arista"]] > 5 or grafo.largo(c["arista"] * 2) < 8.0:
 			continue
 		var via: int = c["arista"] * 2
@@ -104,6 +114,17 @@ func _nueva(lado: float, persigue: bool) -> void:
 			g = -g
 		var n := grafo.carriles_sentido(c["arista"])
 		var w := grafo.punto_carril(via, n - 1, grafo.largo(via) * 0.5)
+		if not persigue:
+			# aparcada: pegada al bordillo, sin ocupar el carril, y lejos de las otras
+			if grafo.ancho[c["arista"]] < 5.6 or grafo.limite[c["arista"]] > 90 or grafo.largo(via) < 22.0:
+				continue
+			var borde := grafo.ancho[c["arista"]] / 2.0 - 0.55
+			w = grafo.nodos[grafo.extremo(via, false)].lerp(grafo.nodos[grafo.extremo(via, true)], 0.5) + Vector3(-g.z, 0, g.x) * borde
+			var ty := mundo.altura(w)
+			if is_nan(ty) or absf(ty - w.y) > 0.8:      # ni en puentes ni en túneles
+				continue
+			if patrullas.any(func(o): return mundo.a_absoluta(o.global_position).distance_to(w) < 110.0):
+				continue
 		if w.distance_to(yo) < 90.0 or not mundo.lista(w) or (w - yo).normalized().dot(coche.frente()) > 0.5 and w.distance_to(yo) < 150.0:
 			continue
 		if persigue:
@@ -173,17 +194,19 @@ func _physics_process(dt: float) -> void:
 	if nivel == 0:
 		_t -= dt
 		if _t <= 0.0:
-			if patrullas.is_empty():
+			_t = 4.0
+			if patrullas.size() < PARADAS:
+				var n := patrullas.size()
 				_nueva(1.0, false)
-				_t = 3.0 if patrullas.is_empty() else 45.0
-			else:
-				_t = 30.0
+				if patrullas.size() > n:
+					_t = 14.0
 	_mat_luces.set_shader_parameter("encendida", nivel > 0)
 	var cerca := INF
 	for p in patrullas.duplicate():
 		var q := mundo.a_absoluta(p.global_position)
 		var d := q.distance_to(yo)
-		cerca = minf(cerca, d)
+		if p.persigue:
+			cerca = minf(cerca, d)
 		if not mundo.lista(q) or d > (330.0 if not p.persigue else 420.0):
 			patrullas.erase(p)
 			p.queue_free()
@@ -196,16 +219,28 @@ func _physics_process(dt: float) -> void:
 		if not p.persigue:
 			p.in_gas = 0.0
 			p.in_freno = 1.0 if absf(p.vel) > 0.3 else 0.0
-			if d < 55.0 and limite > 0 and coche.vel * 3.6 > limite + 35:
+			if d < VE and absf(q.y - yo.y) < 4.0 and limite > 0 and absf(coche.vel) * 3.6 > limite + MARGEN:
+				vista = p
 				_empezar()
+			elif d < VE * 0.7 and coche.vel > 3.0:
+				p.cerca = true
+			elif p.cerca and d > VE * 1.6:
+				p.cerca = false
+				respetada.emit()
 			continue
 		_perseguir(p, q, yo, d, dt)
 	if nivel == 0:
 		return
 	_persecucion += dt
 	_poner_nivel(1 + int(_persecucion > 25.0) + int(_persecucion > 60.0))
-	if patrullas.size() < nivel and int(_reloj * 2.0) != int((_reloj - dt) * 2.0):
-		_nueva(-1.0 if randf() < 0.6 else 1.0, true)
+	var van := patrullas.filter(func(x): return x.persigue).size()
+	if van < nivel and int(_reloj * 2.0) != int((_reloj - dt) * 2.0):
+		for p in patrullas:
+			if not p.persigue and mundo.a_absoluta(p.global_position).distance_to(yo) < 160.0 and van < nivel:
+				p.persigue = true
+				van += 1
+		if van < nivel:
+			_nueva(-1.0 if randf() < 0.6 else 1.0, true)
 	# te escapas si nadie está cerca durante un rato; te cogen si te paran al lado
 	_perdido = _perdido + dt if cerca > 170.0 and _persecucion > 10.0 else maxf(0.0, _perdido - dt * 2.0)
 	if _perdido > 8.0:
@@ -223,7 +258,7 @@ func _physics_process(dt: float) -> void:
 
 func _camino(de: Vector3, f: Vector3, a: Vector3) -> PackedVector3Array:
 	if _red == null or _reloj - _red_t > 9.0 or a.distance_to(_red_p) > 450.0:
-		_red = grafo.red_libre([a], 900.0)
+		_red = grafo.red_libre([a], 900.0, 99)
 		_red_t = _reloj
 		_red_p = a
 	if _red.get_point_count() < 2:

@@ -2,6 +2,10 @@ class_name Grafo
 extends RefCounted
 # Red de calles real: carril más cercano, rutas de GPS y salidas de cada cruce. Coordenadas absolutas.
 const CUADRO := 100.0
+# clases: 0 autovía ... 5 residencial, 6 servicio, 7 peatonal, 8 carril del campo. El GPS evita las dos últimas.
+const PESO := [0.55, 0.7, 0.7, 0.8, 0.9, 1.35, 2.0, 7.0, 5.0]
+const PEATONAL := 7
+const CARRIL := 8
 var nodos := PackedVector3Array()
 var a := PackedInt32Array()
 var b := PackedInt32Array()
@@ -66,9 +70,11 @@ func _arista(u: int, v: int, cl: int, nc: int, un: int, lm: int, an: float, nm: 
 	if un == 0:
 		salidas[v].push_back(k * 2 + 1)
 	_astar.connect_points(u, v, un == 0)
-	var peso: float = [0.55, 0.7, 0.7, 0.8, 0.9, 1.35, 2.0][cl]
-	_astar.set_point_weight_scale(u, peso)
-	_astar.set_point_weight_scale(v, peso)
+	# un nodo vale lo que su mejor calle: que salga un carril de una avenida no la hace peor
+	var peso: float = PESO[mini(cl, PESO.size() - 1)]
+	for n in [u, v]:
+		if salidas[n].size() <= 1 or peso < _astar.get_point_weight_scale(n):
+			_astar.set_point_weight_scale(n, peso)
 	var p := nodos[u]
 	var q := nodos[v]
 	for x in range(floori(minf(p.x, q.x) / CUADRO), floori(maxf(p.x, q.x) / CUADRO) + 1):
@@ -95,10 +101,12 @@ func cerca(p: Vector3, radio: float) -> Dictionary:
 	return r
 
 # Arista más cercana. Con `frente` prefiere el sentido de la marcha y respeta la altura.
-func cercana(p: Vector3, frente := Vector3.ZERO, radio := 120.0) -> Dictionary:
+func cercana(p: Vector3, frente := Vector3.ZERO, radio := 120.0, peor := 99) -> Dictionary:
 	var mejor := {}
 	var nota := INF
 	for k in cerca(p, radio):
+		if clase[k] > peor:
+			continue
 		var u := nodos[a[k]]
 		var v := nodos[b[k]]
 		var g := v - u
@@ -201,7 +209,7 @@ func otro(k: int, n: int) -> int:
 	return b[k] if a[k] == n else a[k]
 
 # Red sin sentidos únicos alrededor de unos puntos: las carreras van con las calles cerradas al tráfico.
-func red_libre(paradas: Array, margen := 1500.0) -> AStar3D:
+func red_libre(paradas: Array, margen := 1500.0, peor := 6) -> AStar3D:
 	var caja := AABB(paradas[0], Vector3.ZERO)
 	for p in paradas:
 		caja = caja.expand(p)
@@ -209,13 +217,15 @@ func red_libre(paradas: Array, margen := 1500.0) -> AStar3D:
 	for x in range(floori((caja.position.x - margen) / CUADRO), floori((caja.end.x + margen) / CUADRO) + 1):
 		for z in range(floori((caja.position.z - margen) / CUADRO), floori((caja.end.z + margen) / CUADRO) + 1):
 			for k in _cuadros.get(Vector2i(x, z), PackedInt32Array()):
+				if clase[k] > peor:
+					continue
 				var u := a[k]
 				var v := b[k]
 				if r.has_point(u) and r.has_point(v) and r.are_points_connected(u, v):
 					continue
 				for n in [u, v]:
 					if not r.has_point(n):
-						r.add_point(n, nodos[n], [1.0, 1.0, 1.0, 1.0, 1.0, 1.25, 2.2][clase[k]])
+						r.add_point(n, nodos[n], [1.0, 1.0, 1.0, 1.0, 1.0, 1.25, 2.2, 2.2, 2.2][clase[k]])
 				r.connect_points(u, v)
 	return r
 

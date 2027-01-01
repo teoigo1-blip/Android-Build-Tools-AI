@@ -18,7 +18,11 @@ void fragment() {
 	vec3 brillo = vec3(0.0);
 	bool tira = COLOR.a > 0.3 && COLOR.a < 0.7;      // tira de luz de los túneles
 	if (COLOR.a > 0.8) {
-		c = mix(c, vec3(0.150, 0.205, 0.095) * (0.45 + 1.1 * g), m.g);
+		// hierba con calvas secas, manchas grandes y briznas de cerca
+		float gr = texture(ruido, loc.xz * 0.011).r;
+		float br = texture(ruido, loc.xz * 0.83).r;
+		vec3 verde = mix(vec3(0.175, 0.255, 0.115), vec3(0.330, 0.290, 0.160), smoothstep(0.42, 0.66, gr + (g - 0.5) * 0.25) * 0.85);
+		c = mix(c, verde * (0.45 + 1.1 * g) * mix(1.0, 0.55 + 0.9 * br, smoothstep(42.0, 8.0, -VERTEX.z)), m.g);
 		c = mix(c, vec3(0.42, 0.34, 0.23) * (0.75 + 0.4 * g), m.b);
 		if (m.a > 0.4) {
 			float o = texture(ruido, loc.xz * 0.05 + TIME * 0.012).r - 0.5;
@@ -36,6 +40,7 @@ void fragment() {
 	} else if (COLOR.a > 0.05 && COLOR.a < 0.2) {
 		// firme liso: grano fino de cerca
 		c *= 0.86 + 0.28 * texture(ruido, loc.xz * 0.55 + loc.y * 0.3).r * smoothstep(60.0, 20.0, -VERTEX.z);
+		if (COLOR.a > 0.11) c *= 0.62 + 0.75 * texture(ruido, loc.xz * 0.19).r;      // tierra de los carriles: rodadas y piedras
 	} else if (COLOR.a > 0.2 && COLOR.a < 0.3) {
 		// teja árabe: canales pendiente abajo e hiladas, con manchas; de lejos queda solo el tono
 		float cerca = smoothstep(70.0, 22.0, -VERTEX.z);

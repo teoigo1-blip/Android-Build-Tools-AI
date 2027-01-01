@@ -97,7 +97,7 @@ func _aparecer(x: Movil) -> void:
 	if coche.vel > 8.0:
 		ang = coche.rumbo + _rng.randf_range(-1.0, 1.0)
 	var p := yo + Vector3(sin(ang), 0, cos(ang)) * _rng.randf_range(APARECE_MIN, APARECE_MAX)
-	var c := grafo.cercana(p, Vector3.ZERO, 70.0)
+	var c := grafo.cercana(p, Vector3.ZERO, 70.0, 5)
 	if c.is_empty() or grafo.clase[c["arista"]] > 5 or grafo.largo(c["arista"] * 2) < 4.0:
 		return
 	var sentido := 0 if grafo.unico[c["arista"]] else _rng.randi() % 2
@@ -232,11 +232,12 @@ func _siguiente(x: Movil) -> void:
 	var n := grafo.extremo(x.via, true)
 	var op := []
 	for v in grafo.salidas[n]:
-		if v >> 1 != x.via >> 1 and grafo.direccion(v).dot(dir) > -0.6:
+		if v >> 1 != x.via >> 1 and grafo.clase[v >> 1] < 7 and grafo.direccion(v).dot(dir) > -0.6:
 			op.append(v)
 	if op.is_empty():
 		for v in grafo.salidas[n]:
-			op.append(v)
+			if grafo.clase[v >> 1] < 7:
+				op.append(v)
 	if op.is_empty():
 		_quitar(x)
 		return

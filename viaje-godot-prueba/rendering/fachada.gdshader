@@ -5,6 +5,7 @@ render_mode unshaded, shadows_disabled;
 // COLOR.rgb = tono del muro, COLOR.a = estilo / 8.
 uniform sampler2DArray capas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D celda : filter_linear, repeat_disable;
+uniform sampler2D rotulos : source_color, filter_linear_mipmap, repeat_disable;
 uniform samplerCube cubo : source_color, filter_linear_mipmap;
 varying vec3 loc;
 varying vec3 mun;
@@ -60,7 +61,14 @@ void fragment() {
 		bool tienda = baja && capa > 5.5 && capa < 8.5;
 		vec3 dentro;
 		if (tienda) {
-			if (q.y > 0.78) dentro = t.rgb * 0.95;
+			if (q.y > 0.78) {
+				// cartel luminoso con la palabra del comercio
+				float w = floor(az2 * 63.99);
+				vec2 r = vec2((0.94 - q.x) / 0.88, 1.0 - (q.y - 0.79) / 0.185);
+				bool en = all(greaterThan(r, vec2(0.0))) && all(lessThan(r, vec2(1.0)));
+				vec3 le = textureGrad(rotulos, (vec2(mod(w, 4.0), floor(w / 4.0)) + clamp(r, 0.02, 0.98)) * vec2(0.25, 0.0625), dx * vec2(-0.284, 0.338), dy * vec2(-0.284, 0.338)).rgb;
+				dentro = en ? le * 1.15 + 0.02 : vec3(0.02);
+			}
 			else {
 				// el interior se lee desplazado según la mirada: queda por detrás del marco, no pegado al cristal
 				vec3 tan_x = normalize(cross(vec3(0.0, 1.0, 0.0), nor));

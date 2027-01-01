@@ -6,7 +6,7 @@ const NIEBLA := Color(0.16, 0.11, 0.17)
 
 func _ready() -> void:
 	var s := Sky.new()
-	s.sky_material = Materiales.crear("cielo", {"niebla": NIEBLA})
+	s.sky_material = Materiales.crear("cielo", {"niebla": NIEBLA, "ruido": Materiales.tex("ruido")})
 	s.radiance_size = Sky.RADIANCE_SIZE_32
 	s.process_mode = Sky.PROCESS_MODE_QUALITY
 	e = Environment.new()

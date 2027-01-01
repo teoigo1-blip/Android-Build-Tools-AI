@@ -35,6 +35,7 @@ func _todo() -> void:
 	m._al_cerrar_menu()
 	m.automatico = true
 	Partida.ruta = "user://partida_prueba.json"      # no toca la partida de verdad
+	DirAccess.remove_absolute(Partida.ruta)
 	Partida.cargar()
 	Partida.ajustes["policia"] = false
 	Partida.ajustes["clima"] = "seco"

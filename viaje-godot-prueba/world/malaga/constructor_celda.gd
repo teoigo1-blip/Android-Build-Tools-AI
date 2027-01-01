@@ -12,11 +12,13 @@ const ACERA := Color(0.30, 0.27, 0.25, 0.0)
 const FIRME := [Color(0.35, 0.31, 0.27, 0.0), Color(0.105, 0.105, 0.115, 0.1), Color(0.29, 0.22, 0.145, 0.1), Color(0.23, 0.095, 0.07, 0.1), Color(0.21, 0.195, 0.18, 0.1), Color(0, 0, 0, 0.75),
 	Color(0.30, 0.13, 0.075, 0.1), Color(0.31, 0.31, 0.30, 0.1), Color(0.10, 0.19, 0.065, 0.1), Color(0.45, 0.37, 0.25, 0.1)]
 # mismo orden que OB en herramientas/geo/provincia.py; desde el 15 son grandes y se ven de lejos
+const FICHA := {0: 0, 1: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 7, 9: 6}
 const ENSERES := ["banco", "contenedor", "fuente", "marquesina", "estatua", "juegos", "valla_publi", "kiosco", "bandera", "coche_aparcado", "velero", "lancha", "canasta", "red_tenis", "jaula_padel",
 	"torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua"]
 const CHAPAS := [Color(0.60, 0.61, 0.63), Color(0.08, 0.08, 0.09), Color(0.24, 0.25, 0.27), Color(0.40, 0.05, 0.04), Color(0.06, 0.12, 0.30), Color(0.62, 0.60, 0.55), Color(0.20, 0.23, 0.18)]
 const CUBAS := [Color(0.07, 0.24, 0.10), Color(0.05, 0.14, 0.38), Color(0.58, 0.44, 0.04), Color(0.20, 0.21, 0.22)]
 static var plantillas := []      # arrays de cada enser, leídos una vez en el hilo principal
+const RODADO := {2: Color(0.52, 0.40, 0.26, 0.12)}      # tierra pisada de los carriles
 const HORMIGON := Color(0.30, 0.30, 0.31, 0.0)
 
 static func leer(b: PackedByteArray) -> Dictionary:
@@ -125,6 +127,14 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 				var b := Vector3(c[q + 1].x, altura(h, c[q + 1].x, c[q + 1].y) + 0.14, c[q + 1].y)
 				var g := (b - a).normalized()
 				suelo.cuadro(a, b, b - Vector3(0, 0.19, 0), a - Vector3(0, 0.19, 0), Vector3(g.z, 0, -g.x), Color(0.42, 0.40, 0.37, 0.0))
+	# firmes por los que también se conduce: losa de las peatonales, tierra de los carriles, hormigón de las entradas
+	for q in d.get("fr", []):
+		var col: Color = RODADO.get(int(q[0]), FIRME[int(q[0])])
+		var pts: Array = q[1]
+		var ini := suelo.v.size()
+		for k in range(0, pts.size(), 2):
+			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]), pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
+		suelo.tapa(q[2], ini)
 	suelo.caras(piso)
 	# calzada a nivel
 	p = d.get("v", [])
@@ -171,10 +181,13 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	for m in d.get("m", []):
 		var tipo := int(m[0])
 		var s: float = m[1]
-		var semi: float = [0.08, 0.07, 0.17, 0.26][tipo]
-		var col := Color(1.0, 1.0 if tipo == 1 else 0.0, 1.0 if tipo == 2 else 0.0)
+		# 4 línea de detención, 5 línea de ceda el paso (trazos cortos: discontinua y doble a la vez)
+		var semi: float = [0.08, 0.07, 0.17, 0.26, 0.20, 0.20][tipo]
+		var col := Color(1.0, 1.0 if tipo == 1 or tipo == 5 else 0.0, 1.0 if tipo == 2 or tipo == 5 else 0.0)
 		for k in range(2, m.size() - 3, 3):
 			s = _raya(via, h, nor, m, k, s, semi, col)
+	for q in d.get("de", []):
+		_pintura(via, h, nor, q)
 	# guardarraíles y barreras
 	for m in d.get("r", []):
 		for k in range(0, m.size() - 3, 3):
@@ -259,6 +272,8 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	var arboles := []
 	var palmeras := []
 	var chevrones := []
+	var senales := []
+	var pueblos := []
 	for q in d.get("l", []):
 		var y := altura(h, q[0], q[1])
 		_tronco(poste, q[0], y, q[1], 0.10)
@@ -276,8 +291,17 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], altura(h, q[0], q[1]) + 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
-	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
-		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque},
+	for q in d.get("se", []):
+		# tipo de la provincia -> ficha de senales.png; el 7 es el cartel con el nombre de la población
+		var y := altura(h, q[1], q[2])
+		var t := Transform3D(Basis(arriba, q[3]), Vector3(q[1], y, q[2]))
+		if int(q[0]) == 7:
+			pueblos.append([t, str(q[4])])
+		else:
+			var f: int = (8 + clampi(int(q[4]) / 10 - 2, 0, 10)) if int(q[0]) == 2 else FICHA[int(q[0])]
+			senales.append([t, Color(luz(tex, q[1], q[2]), f / 32.0, 1, 1)])
+	return {"pueblos": pueblos, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
+		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
 
 # Completa los parques donde el mapa no trae cada árbol: puntos sobre la máscara de césped, lejos de caminos, edificios, campos y de los árboles reales.
@@ -286,19 +310,25 @@ static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray
 	var libre := PackedByteArray()
 	libre.resize(100 * 100)      # cuadros de 2 m
 	var verdes := 0
+	var campo := 0
 	for j in 100:
 		for i in 100:
 			var k := (int((j + 0.5) * 2.0 / L * (TEX - 1) + 0.5) * TEX + int((i + 0.5) * 2.0 / L * (TEX - 1) + 0.5)) * 4
 			if tex[k + 1] > 240 and tex[k + 3] < 90:
 				libre[j * 100 + i] = 1
 				verdes += 1
-	if verdes < 60:
+			elif tex[k + 1] > 170 and tex[k + 3] < 90 and tex[k + 2] < 60:
+				libre[j * 100 + i] = 2
+				campo += 1
+	if verdes < 60 and campo < 400:
 		return r
 	var tapa := func(x: float, z: float, m: float) -> void:
 		for j in range(maxi(0, int((z - m) / 2.0)), mini(99, int((z + m) / 2.0)) + 1):
 			for i in range(maxi(0, int((x - m) / 2.0)), mini(99, int((x + m) / 2.0)) + 1):
 				libre[j * 100 + i] = 0
 	var grupos := [[d.get("v", []), d.get("i", [])], [d.get("av", []), d.get("ai", [])]]
+	for q in d.get("fr", []):
+		grupos.append([q[1], q[2]])
 	for q in d.get("fi", []):
 		if int(q[0]) != 2:
 			grupos.append([q[1], q[2]])
@@ -335,11 +365,25 @@ static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray
 			break
 		var x := azar(sem + k * 2) * 196.0 + 2.0
 		var z := azar(sem + k * 2 + 1) * 196.0 + 2.0
-		if libre[int(z / 2.0) * 100 + int(x / 2.0)] == 0:
+		if libre[int(z / 2.0) * 100 + int(x / 2.0)] != 1:
 			continue
 		tapa.call(x, z, 5.0)
 		var f := 0.75 + 0.5 * azar(sem + k)
 		r.append([Transform3D(Basis(Vector3.UP, azar(k + sem * 3) * TAU).scaled(Vector3.ONE * (0.8 + 0.6 * azar(k * 7 + sem))), Vector3(x, altura(h, x, z) - 0.05, z)), Color(luz(tex, x, z), f, f, f)])
+	# campo abierto: matas bajas (la copa del mismo árbol, medio enterrada) repartidas sin llegar a llenarlo
+	var matas := 0
+	for k in 90 if campo >= 400 else 0:
+		if matas >= 20:
+			break
+		var x := azar(sem * 5 + k * 2) * 196.0 + 2.0
+		var z := azar(sem * 5 + k * 2 + 1) * 196.0 + 2.0
+		if libre[int(z / 2.0) * 100 + int(x / 2.0)] != 2:
+			continue
+		tapa.call(x, z, 3.0)
+		matas += 1
+		var e := 0.26 + 0.30 * azar(k * 11 + sem)
+		var f := 0.70 + 0.45 * azar(sem + k * 3)
+		r.append([Transform3D(Basis(Vector3.UP, azar(k + sem * 7) * TAU).scaled(Vector3(e, e * 0.85, e)), Vector3(x, altura(h, x, z) - 2.75 * e * 0.85, z)), Color(luz(tex, x, z), f * 1.15, f, f * 0.9)])
 	return r
 
 # Copia un objeto dentro de la malla de la celda: así no cuesta ningún dibujo más.
@@ -487,6 +531,26 @@ static func _raya(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, m: 
 		via.cuadro(v[0], v[1], v[2], v[3], Vector3.UP if propia else _normal(nor, c[q].x, c[q].y), col, Vector2(-1, s), Vector2(1, s), Vector2(1, s + largo), Vector2(-1, s + largo))
 		s += largo
 	return s
+
+# Flecha, triángulo de ceda el paso o STOP pintado: [ficha, x, z, rumbo]; en cuatro tramos para seguir el terreno.
+static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, q: Array) -> void:
+	var t := int(q[0])
+	var largo := 2.6 if t == 6 else 3.4
+	var semi := 1.05 if t == 6 else 0.75
+	var f := Vector2(sin(q[3]), cos(q[3]))
+	var r := Vector2(-f.y, f.x)
+	var o := Vector2(q[1], q[2])
+	var col := Color(1.0, 0.0, 0.0, 0.8)
+	for k in 4:
+		var s0 := (k / 4.0 - 0.5) * largo
+		var s1 := ((k + 1) / 4.0 - 0.5) * largo
+		var e := [o + f * s0 - r * semi, o + f * s0 + r * semi, o + f * s1 + r * semi, o + f * s1 - r * semi]
+		var v := []
+		for w: Vector2 in e:
+			v.append(Vector3(w.x, altura(h, w.x, w.y) + 0.024, w.y))
+		var v0 := 1.0 - k / 4.0
+		var v1 := 1.0 - (k + 1) / 4.0
+		via.cuadro(v[0], v[1], v[2], v[3], _normal(nor, o.x, o.y), col, Vector2(t / 8.0, v0), Vector2((t + 1) / 8.0, v0), Vector2((t + 1) / 8.0, v1), Vector2(t / 8.0, v1))
 
 # Túnel: paredes, techo y una tira de luz. Donde el terreno aún no lo cubre es una trinchera abierta.
 static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array) -> void:

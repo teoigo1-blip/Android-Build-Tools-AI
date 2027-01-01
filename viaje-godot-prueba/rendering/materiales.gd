@@ -50,7 +50,10 @@ static func de_celda(celda: Texture2D) -> Array:
 	var d := {"celda": celda, "ruido": tex("ruido"), "cubo": cubo()}
 	var f := d.duplicate()
 	f["capas"] = capas_fachada()
-	return [crear("suelo", d), crear("asfalto", d), crear("fachada", f)]
+	f["rotulos"] = tex("rotulos")
+	var a := d.duplicate()
+	a["pinturas"] = tex("marcas")
+	return [crear("suelo", d), crear("asfalto", a), crear("fachada", f)]
 
 static func props() -> ShaderMaterial:
 	return crear("props")

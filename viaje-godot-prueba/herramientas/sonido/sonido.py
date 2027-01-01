@@ -75,6 +75,12 @@ guarda("control", notas([660, 990], .07, .35), .7); guarda("dinero", notas([1320
 guarda("victoria", notas([440, 554, 659, 880, 1109, 1319], .11, .9), .8); guarda("derrota", notas([440, 392, 349, 330], .2, .9), .7)
 t = T(.7); guarda("claxon", banda((np.sign(np.sin(2 * np.pi * 415 * t)) + np.sign(np.sin(2 * np.pi * 523 * t))) * np.minimum(1, t * 90) * np.minimum(1, (.7 - t) * 25), 200, 2600), .7)
 
+# portón seccional: motor eléctrico, cadena y golpe al llegar arriba
+t = T(1.15); g_ = np.random.default_rng(7); m_ = np.sin(2 * np.pi * 96 * t) + .5 * np.sin(2 * np.pi * 192 * t + .6 * np.sin(2 * np.pi * 11 * t)) + .3 * np.sin(2 * np.pi * 417 * t); c_ = banda(g_.normal(0, 1, len(t)), 900, 4200) * (.5 + .5 * np.sign(np.sin(2 * np.pi * 23 * t))) * 1.6
+x_ = (m_ * .55 + c_ * .45) * np.minimum(1, t * 14) * np.minimum(1, np.maximum(0, .98 - t) * 10); k_ = np.maximum(t - .93, 0); x_ += np.where(t > .93, np.exp(-k_ * 34) * (np.sin(2 * np.pi * 88 * k_) * 3 + g_.normal(0, .8, len(t))), 0); guarda("porton", x_, .6)
+# logro conseguido
+guarda("logro", notas([784, 988, 1175, 1568], .085, .9), .75)
+
 # =============================================================== música
 MR = 44100; mid = lambda n: 440 * 2 ** ((n - 69) / 12)
 

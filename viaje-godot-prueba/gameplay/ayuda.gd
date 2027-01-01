@@ -14,6 +14,7 @@ var _semi := 3.0
 var _d := 99.0
 var _guia := -1
 var giro := GiroCalle.new()
+var locales := []                # portones cercanos (ver Lugares): también se entra con ayuda
 
 # `ruta`: puntos del GPS, para seguir por donde toca en los cruces.
 func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) -> void:
@@ -40,7 +41,7 @@ func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) 
 		if _t <= 0.0:
 			_t = 0.08
 			_buscar(p, c.frente())
-		if _via < 0 or _d > 14.0:
+		if (_via < 0 or _d > 14.0) and not (giro.activo and giro.via_salida < 0):
 			giro.soltar()
 			return
 		if giro.paso(self, c, p, dt):

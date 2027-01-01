@@ -1,0 +1,9 @@
+# Un vano de acueducto de 8 m con tres pisos de arcos como el del Águila; se repite y se estira a lo largo de X. Origen en la coronación
+def ladrillo(m) = m | mat("ladrillo", color=(0.55,0.36,0.24), roughness=0.95)
+def claro(m) = m | mat("claro", color=(0.66,0.52,0.36), roughness=0.95)
+def piso(y0,h) = extrude2d([(-4,y0),(-2.9,y0),(-2.9,y0+h-3.9),(-2.68,y0+h-2.8),(-2.05,y0+h-1.85),(-1.1,y0+h-1.2),(0,y0+h-1.0),(1.1,y0+h-1.2),(2.05,y0+h-1.85),(2.68,y0+h-2.8),(2.9,y0+h-3.9),(2.9,y0),(4,y0),(4,y0+h),(-4,y0+h)], -1.0, 1.0, plane="xz")
+arcos = ladrillo([piso(-8,7.2), piso(-16,7.2), piso(-24,7.2), piso(-34,9.2)])
+impostas = claro([box(8,2.4,0.5, at=(0,0,z)) for z in [-0.6,-8.5,-16.5,-24.5]])
+canal = claro(box(8,1.6,0.6, at=(0,0,-0.1)))
+pilar = ladrillo(box(1.5,2.6,34, at=(-4,0,-17.5)))
+remate = claro([box(1.0,1.9,0.9, at=(-4,0,0.5))])

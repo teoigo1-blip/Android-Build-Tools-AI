@@ -19,7 +19,7 @@ func _ready() -> void:
 	m.garaje.ruta_guardado = "user://garaje_prueba.json"
 	Partida.comprados = {m.garaje.actual: true}
 	ok("menú de inicio", m.menu.visible and m.menu.pagina == "inicio" and not get_tree().paused)
-	m._al_cerrar_menu()
+	m.menu.cerrar()
 	Partida.ajustes["policia"] = false
 	Partida.ajustes["clima"] = "seco"
 	m._aplicar_ajustes()
@@ -36,6 +36,14 @@ func _ready() -> void:
 		await tienda()
 	if solo == "" or solo.contains("policia"):
 		await policia()
+	if solo == "" or solo.contains("ronda"):
+		await ronda()
+	if solo == "" or solo.contains("porton"):
+		await portones()
+	if solo == "" or solo.contains("camino"):
+		await caminos()
+	if solo == "" or solo.contains("logro"):
+		await logros()
 	print("RESULTADO: ", "TODO BIEN" if fallos == 0 else "%d FALLOS" % fallos)
 	get_tree().quit(1 if fallos else 0)
 
@@ -303,7 +311,7 @@ func carreras() -> void:
 		m.menu._poner_parada(p)
 	m.menu._guardar()
 	ok("crear una carrera en el mapa", Partida.carreras.size() == 1 and m.menu.pagina == "carreras" and get_tree().paused, "%s, %.1f km" % [Partida.carreras[0]["nombre"], Partida.carreras[0]["km"]] if Partida.carreras.size() else m.menu._info.text)
-	m._al_cerrar_menu()
+	m.menu.cerrar()
 	if Partida.carreras.size():
 		await una(Partida.carreras[0], {"modo": "crono", "vueltas": 1})
 
@@ -400,8 +408,16 @@ func tienda() -> void:
 			await get_tree().physics_frame
 			if m.hud.lugar == t:
 				break
-		ok("grúa hasta " + ("el taller" if t == "t" else "el concesionario"), m.hud.lugar == t, str(m.lugares.actual.get("calle", "")))
-		m._entrar()
+			if m.garaje.visible:
+				break
+			# la grúa deja el coche delante del portón: basta con entrar
+			if m.lugares.en_porton:
+				m.conductor = func(): m.coche.in_gas = 0.35; m.coche.in_giro = 0.0; m.coche.in_freno = 0.0
+		m.conductor = Callable()
+		var nave: bool = m.garaje.visible
+		ok("grúa hasta " + ("el taller" if t == "t" else "el concesionario"), m.hud.lugar == t or nave, "%s%s" % [m.lugares.actual.get("calle", ""), ", entrando por el portón" if nave else ""])
+		if not nave:
+			m._entrar()
 		if t == "t":
 			var antes: int = Partida.dinero
 			g._poner("pintura", "#0a4fc4" if g.datos()["pintura"] != "#0a4fc4" else "#a30a0a")
@@ -440,3 +456,247 @@ func policia() -> void:
 		if pillado[0] > 0:
 			break
 	ok("la patrulla llega y detiene a un coche parado", pillado[0] > 0, "mínimo %.1f m, multa %d" % [cerca, pillado[0]])
+
+func esperar_suelo() -> void:
+	var k := 0
+	while (not m.mundo.lista(m.mundo.a_absoluta(m.coche.global_position)) or m.mundo.ocupado()) and k < 1200:
+		k += 1
+		await get_tree().physics_frame
+
+# Una patrulla aparcada solo sale si pasas a su lado por encima del límite.
+func ronda() -> void:
+	var po: Policia = m.policia
+	var c: CocheArcade = m.coche
+	Partida.ajustes["policia"] = true
+	Partida.ajustes["trafico"] = 0
+	m._aplicar_ajustes()
+	var respeto := [0]
+	po.respetada.connect(func(): respeto[0] += 1)
+	var s: Array = m._punto_salida()
+	m.conductor = func(): c.in_gas = 0.0; c.in_giro = 0.0; c.in_freno = 0.0
+	m.reaparecer_en(s[0], s[1], "prueba")
+	await esperar_suelo()
+	# muy deprisa y con choques, pero sin patrullas cerca
+	po.retirar()
+	po._t = 9999.0
+	for k in 90:
+		c.v = c.frente() * 45.0
+		if k % 15 == 0:
+			c.golpe_a_coche.emit(12.0)
+		await get_tree().physics_frame
+	ok("correr y chocar sin patrulla al lado no la trae", po.nivel == 0 and po.patrullas.is_empty())
+	m.reaparecer_en(s[0], s[1], "prueba")
+	await esperar_suelo()
+	var p: Policia.Patrulla = null
+	for k in 400:
+		if po.patrullas.is_empty():
+			po._nueva(1.0, false)
+		await get_tree().physics_frame
+		if not po.patrullas.is_empty():
+			p = po.patrullas[0]
+			break
+	ok("hay patrulla aparcada, con las luces apagadas", p != null and not p.persigue)
+	if p == null:
+		return
+	po._t = 9999.0
+	await pasos(90)
+	var e: Dictionary = m.grafo.cercana(m.mundo.a_absoluta(p.global_position), p.frente(), 30.0)
+	var via: int = e["arista"] * 2 + e["sentido"]
+	var lim: int = m.grafo.limite[e["arista"]]
+	ok("aparcada pegada al bordillo", e["distancia"] > m.grafo.ancho[e["arista"]] / 2.0 - 1.4 and e["distancia"] < m.grafo.ancho[e["arista"]] / 2.0 + 1.0, "a %.1f m del eje en una calle de %.1f" % [e["distancia"], m.grafo.ancho[e["arista"]]])
+	for caso in [[lim - 4, false], [lim + 30, true]]:
+		var g: Vector3 = m.grafo.direccion(via)
+		var eje: Vector3 = e["punto"]
+		var lado: float = -m.grafo.ancho[e["arista"]] / 2.0 + 1.6 if m.grafo.unico[e["arista"]] else 1.0
+		var ini: Vector3 = eje - g * 20.0 + Vector3(-g.z, 0, g.x) * lado
+		m.reaparecer_en(ini, atan2(g.x, g.z), "prueba")
+		po.nivel = 0
+		p.persigue = false
+		await pasos(3)
+		m.hud.limite = lim
+		for k in 110:
+			c.v = g * float(caso[0]) / 3.6
+			c.rumbo = atan2(g.x, g.z)
+			m.hud.limite = lim
+			await get_tree().physics_frame
+			if po.nivel > 0:
+				break
+		ok("pasar a %d por una calle de %d: %s" % [caso[0], lim, "persigue" if caso[1] else "no persigue"], (po.nivel > 0) == caso[1], "respetada %d" % respeto[0])
+	po.retirar()
+	m.conductor = Callable()
+	Partida.ajustes["policia"] = false
+	Partida.ajustes["trafico"] = 1
+	m._aplicar_ajustes()
+
+# Entrar conduciendo en talleres y concesionarios: el portón se abre, se entra con la ayuda de giro y se vuelve a salir.
+func portones() -> void:
+	var c: CocheArcade = m.coche
+	var g: Grafo = m.grafo
+	Partida.ajustes["trafico"] = 0
+	m._aplicar_ajustes()
+	var l: Array = m.lugares.lista().filter(func(q): return q.has("u") and Vector2(q["x"], q["z"]).length() < 7000.0 and m.lugares.situar(q))
+	ok("talleres y concesionarios con portón", m.lugares.lista().filter(func(q): return q.has("u")).size() > 100, "%d en la provincia, %d cerca" % [m.lugares.lista().filter(func(q): return q.has("u")).size(), l.size()])
+	l.sort_custom(func(a, b): return hash(a["n"]) < hash(b["n"]))
+	var entra := 0
+	var sale := 0
+	var n := 0
+	for q in l:
+		if n >= 14:
+			break
+		var d := Vector3(sin(q["rumbo"]), 0, cos(q["rumbo"]))
+		var e := g.cercana(q["p"], d, 30.0, 6)
+		if e.is_empty():
+			continue
+		var via: int = e["arista"] * 2 + e["sentido"]
+		var s: float = g.largo(via) * (e["t"] if e["sentido"] == 0 else 1.0 - e["t"])
+		if s < 20.0:
+			continue
+		n += 1
+		d = g.direccion(via)
+		var dentro := Vector3(sin(q["giro"]), 0, cos(q["giro"]))
+		var lado := signf(dentro.dot(Vector3(-d.z, 0, d.x)))
+		m.conductor = func(): c.in_gas = 0.0
+		m.reaparecer_en(g.punto_carril(via, 9 if lado > 0.0 else 0, maxf(1.0, s - 38.0)), atan2(d.x, d.z), "prueba")
+		await esperar_suelo()
+		await pasos(45)
+		m.lugares._ya = -1
+		c.v = c.frente() * 8.0
+		var u: Vector3 = m.lugares._umbral(q)
+		m.conductor = func():
+			var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+			var falta := (u - p).dot(d)
+			c.in_freno = 0.0
+			c.in_nitro = false
+			c.in_gas = 1.0 if c.vel < 10.0 else 0.0
+			c.in_giro = lado if falta < 17.0 and absf(wrapf(q["giro"] - c.rumbo, -PI, PI)) > 0.25 else 0.0
+			m.ayuda.locales = m.lugares.locales
+			m.ayuda.aplicar(c, null, 0.0, 1.0 / 60.0)
+		for k in 60 * 12:
+			await get_tree().physics_frame
+			if OS.has_environment("TRAZA") and k % 30 == 0 and n <= 4:
+				var w: Vector3 = m.mundo.a_absoluta(c.global_position) - u
+				print("   ", n, " calle ", snappedf(w.dot(d), 0.1), " dentro ", snappedf(w.dot(dentro), 0.1), " v ", snappedf(c.vel, 0.1), " giro ", snappedf(c.in_giro, 0.1), " act ", m.ayuda.giro.activo, " esp ", m.ayuda.giro.espera, " loc ", m.lugares.locales.size(), " sb ", c.suelta_bordillo, " lado ", lado, " d ", snappedf(m.ayuda._d, 0.1))
+			if m.garaje.visible:
+				break
+		var bien: bool = m.garaje.visible
+		entra += int(bien)
+		if not bien:
+			print("   no entra: %s en %s, a %.1f m del umbral, v %.1f" % [q["tipo"], str(u.round()), m.mundo.a_absoluta(c.global_position).distance_to(u), c.vel])
+			continue
+		m.conductor = func(): c.in_gas = 0.0
+		m.garaje.cerrar()
+		await pasos(20)
+		m.conductor = func():
+			var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+			var fuera := -(p - u).dot(dentro)
+			c.in_gas = 1.0 if c.vel < 5.0 else 0.0
+			c.in_freno = 0.0
+			c.in_giro = 0.0 if fuera < 2.2 else clampf(-wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI) * 2.5, -1, 1)
+		var fuera_ok := false
+		for k in 60 * 8:
+			await get_tree().physics_frame
+			var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+			if g.cercana(p, Vector3.ZERO, 40.0)["distancia"] < q["ancho"] / 2.0 - 0.6 and not m.garaje.visible:
+				fuera_ok = true
+				break
+		sale += int(fuera_ok)
+		if not fuera_ok:
+			print("   no sale: %s en %s" % [q["tipo"], str(u.round())])
+	m.conductor = Callable()
+	Partida.ajustes["trafico"] = 1
+	m._aplicar_ajustes()
+	ok("entrar por el portón", entra >= n - 1, "%d de %d" % [entra, n])
+	ok("salir a la calle", sale >= entra - 1, "%d de %d" % [sale, entra])
+
+# Peatonales y carriles del campo: se entra desde la calle y se circula por ellos sin salirse ni hundirse.
+func caminos() -> void:
+	var c: CocheArcade = m.coche
+	var g: Grafo = m.grafo
+	Partida.ajustes["trafico"] = 0
+	m._aplicar_ajustes()
+	for cl in [Grafo.PEATONAL, Grafo.CARRIL]:
+		var casos := []
+		for k in g.a.size():
+			if g.clase[k] != cl or hash(k) % 5 or casos.size() >= 14 or Vector2(g.nodos[g.a[k]].x, g.nodos[g.a[k]].z).length() > 9000.0:
+				continue
+			for via in [k * 2, k * 2 + 1]:
+				if via & 1 and g.unico[k] or g.largo(via) < 16.0:
+					continue
+				var n := g.extremo(via, false)
+				for j in g.incidentes(n):
+					var en := j * 2 if g.extremo(j * 2, true) == n else j * 2 + 1
+					if g.clase[j] < 7 and g.clase[j] > 1 and g.largo(en) > 14.0 and g.direccion(en).dot(g.direccion(via)) > -0.5 and not casos.any(func(q): return g.nodos[g.extremo(q[1], false)].distance_to(g.nodos[n]) < 90.0):
+						casos.append([en, via])
+						break
+		var bien := 0
+		for q in casos:
+			var d := g.direccion(q[0])
+			m.conductor = func(): c.in_gas = 0.0
+			m.reaparecer_en(g.nodos[g.extremo(q[0], false)].lerp(g.nodos[g.extremo(q[0], true)], 1.0 - 13.0 / g.largo(q[0])), atan2(d.x, d.z), "prueba")
+			await esperar_suelo()
+			await pasos(20)
+			var fin := g.nodos[g.extremo(q[1], false)].lerp(g.nodos[g.extremo(q[1], true)], minf(1.0, 30.0 / g.largo(q[1])))
+			var nodo := g.nodos[g.extremo(q[1], false)]
+			var h := g.direccion(q[1])
+			m.conductor = func():
+				var p: Vector3 = m.mundo.a_absoluta(c.global_position)
+				var s := maxf(0.0, (p - nodo).dot(h))
+				var mira := nodo + h * (s + 5.0) if p.distance_to(nodo) < 7.0 or s > 2.0 else nodo
+				var w := mira - p
+				c.in_giro = clampf(-wrapf(atan2(w.x, w.z) - c.rumbo, -PI, PI) * 2.6, -1, 1)
+				c.in_gas = 1.0 if c.vel < 5.5 else 0.0
+				c.in_freno = 0.0
+				c.in_nitro = false
+			var llega := false
+			for k in 60 * 14:
+				await get_tree().physics_frame
+				if m.mundo.a_absoluta(c.global_position).distance_to(fin) < 3.5:
+					llega = true
+					break
+			var y: float = m.mundo.altura(m.mundo.a_absoluta(c.global_position))
+			llega = llega and absf(c.global_position.y - y) < 1.2
+			bien += int(llega)
+			if not llega:
+				print("   no llega: clase %d en %s, queda a %.1f m" % [cl, str(nodo.round()), m.mundo.a_absoluta(c.global_position).distance_to(fin)])
+		ok("entrar en " + ("calles peatonales" if cl == Grafo.PEATONAL else "carriles del campo"), casos.size() > 7 and bien >= casos.size() - 2, "%d de %d" % [bien, casos.size()])
+	m.conductor = Callable()
+	# el GPS y las carreras no los usan
+	var n := 0
+	var r := g.ruta(Vector3(-150, 0, 60), Vector3.FORWARD, g.nodo_de_calle("Paseo Marítimo Pablo Ruiz Picasso", Vector3(2500, 0, -300)))
+	for k in r.size() - 1:
+		var e := g.cercana((r[k] + r[k + 1]) / 2.0, Vector3.ZERO, 20.0)
+		n += int(not e.is_empty() and g.clase[e["arista"]] > 6)
+	ok("el GPS no mete por peatonales", r.size() > 5 and n <= 1, "%d de %d tramos" % [n, r.size()])
+	Partida.ajustes["trafico"] = 1
+	m._aplicar_ajustes()
+
+func logros() -> void:
+	ok("lista de logros", Logros.LISTA.size() >= 30 and Logros.LISTA.all(func(l): return l.size() == 6))
+	var n := Logros.hechos()
+	Partida.vistos = {}
+	Partida.logros.erase("mon5")
+	var antes: int = Partida.dinero
+	m.medir_siempre = true
+	m.conductor = func(): m.coche.in_gas = 0.0
+	var l: Array = m.monumentos.lista
+	ok("monumentos con nombre", l.size() > 250 and m.monumentos.por_pueblos().size() > 60, "%d en %d poblaciones" % [l.size(), m.monumentos.por_pueblos().size()])
+	var hechos := 0
+	for q in l:
+		if hechos >= 6 or Vector2(q[2], q[3]).length() > 2500.0:
+			continue
+		var e: Dictionary = m.grafo.cercana(Vector3(q[2], 8, q[3]), Vector3.ZERO, 60.0)
+		if e.is_empty() or e["distancia"] > 45.0:
+			continue
+		m.reaparecer_en(e["punto"], 0.0, "prueba")
+		await esperar_suelo()
+		await pasos(50)
+		hechos += 1
+	await pasos(80)
+	ok("descubrir monumentos al pasar", Partida.vistos.size() >= 5, "%d vistos" % Partida.vistos.size())
+	ok("el logro se concede y paga", Partida.logros.has("mon5") and Partida.dinero > antes and Logros.hechos() > n, "%d logros" % Logros.hechos())
+	Partida.guardar()
+	var v: int = Partida.vistos.size()
+	Partida.cargar()
+	ok("logros y monumentos quedan guardados", Partida.vistos.size() == v and Partida.logros.has("mon5"))
+	m.medir_siempre = false
+	m.conductor = Callable()

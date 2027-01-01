@@ -6,6 +6,7 @@ Tabla de control, contratos y parámetros: `docs/CONTRATOS.md`. APK: workflow **
 - `herramientas/geo/` genera los paquetes por zona (workflow **Viaje Godot (datos de Málaga)**).
 - `herramientas/modelos/hacer.sh` regenera coches y props con Sculta. `tuning.py` define los 12 coches de tuning (diseño propio, sin marcas); `herramientas/texturas/vinilos.py` dibuja sus vinilos.
 - `herramientas/texturas/texturas.py` pinta las texturas propias.
+- `herramientas/texturas/senales.py` dibuja señales, marcas viales y rótulos de comercio (palabras genéricas, sin marcas).
 - `herramientas/sonido/sonido.py` sintetiza motores, efectos y música (sin muestras ajenas).
 
 Límites conocidos: altura de edificio estimada donde no consta ni en OSM ni en el catastro; relieve de 25 m suavizado; los talleres, concesionarios y semáforos son los que figuran en OpenStreetMap.

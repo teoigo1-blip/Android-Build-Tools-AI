@@ -13,6 +13,8 @@ var predefinidas: Array = []
 var en_juego := false            # ya se ha pulsado JUGAR alguna vez
 var en_carrera := false
 var red: Red
+var monumentos: Monumentos
+var _pueblo := 0
 var sonido: Sonido
 var pagina := ""
 var _raiz: Control
@@ -69,6 +71,8 @@ func _construir() -> void:
 		"carreras": _carreras()
 		"editor": _editor()
 		"ajustes": _ajustes()
+		"logros": _logros()
+		"monumentos": _monumentos()
 		"red": _en_red()
 		"resultado": _resultado()
 
@@ -109,6 +113,7 @@ func _inicio() -> void:
 		_b(v, "Mis coches", func(): accion.emit("garaje", null), 340)
 		_b(v, "Mapa, GPS y zonas", func(): accion.emit("mapa", null), 340)
 		_b(v, "Multijugador por wifi", func(): _ir("red"), 340)
+	_b(v, "Logros y monumentos", func(): _ir("logros"), 340)
 	_b(v, "Ajustes", func(): _ir("ajustes"), 340)
 
 # ---------------------------------------------------------------- carreras
@@ -232,7 +237,7 @@ func _poner_parada(p: Vector3) -> void:
 		_info.text = "Máximo 14 puntos"
 		return
 	p.y = yo.y
-	var c := grafo.cercana(p, Vector3.ZERO, maxf(60.0, 26.0 / _mapa.zoom))
+	var c := grafo.cercana(p, Vector3.ZERO, maxf(60.0, 26.0 / _mapa.zoom), 6)
 	if c.is_empty():
 		_info.text = "Ahí no hay calle: toca más cerca de una"
 		return
@@ -269,12 +274,83 @@ func _guardar() -> void:
 	if r.largo > 60000.0:
 		_info.text = "Demasiado largo: máximo 60 km"
 		return
-	var c := grafo.cercana(_paradas[-1 if not _circuito else 0], Vector3.ZERO, 60.0)
+	var c := grafo.cercana(_paradas[-1 if not _circuito else 0], Vector3.ZERO, 60.0, 6)
 	var calle: String = grafo.nombres[grafo.nombre[c["arista"]]] if not c.is_empty() else ""
 	Partida.guardar_carrera({"id": "m%d" % int(Time.get_unix_time_from_system()), "nombre": ("Circuito " if _circuito else "Hasta ") + (calle if calle != "" else "mi meta"), "circuito": _circuito,
 		"km": snappedf(r.largo / 1000.0, 0.1), "puntos": _paradas.map(func(q): return [snappedf(q.x, 0.1), snappedf(q.y, 0.1), snappedf(q.z, 0.1)])})
+	Partida.sumar("creadas")
 	_sel = 0
 	_ir("carreras")
+
+# ---------------------------------------------------------------- logros y monumentos
+func _pestanas(v: Node, actual: String) -> void:
+	var h := Tema.fila(v, 10)
+	_b(h, "Logros  %d/%d" % [Logros.hechos(), Logros.LISTA.size()], func(): _ir("logros"), 240, 44, actual == "logros")
+	_b(h, "Monumentos  %d/%d" % [Partida.vistos.size(), monumentos.lista.size()], func(): _ir("monumentos"), 280, 44, actual == "monumentos")
+
+func _logros() -> void:
+	var v := _marco("Logros")
+	_pestanas(v, "logros")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 8)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Tema.desliza(v).add_child(g)
+	var l := Logros.LISTA.filter(func(q): return Partida.logros.has(q[0])) + Logros.LISTA.filter(func(q): return not Partida.logros.has(q[0]))
+	for q in l:
+		var hecho: bool = Partida.logros.has(q[0])
+		var p := Tema.panel(g, Color(0.10, 0.075, 0.02, 0.9) if hecho else Color(0.03, 0.035, 0.06, 0.85))
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.mouse_filter = Control.MOUSE_FILTER_PASS
+		var h := Tema.fila(p, 12)
+		h.add_child(Logros.Trofeo.new(hecho))
+		var c := Tema.columna(h, 2, true)
+		Tema.texto(c, q[1], 18, Tema.AMBAR if hecho else Color(1, 1, 1, 0.92))
+		Tema.texto(c, q[2], 14, Color(1, 1, 1, 0.65), true)
+		if not hecho and q[4] > 1:
+			var b := ProgressBar.new()
+			b.max_value = q[4]
+			b.value = minf(Logros.valor(q), q[4])
+			b.show_percentage = false
+			b.custom_minimum_size.y = 6
+			b.add_theme_stylebox_override("background", _barrita(Color(1, 1, 1, 0.10)))
+			b.add_theme_stylebox_override("fill", _barrita(Tema.CIAN))
+			b.mouse_filter = Control.MOUSE_FILTER_PASS
+			c.add_child(b)
+		Tema.texto(h, "Hecho" if hecho else "+" + Partida.euros(q[5]), 15, Tema.AMBAR if hecho else Color(0.45, 1.0, 0.55)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+static func _barrita(c: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(3)
+	return s
+
+func _monumentos() -> void:
+	var v := _marco("Monumentos")
+	_pestanas(v, "monumentos")
+	var h := Tema.fila(v, 16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var t := monumentos.por_pueblos()
+	if t.is_empty():
+		Tema.texto(h, "No hay monumentos en los datos descargados.")
+		return
+	_pueblo = clampi(_pueblo, 0, t.size() - 1)
+	var izq := Tema.desliza(h)
+	for k in t.size():
+		var b := _b(izq, "%s   %d/%d" % [t[k][0], t[k][1], t[k][2]], func(): _pueblo = k; _repintar(), 100, 44, k == _pueblo)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var der := Tema.desliza(h)
+	(der.get_parent() as Control).size_flags_stretch_ratio = 1.9
+	Tema.texto(der, "Toca uno para que te lleve el GPS", 14, Color(1, 1, 1, 0.6))
+	var l: Array = t[_pueblo][3]
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	for m in l:
+		var visto: bool = Partida.vistos.has(Monumentos.clave(m))
+		var b := _b(der, "%s %s   ·   %s" % ["✓" if visto else "○", (m[0] as String).left(44), Monumentos.NOMBRES.get(m[1], "")], func(): accion.emit("ir", m), 100, 42, visto)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 # ---------------------------------------------------------------- ajustes
 func _ajustes() -> void:

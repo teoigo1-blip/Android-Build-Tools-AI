@@ -20,12 +20,13 @@ var _cerrojo := Mutex.new()
 var _mallas := {}
 var _mat_props: ShaderMaterial
 var _mat_halo: ShaderMaterial
+var _mat_senal: ShaderMaterial
 var _mat_halo_campo: ShaderMaterial
 var _mat_campo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
 var etapas_ms := PackedFloat32Array()      # duración de cada etapa de montaje, para QA
-const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0, "arbol_parque": 260.0}
+const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "senal": 130.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0, "arbol_parque": 260.0}
 
 func preparar(al: Almacen) -> void:
 	almacen = al
@@ -37,7 +38,8 @@ func preparar(al: Almacen) -> void:
 	_mat_estela = Materiales.estela()
 	_quad.size = Vector2.ONE
 	for n in ALCANCE:
-		_mallas[n] = Materiales.malla_de("res://assets/3d/%s.glb" % n)
+		_mallas[n] = Materiales.malla_de("res://assets/3d/%s.glb" % n) if n != "senal" else _malla_senal()
+	_mat_senal = Materiales.crear("senal", {"fichas": Materiales.tex("senales")})
 
 func a_local(p: Vector3) -> Vector3:
 	return p - origen
@@ -179,6 +181,10 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 			_cola.append(_solido.bind(nodo, caras.slice(k, k + CARAS_POR_ETAPA * 3), q[1]))
 	_cola.append(func(): _objetos(nodo, d["objetos"], ["farola", "chevron", "arbol"]); _luces(nodo, d["objetos"]["farola"]))
 	_cola.append(func():
+		_repetir(nodo, _mallas["senal"], _mat_senal, d["objetos"]["senal"], ALCANCE["senal"])
+		for q in d["pueblos"]:
+			_cartel(nodo, q[0], q[1]))
+	_cola.append(func():
 		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo", "arbol_parque"])
 		_luces_campo(nodo, d["objetos"]["foco_campo"])
 		vivas[id]["completa"] = true
@@ -213,6 +219,73 @@ func _objetos(nodo: Node3D, todos: Dictionary, cuales: Array) -> void:
 	for n in cuales:
 		_repetir(nodo, _mallas[n], _mat_props, todos[n], ALCANCE[n])
 
+# Poste con su placa: la placa lleva UV de 0 a 1 y el poste, UV.x = -1.
+static func _malla_senal() -> ArrayMesh:
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cara := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array) -> void:
+		for k in [0, 1, 2, 0, 2, 3]:
+			s.set_normal(n)
+			s.set_uv(uv[k])
+			s.add_vertex([a, b, c, d][k])
+	var no := Vector2(-1, 0)
+	for k in 4:
+		var n := Vector3(0, 0, 1).rotated(Vector3.UP, k * PI / 2)
+		var l := n.cross(Vector3.UP) * 0.03
+		var o := n * 0.03 + Vector3(0, 0, -0.05)
+		cara.call(o + l, o + l + Vector3(0, 2.72, 0), o - l + Vector3(0, 2.72, 0), o - l, n, [no, no, no, no])
+	var r := 0.36
+	var y := 2.36
+	# 32 fichas por instancia: el shader desplaza la UV; por detrás se ve la chapa gris
+	cara.call(Vector3(-r, y - r, 0), Vector3(-r, y + r, 0), Vector3(r, y + r, 0), Vector3(r, y - r, 0), Vector3(0, 0, 1), [Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1)])
+	return s.commit()
+
+# Cartel de entrada a una población.
+func _cartel(nodo: Node3D, t: Transform3D, nombre: String) -> void:
+	var o := Node3D.new()
+	o.transform = t
+	nodo.add_child(o)
+	var e := Label3D.new()
+	e.text = nombre.to_upper()
+	e.font_size = 64
+	e.outline_size = 0
+	e.pixel_size = 0.0052
+	e.modulate = Color(0.04, 0.04, 0.05)
+	e.double_sided = false
+	e.position = Vector3(0, 2.15, 0.05)
+	var w := maxf(1.5, ThemeDB.fallback_font.get_string_size(e.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * 0.0052 + 0.35)
+	for q in [[w + 0.10, 0.68, 0.0, Color(0.52, 0.03, 0.04)], [w, 0.58, 0.02, Color(0.60, 0.60, 0.58)]]:
+		var b := BoxMesh.new()
+		b.size = Vector3(q[0], q[1], 0.02)
+		var mi := MeshInstance3D.new()
+		mi.mesh = b
+		mi.material_override = _liso(q[3])
+		mi.position = Vector3(0, 2.15, q[2])
+		mi.visibility_range_end = 160.0
+		o.add_child(mi)
+	for x: float in [-w * 0.36, w * 0.36]:
+		var b := BoxMesh.new()
+		b.size = Vector3(0.07, 2.1, 0.07)
+		var mi := MeshInstance3D.new()
+		mi.mesh = b
+		mi.material_override = _liso(Color(0.16, 0.16, 0.17))
+		mi.position = Vector3(x, 1.05, -0.04)
+		mi.visibility_range_end = 120.0
+		o.add_child(mi)
+	e.visibility_range_end = 160.0
+	o.add_child(e)
+	for x in o.get_children():
+		x.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+var _lisos := {}
+func _liso(c: Color) -> StandardMaterial3D:
+	if not _lisos.has(c):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = c
+		_lisos[c] = m
+	return _lisos[c]
+
 func _luces(nodo: Node3D, farolas: Array) -> void:
 	var cabezas := []
 	for f in farolas:
@@ -240,7 +313,7 @@ func _repetir(nodo: Node3D, malla: Mesh, mat: Material, donde: Array, alcance: f
 	for k in donde.size():
 		mm.set_instance_transform(k, donde[k][0])
 		var d: Color = donde[k][1]
-		mm.set_instance_custom_data(k, Color(d.r, 0, 0, 0))
+		mm.set_instance_custom_data(k, Color(d.r, d.g if mat == _mat_senal else 0.0, 0, 0))
 		mm.set_instance_color(k, Color(d.g, d.b, d.a, 1.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
