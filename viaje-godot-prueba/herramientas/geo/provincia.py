@@ -277,6 +277,26 @@ def partir_pasos(vias):
     log("puentes que el mapa no marca", dict(cu), "pasos bajo autovía", len(suben)); return sal
 
 
+def estrechar_autovias():
+    """Dos calzadas de autovía (o una y su ramal) no pueden pisarse: la mediana necesita su sitio."""
+    idx_ = [i for i, v in enumerate(vias) if v["k"] <= 1]; ln = [LineString(vias[i]["p"]) for i in idx_]; arb = STRtree(ln or [Point(9e9, 9e9)]); nod = [set(vias[i]["n"]) for i in idx_]; cu = 0
+    for a_, i in enumerate(idx_):
+        v = vias[i]; L = ln[a_]
+        if v["k"] != 0 or L.length < 20:
+            continue
+        ds = []
+        for s in np.arange(10.0, L.length, 20.0):
+            q = L.interpolate(s); d = [(ln[b_].distance(q), b_) for b_ in arb.query(q, predicate="dwithin", distance=16.0) if b_ != a_ and not nod[a_] & nod[b_] and vias[idx_[b_]]["k"] == 0 and vias[idx_[b_]]["capa"] == v["capa"]]
+            if d:
+                ds.append(min(d)[0])
+        if len(ds) > 1:
+            d = float(np.percentile(ds, 20)) - .9
+            if 6.0 < d < v["a"]:
+                v["a"] = max(v["c"] * 3.1, d); cu += 1
+    log("calzadas de autovía estrechadas", cu)
+
+
+estrechar_autovias()
 vias = partir_pasos(vias)
 
 # puntos cada 25 m como mucho, para que la rasante siga el terreno
@@ -1377,7 +1397,9 @@ def tesela(tij):
     calzada = shapely.make_valid(unary_union(suelo)) if suelo else Polygon()
     extra = []
     if suelo:
-        ex = calzada.buffer(5.0, quad_segs=4).buffer(-5.0, quad_segs=4).difference(calzada); cs_ = [casas[i][0].buffer(.9) for i in ARB_C.query(amplia)]
+        # esquinas con radio de 5 m; lo que no sea una esquina (medianas, plazoletas) solo se cierra si es estrecho
+        e5_ = [p for p in poligonos(calzada.buffer(5.0, quad_segs=4).buffer(-5.0, quad_segs=4).difference(calzada)) if p.area < 13]
+        ex = unary_union([calzada.buffer(3.5, quad_segs=4).buffer(-3.5, quad_segs=4).difference(calzada)] + e5_); cs_ = [casas[i][0].buffer(.9) for i in ARB_C.query(amplia)]
         if cs_:
             ex = ex.difference(unary_union(cs_))
         cru = {}
@@ -1483,6 +1505,8 @@ def tesela(tij):
             continue
         if h <= 0:
             cap = zn in ("capital", "costa"); h = 3.2 * ((r.choice([4, 5, 5, 6, 7]) if cap else r.choice([2, 2, 3, 3, 4])) if p.area > 90 else r.choice([1, 2, 2, 3]))
+            if p.area < 75 and len(ARB_C.query(p, predicate="dwithin", distance=1.5)) < 2:
+                h = 3.2          # quiosco, caseta o aseo suelto en la acera: una planta
         h = min(h, 110.0); y0 = cotas(p); ar = p.area; dado = r.random(); f = t.get("roof:shape")
         if sacro and ar > 110 and t.get("religion", "christian") == "christian":
             # iglesia: nave a dos aguas y campanario en la esquina que da a la calle
@@ -1688,7 +1712,14 @@ def tesela(tij):
                     if any(j_ != i and not vias[j_]["tunel"] and vias[j_]["k"] < 7 and not mios_ & set(vias[j_]["i"]) for j_ in ARB_H.query(seg_, predicate="intersects")):
                         t = 3
                 f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
-                cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]))
+                sin_ = 0
+                if t >= 2:
+                    # trincheras contiguas: sin pared entre ellas
+                    for b_, l_ in ((1, iz), (2, de)):
+                        m_ = Point((l_[k][0] + l_[k + 1][0]) / 2, (l_[k][1] + l_[k + 1][1]) / 2)
+                        if any(j_ != i and j_ in off and min(off[j_]) < -.4 and vecina(i, j_) for j_ in ARB_H.query(m_, predicate="dwithin", distance=.5)):
+                            sin_ |= b_
+                cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]) + ([sin_] if sin_ else []))
             if v["puente"]:
                 # la boca del puente se solapa unos metros con la calle que llega, para que no quede hueco en la orilla
                 for cabo in (0, -1):
