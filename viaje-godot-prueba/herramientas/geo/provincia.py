@@ -306,6 +306,18 @@ while cola:
 SUBE = np.zeros(N)
 for n, h in falta.items():
     f = min(1.0, h / GALIBO); SUBE[n] = f * f * (3 - 2 * f) * GALIBO + max(0.0, h - GALIBO)
+for q_ in ((-16662, 15208), (-16942, 15460)):
+    for i, v in enumerate(vias):
+        if lin[i].distance(Point(q_)) < 25:
+            print("SONDA", q_, i, v["nom"], "k", v["k"], "puente", v["puente"], "tunel", v["tunel"], "capa", v["capa"], "nodos", v["n"][0], v["n"][-1], "largo", round(lin[i].length), "zr", ZR[v["i"]].round(1).tolist()[:12], "sube", SUBE[v["i"]].round(1).tolist()[:12], flush=True)
+bajos = defaultdict(int)
+for i, v in enumerate(vias):
+    for j in arbol_vias.query(lin[i], predicate="crosses"):
+        w = vias[j]
+        if j > i and not set(v["n"]) & set(w["n"]) and v["k"] < 7 and w["k"] < 7 and not v["tunel"] and not w["tunel"]:
+            q = lin[i].intersection(lin[j]).centroid; h_ = abs(z_en(i, q) + float(np.interp(lin[i].project(q), np.concatenate([[0], np.cumsum(L_v(i))]), SUBE[v["i"]])) - z_en(j, q) - float(np.interp(lin[j].project(q), np.concatenate([[0], np.cumsum(L_v(j))]), SUBE[w["i"]])))
+            bajos[(v["puente"], w["puente"], v["capa"], w["capa"], "bajo" if h_ < 4.9 else "bien")] += 1
+print("SONDA", sorted(bajos.items(), key=lambda k: -k[1])[:40], flush=True); sys.exit(3)
 log("cruces a distinto nivel", ncruces, "nodos alzados", len(falta))
 for v in vias:
     i = v["i"]; v["z"] = ZR[i]; v["s"] = SUBE[i]; v["y"] = ZR[i] + SUBE[i]
