@@ -171,6 +171,13 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 				suelo.i.append_array([k, k + 1, k + 22])
 			if not huecos.has(t + 1):
 				suelo.i.append_array([k, k + 22, k + 21])
+	# los triángulos abiertos por una trinchera, recortados hasta su pared
+	if d.has("xr"):
+		var xr: Array = d["xr"][0]
+		var xb := suelo.v.size()
+		for k in range(0, xr.size(), 2):
+			suelo.punto(Vector3(xr[k], altura(h, xr[k], xr[k + 1]) - 0.05, xr[k + 1]), _normal(nor, xr[k], xr[k + 1]), TIERRA)
+		suelo.tapa(d["xr"][1], xb)
 	# aceras y bordillos
 	var p: PackedFloat32Array = d.get("av", PackedFloat32Array())
 	var base := suelo.v.size()
@@ -210,8 +217,8 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var tipo := int(e[0])
 		var ta := altura(h, (a.x + b.x) / 2, (a.z + b.z) / 2)
 		var tb := altura(h, (a2.x + b2.x) / 2, (a2.z + b2.z) / 2)
-		if tipo == 2:
-			_tunel(suelo, pared, piso, a, b, a2, b2, ta, tb, h)
+		if tipo >= 2:
+			_tunel(suelo, pared, piso, a, b, a2, b2, ta, tb, h, tipo == 3)
 			continue
 		for lado in [[a, a2], [b, b2]]:
 			var q: Vector3 = lado[0]
@@ -611,9 +618,10 @@ static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, 
 		via.cuadro(v[0], v[1], v[2], v[3], _normal(nor, o.x, o.y), col, Vector2(t / 8.0, v0), Vector2((t + 1) / 8.0, v0), Vector2((t + 1) / 8.0, v1), Vector2(t / 8.0, v1))
 
 # Túnel: paredes, techo y una tira de luz. Donde el terreno aún no lo cubre es una trinchera abierta.
-static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array) -> void:
+static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array, cruza := false) -> void:
+	# `cruza`: con otra calle justo encima, nada puede asomar por su calzada.
 	# el techo queda siempre por debajo del suelo de arriba: una calle o una autovía puede pasar por encima
-	var techo := minf(ta - a.y, tb - a2.y) > 4.7
+	var techo := minf(ta - a.y, tb - a2.y) > (2.4 if cruza else 4.7)
 	var c1 := minf(6.0, ta - a.y - 0.3)
 	var c2 := minf(6.0, tb - a2.y - 0.3)
 	var centro := (a + b) / 2.0
@@ -622,6 +630,9 @@ static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Ar
 		var r: Vector3 = lado[1]
 		var y1 := Vector3(0, c1 if techo else clampf(maxf(altura(h, q.x, q.z), ta) - q.y + 0.4, 0.8, 7.5), 0)
 		var y2 := Vector3(0, c2 if techo else clampf(maxf(altura(h, r.x, r.z), tb) - r.y + 0.4, 0.8, 7.5), 0)
+		if cruza and not techo:
+			y1.y = maxf(0.05, altura(h, q.x, q.z) - q.y - 0.15)
+			y2.y = maxf(0.05, altura(h, r.x, r.z) - r.y - 0.15)
 		var g := (r - q).normalized()
 		var n := Vector3(g.z, 0, -g.x)
 		if n.dot(centro - q) < 0.0:

@@ -177,6 +177,61 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
                  "puente": t.get("bridge") not in (None, "no"), "tunel": t.get("tunnel") not in (None, "no", "building_passage"), "capa": int(num(t.get("layer"), 0)), "rot": t.get("junction") == "roundabout", "giros": t.get("turn:lanes") or t.get("turn:lanes:forward") or ""})
 log(len(vias), "vías")
 
+
+def partir_pasos(vias):
+    """Paso inferior bajo una autovía: en el relieve de 25 m la calle de abajo no tiene sitio. La autovía pasa por un puente y la calle queda a ras de suelo.
+    Bajo las demás calles (ciudad) el paso sigue siendo una trinchera: se hunde más adelante."""
+    lin_ = [LineString(v["p"]) for v in vias]; arb = STRtree(lin_); nodos = [set(v["n"]) for v in vias]; sal, nid, hechos = [], -50_000_000, 0
+    suben = set()
+    for j, w in enumerate(vias):
+        if w["tunel"] and w["k"] < 8 and lin_[j].length < 320:
+            encima = [i for i in arb.query(lin_[j], predicate="intersects") if i != j and vias[i]["k"] < 7 and not vias[i]["tunel"] and not nodos[i] & nodos[j]]
+            if encima and all(vias[i]["k"] == 0 for i in encima):
+                suben.add(j)
+    for i, v in enumerate(vias):
+        huecos = []
+        if v["k"] == 0 and not v["puente"] and not v["tunel"]:
+            for j in arb.query(lin_[i], predicate="intersects"):
+                w = vias[j]
+                if j not in suben:
+                    continue
+                for q in shapely.get_parts(lin_[i].intersection(lin_[j])):
+                    s_ = lin_[i].project(q.centroid); a_, b_ = lin_[i].interpolate(s_ - 2), lin_[i].interpolate(s_ + 2); t_ = lin_[j].project(q.centroid); c_, d_ = lin_[j].interpolate(max(t_ - 2, 0)), lin_[j].interpolate(t_ + 2)
+                    u, r = (b_.x - a_.x, b_.y - a_.y), (d_.x - c_.x, d_.y - c_.y); sen = abs(u[0] * r[1] - u[1] * r[0]) / (math.hypot(*u) * math.hypot(*r) or 1); m = (w["a"] / 2 + 4 + v["a"] / 2 * .6) / max(sen, .35); huecos.append([s_ - m, s_ + m])
+        if not huecos:
+            sal.append(v); continue
+        huecos.sort(); junta = [huecos[0]]
+        for h in huecos[1:]:
+            if h[0] < junta[-1][1] + 12:
+                junta[-1][1] = max(junta[-1][1], h[1])
+            else:
+                junta.append(h)
+        largo = lin_[i].length; ac = [0.0]
+        for a, b in zip(v["p"], v["p"][1:]):
+            ac.append(ac[-1] + math.dist(a, b))
+        cortes = []      # (distancia, empieza puente)
+        for h in junta:
+            cortes += [(max(h[0], 0.0), True), (min(h[1], largo), False)]
+        pts = list(zip(ac, v["p"], v["n"])); tramo, arriba = [], False
+        def cierra():
+            if len(tramo) > 1:
+                sal.append({**v, "p": [q[0] for q in tramo], "n": [q[1] for q in tramo], "puente": arriba})
+        for d_, abre in cortes:
+            while pts and pts[0][0] < d_ - .3:
+                tramo.append(pts.pop(0)[1:])
+            if pts and abs(pts[0][0] - d_) <= .3:
+                nudo = pts.pop(0)[1:]
+            else:
+                q = lin_[i].interpolate(d_); nudo = ((q.x, q.y), nid); nid -= 1
+            tramo.append(nudo); cierra(); tramo = [nudo]; arriba = abre
+        tramo += [q[1:] for q in pts]; cierra(); hechos += len(junta)
+    for j in suben:
+        vias[j]["tunel"] = False; vias[j]["capa"] = min(vias[j]["capa"], 0)
+    log("autovías sobre un paso inferior", hechos, "de", len(suben), "pasos"); return sal
+
+
+vias = partir_pasos(vias)
+
 # puntos cada 25 m como mucho, para que la rasante siga el terreno
 nuevo = -1; pos = {}
 for v in vias:
@@ -1005,6 +1060,7 @@ def tesela(tij):
         shapely.prepare(altos)
     tun = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 1.2, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) < -0.4 and max(off[i][k], off[i][k + 1]) > -5.0]
     boca = unary_union(tun) if tun else None
+    boca2 = unary_union([LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + .3, cap_style="flat") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) < -0.4]) if tun else None
 
     def libre(x, z, margen):
         p = Point(x, z)
@@ -1239,6 +1295,11 @@ def tesela(tij):
                 if not mio(c):
                     continue
                 t = 2 if min(o[k], o[k + 1]) < -0.4 else 1 if v["puente"] or min(o[k], o[k + 1]) > 4 else 0
+                if t == 2:
+                    # 3 = con otra calle justo encima: las paredes no pueden asomar por su calzada
+                    seg_ = LineString(v["p"][k:k + 2]).buffer(s + .4, cap_style="flat"); mios_ = set(v["i"])
+                    if any(j_ != i and not vias[j_]["tunel"] and vias[j_]["k"] < 7 and not mios_ & set(vias[j_]["i"]) for j_ in ARB_H.query(seg_, predicate="intersects")):
+                        t = 3
                 f = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
                 cel[c]["e"].append([t, round(y[0], 2), round(y[1], 2)] + f(iz[k]) + f(de[k]) + f(iz[k + 1]) + f(de[k + 1]))
             if max(o) > 3.5:
@@ -1621,6 +1682,17 @@ def tesela(tij):
             d["h"] = (h * 100).round().astype(int).ravel().tolist()
             if boca is not None and boca.intersects(q):
                 t = shapely.polygons(TRI + np.array([r[0], r[1]])); d["x"] = np.nonzero(shapely.intersects(boca, t))[0].tolist()
+                # lo que queda de cada triángulo quitado, hasta la pared de la trinchera
+                v_, ix_ = [], []
+                for k_ in d["x"]:
+                    g_ = shapely.make_valid(t[k_].difference(boca2))
+                    for p_ in poligonos(g_):
+                        if p_.area > .05:
+                            a_, b_ = triangular(p_, r)
+                            if b_:
+                                n_ = len(v_) // 2; v_ += a_; ix_ += [n_ + w_ for w_ in b_]
+                if ix_:
+                    d["xr"] = [[round(w_, 2) for w_ in v_], [int(w_) for w_ in ix_]]
             cp = []
             for k_ in ARB_F.query(q, predicate="intersects"):
                 f_ = CAMPOS[k_]; g_ = f_["q"].difference(calzada) if not calzada.is_empty else f_["q"]; v_, ix_ = triangular(g_, r) if not g_.is_empty else ([], [])
