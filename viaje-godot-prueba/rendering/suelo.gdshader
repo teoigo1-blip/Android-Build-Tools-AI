@@ -57,5 +57,5 @@ void fragment() {
 	}
 	ALBEDO = c * (ambiente(nor, mun) + SODIO * m.r * 3.4 * clamp(1.0 - alto / 11.0, 0.0, 1.0) + faros(mun, nor)) + brillo;
 	if (COLOR.a > 0.7 && COLOR.a < 0.8) ALBEDO = mix(brillo, vec3(0.05, 0.42, 0.55) * luz_de_dia(vec3(0.0, 1.0, 0.0)), dia);
-	if (tira) ALBEDO = COLOR.rgb * 2.2;
+	if (tira) ALBEDO = COLOR.rgb * mix(1.1, 2.2, luces);
 }

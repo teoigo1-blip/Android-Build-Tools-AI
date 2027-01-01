@@ -409,7 +409,7 @@ for i, j in zip(a_.tolist(), b_.tolist()):
     if i >= j or v["tunel"] or w["tunel"]:
         continue
     comun = set(v["n"]) & set(w["n"]); pc = [Point(pos[m]) for m in comun]; e = encima(v, w)
-    if not v["puente"] and not w["puente"] and e == 0:
+    if not v["puente"] and not w["puente"] and e == 0 or v["k"] == w["k"] == 6:      # dos ramales de servicio: rampas de aparcamiento en espiral
         continue
     for q in shapely.get_parts(lin[i].intersection(lin[j])):
         q = q.centroid

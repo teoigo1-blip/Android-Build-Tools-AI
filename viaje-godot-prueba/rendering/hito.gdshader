@@ -19,5 +19,5 @@ void fragment() {
 		// hormigón visto del estadio, bañado desde abajo con luz fría
 		float lava = (0.35 + 0.95 * exp(-max(alto, 0.0) / 14.0)) * (0.75 + 0.25 * abs(dot(nor, vec3(0.80, 0.0, 0.60))));
 		ALBEDO = COLOR.rgb * (ambiente_g(nor, 1.4, mun) + luces * vec3(0.72, 0.86, 1.10) * lava + faros(mun, nor)) * (0.94 + 0.06 * azar(floor(vec2((loc.x + loc.z) * 0.33, loc.y * 0.5))));
-	} else ALBEDO = COLOR.a < 0.02 ? COLOR.rgb * mix(0.35, 1.7, luces) : COLOR.rgb * vec3(0.92, 1.0, 1.18) * l * sillar;
+	} else ALBEDO = COLOR.a < 0.02 ? mix(COLOR.rgb * 0.10 + vec3(0.03, 0.04, 0.06), COLOR.rgb * 1.7, luces) : COLOR.rgb * vec3(0.92, 1.0, 1.18) * l * sillar;
 }

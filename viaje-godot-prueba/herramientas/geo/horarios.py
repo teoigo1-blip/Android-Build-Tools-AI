@@ -8,6 +8,8 @@ import csv, datetime, heapq, io, json, math, time, urllib.request, zipfile, zlib
 from collections import Counter, defaultdict
 
 import networkx as nx, numpy as np
+from scipy import sparse
+from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point
 
@@ -150,7 +152,7 @@ def trenes(RV, P, Y, marco, xz, log):
             l = math.dist(P[a], P[b]); G.add_edge(a, b, w=l * f, l=l, t=bool(v["tunel"]))
     if not len(G):
         return []
-    ids = list(G); K = cKDTree(P[ids]); borde = [n for n in ids if G.degree(n) == 1 and not marco.contains(Point(P[n]))]; out = []
+    ids = list(G); num = {n: k for k, n in enumerate(ids)}; u_ = [(num[a], num[b], max(d["w"], .01)) for a, b, d in G.edges(data=True)]; M = sparse.csr_matrix(([e[2] for e in u_] * 2, ([e[0] for e in u_] + [e[1] for e in u_], [e[1] for e in u_] + [e[0] for e in u_])), (len(ids), len(ids))); K = cKDTree(P[ids]); borde = [n for n in ids if G.degree(n) == 1 and not marco.contains(Point(P[n]))]; out = []
     for url, tipo in ((CERCANIAS, "C"), (LARGA, "L")):
         T = baja(url)
         if not T:
@@ -162,8 +164,15 @@ def trenes(RV, P, Y, marco, xz, log):
 
         def desde(n):
             if n not in dj:
-                dj[n] = nx.single_source_dijkstra(G, n, weight="w")
+                dj[n] = dijkstra(M, indices=num[n], return_predecessors=True)
             return dj[n]
+
+        def camino(d, o):
+            """Nodos desde o hasta d."""
+            pr = desde(d)[1]; k = num[o]; p = [o]
+            while k != num[d]:
+                k = pr[k]; p.append(ids[k])
+            return p
         junto = defaultdict(lambda: None); antes = len(out)
         for (ru, st), e in g.items():
             i = [k for k, s in enumerate(st) if s in den]
@@ -188,8 +197,8 @@ def trenes(RV, P, Y, marco, xz, log):
                 for n, x in q[2]:
                     m = None
                     for o, (c, _) in co[-1].items():
-                        dd = desde(n)[0].get(o)
-                        if dd is not None and (m is None or c + dd < m[0]):
+                        dd = float(desde(n)[0][num[o]])
+                        if dd < 1e9 and (m is None or c + dd < m[0]):
                             m = (c + dd, o)
                     if m:
                         ac[n] = (m[0] + (x if q[0] == "f" else x * 2), m[1])
@@ -201,7 +210,7 @@ def trenes(RV, P, Y, marco, xz, log):
                 n = c[n][1]; ca.append(n)
             ca = ca[::-1]; cam, marca = [ca[0]], [0.0]; s = 0.0; oc = []
             for o, d in zip(ca, ca[1:]):
-                p = desde(d)[1][o][::-1]
+                p = camino(d, o)
                 for u, w in zip(p, p[1:]):
                     l = G[u][w]["l"]
                     if G[u][w]["t"]:

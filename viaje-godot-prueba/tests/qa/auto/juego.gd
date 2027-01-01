@@ -816,32 +816,83 @@ func retos() -> void:
 		m._al_elegir("abandonar", null)
 
 func vida() -> void:
-	var v: Vida = m.vida
-	ok("vida: hay vías de tren", v.lineas.size() > 3, str(v.largos.map(func(x): return int(x / 1000.0))))
-	if v.lineas.is_empty():
+	var t: Transporte = m.transporte
+	while not t.listo():
+		await get_tree().process_frame
+	var l: Array = t.lineas.todos
+	var tr := l.filter(func(x): return x.tren)
+	var bu := l.filter(func(x): return not x.tren)
+	ok("horarios: líneas de autobús y de tren", bu.size() > 60 and tr.size() > 3, "%d recorridos de bus, %d de tren: %s" % [bu.size(), tr.size(), str(tr.map(func(x): return "%s %d km" % [x.nombre, x.largo / 1000.0]).slice(0, 12))])
+	if l.is_empty():
 		return
-	# un tren pasa cerca del jugador, va por su vía y no se sale
-	var q := v.cercana(Vector3(-1500, 8, 900))
-	var l: PackedVector3Array = v.lineas[q[2]]
-	m.reaparecer_en(q[0] + Vector3(30, 1, 30), 0.0, "prueba")
-	m.set_physics_process(false)
-	var peor := 0.0
-	var visto := INF
-	for i in 60 * 70:
+	# cada recorrido llega a su última parada a su hora y nunca va hacia atrás
+	var mal := []
+	for x: Lineas.Trayecto in l:
+		for p in mini(3, x.perfiles.size()):
+			var antes := -1.0
+			for k in 41:
+				var s := x.donde(p, x.dura(p) * k / 40.0)
+				if s < antes - 0.5:
+					mal.append("%s atrás en %.0f" % [x.nombre, s])
+				antes = s
+			if absf(antes - x.paradas[-1]) > 1.0:
+				mal.append("%s no llega" % x.nombre)
+	ok("horarios: nadie va hacia atrás y todos llegan", mal.is_empty(), str(mal.slice(0, 6)))
+	Lineas.dia_fijo = "L"
+	# un tren de la C1 a su paso: el reloj se pone a la hora en que pasa por un punto de su vía
+	var c: Lineas.Trayecto = tr.filter(func(x): return x.nombre.begins_with("C") and x.viajes.has("L"))[0]
+	await _cruzarse(c, "tren")
+	# un autobús por el centro
+	var cerca := bu.filter(func(x): return x.viajes.has("L") and not Lineas.cerca(x, Vector3(-150, 4, 60), 150.0).is_empty())
+	ok("horarios: pasan autobuses por la Alameda", cerca.size() > 5, str(cerca.map(func(x): return x.nombre)))
+	if cerca.size():
+		await _cruzarse(cerca[0], "bus")
+	Lineas.fijo = -1.0
+	Lineas.dia_fijo = ""
+
+# Pone al jugador junto a la mitad del recorrido y el reloj poco antes de que pase un viaje; comprueba que pasa.
+func _cruzarse(x: Lineas.Trayecto, que: String) -> void:
+	var t: Transporte = m.transporte
+	var s := x.largo * 0.5
+	while x.oculto(s) and s < x.largo * 0.9:
+		s += 200.0
+	var v: Array = x.viajes["L"]
+	var k := (v.size() / 4) * 2
+	var pf := int(v[k + 1])
+	var d := 0.0
+	while x.donde(pf, d) < s and d < x.dura(pf):
+		d += 1.0
+	var q := x.en(s)
+	var g := (x.en(s + 5.0) - x.en(s - 5.0)).normalized()
+	m.reaparecer_en(q + Vector3(-g.z, 0, g.x) * 22.0 + Vector3(0, 1.5, 0), atan2(-g.x, -g.z), "prueba")
+	m.hud.bloqueado = true
+	for i in 300:
 		await get_tree().physics_frame
-		m.coche.v = Vector3.ZERO
-		for t in v.trenes:
-			if t.linea >= 0:
-				for b in t.coches:
-					visto = minf(visto, b.position.distance_to(q[0]))
-					if i % 30 == 0:
-						var d := INF
-						for k in v.lineas[t.linea].size() - 1:
-							d = minf(d, Geometry3D.get_closest_point_to_segment(b.position, v.lineas[t.linea][k], v.lineas[t.linea][k + 1]).distance_to(b.position))
-						peor = maxf(peor, d)
-	m.set_physics_process(true)
-	ok("vida: el tren pasa al lado", visto < 40.0, "%.0f m" % visto)
-	ok("vida: los vagones siguen la vía", peor < 2.5, "%.1f m" % peor)
+		if m.mundo.lista(q) and i > 60:
+			break
+	Lineas.fijo = fposmod(float(v[k]) + d - 55.0, 86400.0)
+	var visto := INF
+	var peor := 0.0
+	for i in 60 * 75:
+		await get_tree().physics_frame
+		Lineas.fijo = fposmod(Lineas.fijo + 1.0 / 60.0, 86400.0)
+		if que == "tren":
+			for w in t.trenes:
+				if w.rec:
+					for b in w.coches:
+						if b.visible:
+							visto = minf(visto, b.position.distance_to(q))
+		else:
+			for w in t.buses:
+				if w.rec == x:
+					visto = minf(visto, w.position.distance_to(q))
+					var h: float = m.mundo.altura(w.position)
+					if not is_nan(h) and i % 20 == 0:
+						peor = maxf(peor, h - w.position.y)
+	ok("horarios: el %s de la línea %s pasa a su hora" % [que, x.nombre], visto < 30.0, "a %.0f m, sale a las %02d:%02d" % [visto, int(v[k]) / 3600, int(v[k]) / 60 % 60])
+	if que == "bus":
+		ok("horarios: el autobús va sobre la calle", peor < 0.8, "%.2f m hundido" % peor)
+	m.hud.bloqueado = false
 
 func _tecla(b: int) -> void:
 	for p in [true, false]:
