@@ -1,0 +1,6 @@
+# banco (elemento del mapa; frente hacia -Y)
+def h(m) = m | mat("hierro", color=(0.10,0.11,0.12))
+def w(m) = m | mat("madera", color=(0.34,0.20,0.10))
+patas = h([box(0.06,0.45,0.42, at=(s*0.75,0,0.21)) for s in [-1,1]])
+asiento = w(box(1.8,0.42,0.05, at=(0,-0.02,0.44)))
+respaldo = w(box(1.8,0.05,0.34, at=(0,0.22,0.68)))

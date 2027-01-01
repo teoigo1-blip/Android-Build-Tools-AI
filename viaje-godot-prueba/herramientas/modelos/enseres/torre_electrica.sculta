@@ -1,0 +1,6 @@
+# torre_electrica (elemento del mapa; frente hacia -Y)
+def h(m) = m | mat("hierro", color=(0.24,0.25,0.27))
+patas = h([tube([(a*3,b*3,-1),(a*0.7,b*0.7,18),(a*0.45,b*0.45,32)], r=0.13, segs=3) for a in [-1,1] for b in [-1,1]])
+cruces = h([tube([(-w,s*w,z),(w,s*w,z+3.5)], r=0.06, segs=3) for s in [-1,1] for (z,w) in [(1,2.8),(6,2.2),(11,1.5),(16,0.9)]] + [tube([(s*w,-w,z),(s*w,w,z+3.5)], r=0.06, segs=3) for s in [-1,1] for (z,w) in [(1,2.8),(6,2.2),(11,1.5),(16,0.9)]])
+brazos = h([box(w,0.30,0.30, at=(0,0,z)) for (z,w) in [(20,11),(24.5,9),(29,7)]])
+aisla = [box(0.16,0.16,1.6, at=(s*w,0,z-0.9)) for s in [-1,1] for (z,w) in [(20,5.2),(24.5,4.2),(29,3.3)]] | mat("vidrio", color=(0.10,0.16,0.14))

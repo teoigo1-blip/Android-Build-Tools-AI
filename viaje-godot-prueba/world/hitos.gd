@@ -34,10 +34,37 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 			b.rotation.y = h["giro"]
 			b.add_child(f)
 			add_child(b)
+		elif h["id"] == "faro" or h["id"] == "torre_vigia":
+			_torre(h)
+		elif h["id"] == "puente_nuevo":
+			var n := _pieza("puente_nuevo")
+			n.transform = Transform3D(Basis(Vector3.UP, h["giro"]), Vector3(h["x"], h["y"] - 0.95, h["z"]))
+			n.visibility_range_end = 4000.0
+			add_child(n)
 		elif h["id"] == "rosaleda":
 			_estadio(h)
 		elif h.has("muralla"):
 			_muralla(h["muralla"])
+
+# Faros y torres vigía de la costa, a la altura que da el mapa.
+func _torre(h: Dictionary) -> void:
+	var faro: bool = h["id"] == "faro"
+	var e: float = h["corto"] / (38.0 if faro else 13.0)
+	var a := e if faro else 0.72
+	var n := _pieza("faro" if faro else "torre")
+	n.transform = Transform3D(Basis.IDENTITY.scaled(Vector3(a, e, a)), Vector3(h["x"], h["y"] - 0.3, h["z"]))
+	n.visibility_range_end = 5000.0
+	add_child(n)
+	var s := CylinderShape3D.new()
+	s.radius = 10.4 * a if faro else 3.4
+	s.height = 30.0
+	var f := CollisionShape3D.new()
+	f.shape = s
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.position = Vector3(h["x"], h["y"] + 12.0, h["z"])
+	b.add_child(f)
+	add_child(b)
 
 # La Rosaleda: gradas modeladas con city-3d sobre su planta real; el césped lo pone la celda, como en los demás campos.
 func _estadio(h: Dictionary) -> void:

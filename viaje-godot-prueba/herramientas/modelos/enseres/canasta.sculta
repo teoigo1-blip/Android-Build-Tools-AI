@@ -1,0 +1,5 @@
+# canasta (elemento del mapa; frente hacia -Y)
+def h(m) = m | mat("hierro", color=(0.16,0.17,0.19))
+poste = h([box(0.16,0.16,3.3, at=(0,0.9,1.65)), box(0.12,1.0,0.12, at=(0,0.45,3.2))])
+tablero = box(1.8,0.05,1.05, at=(0,-0.05,3.4)) | mat("blanco", color=(0.70,0.72,0.74))
+aro = pipe(0.25,0.21,0.05, segs=8, at=(0,-0.36,3.05)) | mat("rojo", color=(0.62,0.14,0.03))

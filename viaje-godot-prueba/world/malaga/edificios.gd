@@ -36,9 +36,14 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 	var n := pts.size()
 	if n < 3:
 		return
+	var pegado := false
+	for x in lado:
+		pegado = pegado or x > 2.0
 	var plantas := maxi(1, roundi((alto - (0.0 if parte else 0.4)) / PISO))
 	if not parte:
 		alto = 0.4 + PISO * plantas
+	# comercios en los bajos de los edificios de pisos y en alguna casa entre medianeras; los chalés, no
+	var tienda := calle and (plantas >= 3 or (pegado and azar(sem * 13 + 5) < 0.35))
 	var atico := tipo == 3 and plantas > 3
 	var cima := alto - (PISO if atico else 0.0)      # donde acaba la pared principal
 	var pl := plantas - (1 if atico else 0)
@@ -85,7 +90,7 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			tope.y = y0 + cima + 0.05 - ye
 		var alza := (y0 + cima - ye - 0.4) / ple      # altura de planta de esta fachada
 		var huecos := 0 if ciego else roundi(largo / 3.0)
-		var t2 := Vector2(sem + k * 61, (1.0 if calle and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0) + luces)
+		var t2 := Vector2(sem + k * 61, (1.0 if tienda and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0) + luces)
 		var ux := float(maxi(huecos, 1)) if not ciego else largo / 3.0
 		var uy := float(ple) if not ciego else cima / PISO
 		muro.cuadro(a0, b0, b0 + tope, a0 + tope, fuera, col, Vector2(0, 0), Vector2(ux, 0), Vector2(ux, uy), Vector2(0, uy), t2)
@@ -114,7 +119,7 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			var c := a + g * (w + 0.5) * ancho
 			var brillo := ConstructorCelda.luz(tex, clampf(c.x, 0, 200), clampf(c.y, 0, 200))
 			var r := azar(sem * 977 + k * 53 + w)
-			if ple > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
+			if tienda and ple > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
 				var lona: Color = ConstructorCelda.LONAS[(sem + w / 3) % ConstructorCelda.LONAS.size()]
 				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, ye + alza - PISO, c.y)), Color(brillo, lona.r * 1.6, lona.g * 1.6, lona.b * 1.6)])
 			if (estilo == 1 or estilo == 3) and (w + sem) % 2 == 0 and balcones.size() < 160:

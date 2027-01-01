@@ -1,0 +1,5 @@
+# fuente (elemento del mapa; frente hacia -Y)
+def p(m) = m | mat("piedra", color=(0.50,0.45,0.37))
+vaso = p([pipe(2.4,2.1,0.6, segs=12, at=(0,0,0.3)), cyl(0.35,1.5, segs=8, z0=0), cyl(1.0,0.14, segs=10, z0=1.5)])
+agua = cyl(2.1,0.06, segs=12, z0=0.42) | mat("luz", color=(0.10,0.42,0.52), emissive=(0.1,0.42,0.52))
+chorro = cone(0.10,0.02,1.2, segs=6, at=(0,0,2.2)) | mat("luz", color=(0.55,0.75,0.85), emissive=(1,1,1))

@@ -25,7 +25,7 @@ void fragment() {
 	if (ciego) capa = baja && !foco ? 11.0 : -1.0;
 	else if (baja) {
 		if (calle > 0.5) capa = az < 0.18 ? 6.0 : az < 0.36 ? 7.0 : az < 0.52 ? 8.0 : az < 0.68 ? 9.0 : az < 0.88 ? 10.0 : 11.0;
-		else capa = az < 0.18 ? 9.0 : 11.0;
+		else capa = az < 0.20 ? 9.0 : az < 0.72 ? min(capa, 3.0) : 11.0;      // casa: puerta, ventanas o muro
 	} else if (capa < 1.5 && az < 0.16) capa = 4.0;
 	float alto = UV.y * 3.2;
 	vec3 muro = COLOR.rgb * (0.90 + 0.16 * azar(id + s)) * mix(0.62, 1.0, smoothstep(0.0, 2.2, alto));

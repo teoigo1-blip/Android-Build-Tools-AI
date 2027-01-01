@@ -1,0 +1,3 @@
+# Árbol de copa ancha para llenar parques: pocos triángulos
+tronco = cone(0.20,0.12,3.0, segs=5, at=(0,0,1.5)) | mat("tronco", color=(0.30,0.23,0.17))
+copa = [ellipsoid(2.5,2.3,1.6, segs=8, at=(0,0,4.4)), ellipsoid(1.8,1.8,1.3, segs=7, at=(0.9,0.5,5.5))] | mat("hoja", color=(0.17,0.33,0.12))

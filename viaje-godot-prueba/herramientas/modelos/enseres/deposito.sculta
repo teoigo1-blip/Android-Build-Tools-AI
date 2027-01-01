@@ -1,0 +1,5 @@
+# deposito (elemento del mapa; frente hacia -Y)
+def p(m) = m | mat("hormigon", color=(0.46,0.45,0.42))
+fuste = p(cone(2.4,1.8,18, segs=10, at=(0,0,9)))
+vaso = p(revolve([(0,17),(2,17),(5.5,20),(5.5,24.4),(0,25.2)], segs=14))
+luz = box(0.4,0.4,0.4, at=(0,0,25.4)) | mat("luz", color=(1.0,0.05,0.03), emissive=(1,0,0))

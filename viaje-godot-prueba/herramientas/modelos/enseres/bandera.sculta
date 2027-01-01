@@ -1,0 +1,4 @@
+# bandera (elemento del mapa; frente hacia -Y)
+mastil = cyl(0.06,11, segs=6, z0=0) | mat("hierro", color=(0.55,0.56,0.58))
+roja = [box(2.4,0.03,0.42, at=(1.25,0,z)) for z in [9.0,10.26]] | mat("rojo", color=(0.55,0.03,0.03))
+gualda = box(2.4,0.03,0.84, at=(1.25,0,9.63)) | mat("amarillo", color=(0.70,0.45,0.02))

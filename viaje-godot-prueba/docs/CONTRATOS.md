@@ -1,4 +1,4 @@
-# Contratos y tabla de control · nocturna-7
+# Contratos y tabla de control · nocturna-8
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-5` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-6` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -52,3 +52,8 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Campos de fútbol: `cp` = [cx, cz, eje x, eje z, largo, ancho, superficie (0 césped, 1 artificial, 2 tierra, 3 pista), focos, vértices, índices]; `po` porterías y `fo` focos = [x, z, cota, giro, escala]. Salen de `leisure=pitch` con `sport` de fútbol.
 - La Rosaleda (`hitos`, id `rosaleda`): `herramientas/city-3d/tools/landmarks/models/estadio-la-rosaleda.ts` y `herramientas/modelos/estadio/exportar.ts`.
 - Giro asistido (`gameplay/giro_calle.gd`): al pulsar hacia una bocacalle a menos de 70 m, el coche frena lo que pide la curva (7,5 m/s² laterales) y la traza hasta el carril de salida. Se cancela al soltar antes de entrar, al contravolantear, con nitro o derrapando. No actúa en carrera ni con la ayuda en «No».
+- Edificios del catastro: las piezas de EUBUCCO que OpenStreetMap no tiene se agrupan por altura y se añaden como edificios normales (`provincia.py`, «faltaban del catastro»).
+- Superficies `fi` = [firme, vértices, índices]; firme: 0 losa, 1 asfalto, 2 tierra, 3 carril bici, 4 balasto, 6 goma, 7 hormigón, 8 césped de golf, 9 arena. Solo se ven, no se conducen.
+- `pi` piscinas [cota, contorno, índices]; `mu` líneas [tipo (0 muro, 1 valla, 2 seto, 3 vía de tren, 4 muralla), alto, x, z...]; `ob` objetos [tipo, x, z, giro, escala] en el orden de `ConstructorCelda.ENSERES`.
+- Los objetos se copian dentro de la malla `detalle` de la celda (o de `suelo` los grandes): no añaden dibujos. Modelos en `herramientas/modelos/enseres`, máximo recomendado 350 triángulos.
+- Coches aparcados y barcos amarrados: la plaza y el pantalán son los del mapa; qué coche o barco hay en cada uno, no.

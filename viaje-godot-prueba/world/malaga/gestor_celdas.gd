@@ -25,11 +25,12 @@ var _mat_campo: ShaderMaterial
 var _mat_estela: ShaderMaterial
 var _quad := QuadMesh.new()
 var etapas_ms := PackedFloat32Array()      # duración de cada etapa de montaje, para QA
-const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0}
+const ALCANCE := {"farola": 270.0, "arbol": 250.0, "palmera": 250.0, "chevron": 190.0, "toldo": 110.0, "balcon": 80.0, "porteria": 220.0, "foco_campo": 420.0, "arbol_parque": 260.0}
 
 func preparar(al: Almacen) -> void:
 	almacen = al
 	_mat_props = Materiales.props()
+	ConstructorCelda.preparar_enseres()
 	_mat_halo = Materiales.halo()
 	_mat_halo_campo = Materiales.crear("halo", {"tono": Vector3(0.80, 0.92, 1.0), "tam": 1.25})
 	_mat_campo = Materiales.crear("campo", {"ruido": Materiales.tex("ruido")})
@@ -178,7 +179,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 			_cola.append(_solido.bind(nodo, caras.slice(k, k + CARAS_POR_ETAPA * 3), q[1]))
 	_cola.append(func(): _objetos(nodo, d["objetos"], ["farola", "chevron", "arbol"]); _luces(nodo, d["objetos"]["farola"]))
 	_cola.append(func():
-		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo"])
+		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo", "arbol_parque"])
 		_luces_campo(nodo, d["objetos"]["foco_campo"])
 		vivas[id]["completa"] = true
 		Eventos.celda_cargada.emit(id))

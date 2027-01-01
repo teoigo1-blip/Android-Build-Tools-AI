@@ -27,6 +27,15 @@ void fragment() {
 			c = mix(c, vec3(0.004, 0.012, 0.02), m.a);
 			brillo = textureLod(cubo, reflect(v, n), 2.0).rgb * (0.12 + 0.6 * pow(1.0 - abs(dot(v, n)), 4.0)) * m.a;
 		}
+	} else if (COLOR.a > 0.7) {
+		// agua de piscina, encendida por dentro
+		float o = texture(ruido, loc.xz * 0.21 + TIME * 0.02).r;
+		float w = texture(ruido, loc.xz * 0.17 - TIME * 0.017).r;
+		c = vec3(0.0);
+		brillo = vec3(0.045, 0.36, 0.44) * (0.65 + 0.9 * smoothstep(0.10, 0.0, abs(o - w)));
+	} else if (COLOR.a > 0.05 && COLOR.a < 0.2) {
+		// firme liso: grano fino de cerca
+		c *= 0.86 + 0.28 * texture(ruido, loc.xz * 0.55 + loc.y * 0.3).r * smoothstep(60.0, 20.0, -VERTEX.z);
 	} else if (COLOR.a > 0.2 && COLOR.a < 0.3) {
 		// teja árabe: canales pendiente abajo e hiladas, con manchas; de lejos queda solo el tono
 		float cerca = smoothstep(70.0, 22.0, -VERTEX.z);

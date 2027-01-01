@@ -8,6 +8,15 @@ const G := 10.0
 const UV0 := Vector2.ZERO
 const TIERRA := Color(0.24, 0.22, 0.21, 1.0)
 const ACERA := Color(0.30, 0.27, 0.25, 0.0)
+# firmes que no se conducen: losa, asfalto, tierra, carril bici, balasto, (piscina), goma, hormigón, césped cuidado y arena
+const FIRME := [Color(0.35, 0.31, 0.27, 0.0), Color(0.105, 0.105, 0.115, 0.1), Color(0.29, 0.22, 0.145, 0.1), Color(0.23, 0.095, 0.07, 0.1), Color(0.21, 0.195, 0.18, 0.1), Color(0, 0, 0, 0.75),
+	Color(0.30, 0.13, 0.075, 0.1), Color(0.31, 0.31, 0.30, 0.1), Color(0.10, 0.19, 0.065, 0.1), Color(0.45, 0.37, 0.25, 0.1)]
+# mismo orden que OB en herramientas/geo/provincia.py; desde el 15 son grandes y se ven de lejos
+const ENSERES := ["banco", "contenedor", "fuente", "marquesina", "estatua", "juegos", "valla_publi", "kiosco", "bandera", "coche_aparcado", "velero", "lancha", "canasta", "red_tenis", "jaula_padel",
+	"torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua"]
+const CHAPAS := [Color(0.60, 0.61, 0.63), Color(0.08, 0.08, 0.09), Color(0.24, 0.25, 0.27), Color(0.40, 0.05, 0.04), Color(0.06, 0.12, 0.30), Color(0.62, 0.60, 0.55), Color(0.20, 0.23, 0.18)]
+const CUBAS := [Color(0.07, 0.24, 0.10), Color(0.05, 0.14, 0.38), Color(0.58, 0.44, 0.04), Color(0.20, 0.21, 0.22)]
+static var plantillas := []      # arrays de cada enser, leídos una vez en el hilo principal
 const HORMIGON := Color(0.30, 0.30, 0.31, 0.0)
 
 static func leer(b: PackedByteArray) -> Dictionary:
@@ -208,11 +217,28 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	var balcones := []
 	for e in d.get("bb", []):
 		Edificios.poner(e, h, muro, suelo, detalle, pared, toldos, balcones, tex)
+	# plazas, calles peatonales, aparcamientos, caminos, vías de tren...
+	for q in d.get("fi", []):
+		var col: Color = FIRME[int(q[0])]
+		var pts: Array = q[1]
+		var ini := suelo.v.size()
+		for k in range(0, pts.size(), 2):
+			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.005, pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
+		suelo.tapa(q[2], ini)
+	for q in d.get("pi", []):
+		_piscina(detalle, h, q)
+	for q in d.get("mu", []):
+		_lineal(detalle, h, q)
+	for q in d.get("ob", []):
+		var t := int(q[0])
+		if t < plantillas.size():
+			var y := altura(h, q[1], q[2])
+			_hornear(suelo if t > 14 else detalle, plantillas[t], Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[1], y, q[2])), CHAPAS[hash(Vector2(q[1], q[2])) % CHAPAS.size()] if t == 9 else CUBAS[hash(Vector2(q[1], q[2])) % CUBAS.size()] if t == 1 else Color(0, 0, 0, 0))
 	# campos de fútbol: ya vienen cortados por la malla del terreno
 	var campo := Lote.new()
 	for q in d.get("cp", []):
 		var u := Vector2(q[2], q[3])
-		var col := Color(q[6] / 4.0, q[7], 0.0, 1.0)
+		var col := Color(q[6] / 4.0, q[7], (q[10] if q.size() > 10 else 0) / 8.0, 1.0)
 		var semi := Vector2(q[4], q[5]) * 0.5
 		var pts: Array = q[8]
 		var ini := campo.v.size()
@@ -244,14 +270,190 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var t := Transform3D(Basis(arriba, azar(k) * TAU).scaled(Vector3.ONE * q[3]), Vector3(q[0], y - 0.05, q[1]))
 		var f := 0.8 + 0.4 * azar(k + 1)
 		(palmeras if int(q[2]) == 1 else arboles).append([t, Color(luz(tex, q[0], q[1]), f, f, f)])
+	var parque := _arbolado(d, h, tex)
 	for q in d.get("c", []):
 		# la cara del panel mira hacia quien se acerca; la flecha señala el giro
 		var g := Vector3(q[2], 0, q[3])
 		var b := Basis(Vector3(-g.z, 0, g.x) * float(q[4]), arriba, -g)
 		chevrones.append([Transform3D(b, Vector3(q[0], altura(h, q[0], q[1]) + 0.1, q[1])), Color(luz(tex, q[0], q[1]), 1, 1, 1)])
 	return {"suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tex": tex, "alturas": h,
-		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos},
+		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
+
+# Completa los parques donde el mapa no trae cada árbol: puntos sobre la máscara de césped, lejos de caminos, edificios, campos y de los árboles reales.
+static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray) -> Array:
+	var r := []
+	var libre := PackedByteArray()
+	libre.resize(100 * 100)      # cuadros de 2 m
+	var verdes := 0
+	for j in 100:
+		for i in 100:
+			var k := (int((j + 0.5) * 2.0 / L * (TEX - 1) + 0.5) * TEX + int((i + 0.5) * 2.0 / L * (TEX - 1) + 0.5)) * 4
+			if tex[k + 1] > 240 and tex[k + 3] < 90:
+				libre[j * 100 + i] = 1
+				verdes += 1
+	if verdes < 60:
+		return r
+	var tapa := func(x: float, z: float, m: float) -> void:
+		for j in range(maxi(0, int((z - m) / 2.0)), mini(99, int((z + m) / 2.0)) + 1):
+			for i in range(maxi(0, int((x - m) / 2.0)), mini(99, int((x + m) / 2.0)) + 1):
+				libre[j * 100 + i] = 0
+	var grupos := [[d.get("v", []), d.get("i", [])], [d.get("av", []), d.get("ai", [])]]
+	for q in d.get("fi", []):
+		if int(q[0]) != 2:
+			grupos.append([q[1], q[2]])
+	for q in d.get("cp", []):
+		grupos.append([q[8], q[9]])
+	for g in grupos:
+		var v: Array = g[0]
+		var ix: Array = g[1]
+		for k in range(0, ix.size() - 2, 3):
+			var a := Vector2(v[ix[k] * 2], v[ix[k] * 2 + 1])
+			var b := Vector2(v[ix[k + 1] * 2], v[ix[k + 1] * 2 + 1])
+			var c := Vector2(v[ix[k + 2] * 2], v[ix[k + 2] * 2 + 1])
+			var n := maxi(1, int(maxf(a.distance_to(b), maxf(a.distance_to(c), b.distance_to(c))) / 2.5))
+			for p in n + 1:
+				for q in n + 1 - p:
+					var w := a + (b - a) * (float(p) / n) + (c - a) * (float(q) / n)
+					tapa.call(w.x, w.y, 1.3)
+	for e in d.get("bb", []):
+		var caja := Rect2(e[9], e[10], 0, 0)
+		for k in range(12, e.size() - 2, 3):
+			caja = caja.expand(Vector2(e[k], e[k + 1]))
+		for j in range(maxi(0, int(caja.position.y / 2.0) - 1), mini(99, int(caja.end.y / 2.0) + 1) + 1):
+			for i in range(maxi(0, int(caja.position.x / 2.0) - 1), mini(99, int(caja.end.x / 2.0) + 1) + 1):
+				libre[j * 100 + i] = 0
+	for q in d.get("t", []):
+		tapa.call(q[0], q[1], 5.0)
+	for q in d.get("ob", []):
+		tapa.call(q[1], q[2], 2.0)
+	for q in d.get("l", []):
+		tapa.call(q[0], q[1], 2.5)
+	var sem := hash(h[0]) + verdes
+	for k in 260:
+		if r.size() >= 45:
+			break
+		var x := azar(sem + k * 2) * 196.0 + 2.0
+		var z := azar(sem + k * 2 + 1) * 196.0 + 2.0
+		if libre[int(z / 2.0) * 100 + int(x / 2.0)] == 0:
+			continue
+		tapa.call(x, z, 5.0)
+		var f := 0.75 + 0.5 * azar(sem + k)
+		r.append([Transform3D(Basis(Vector3.UP, azar(k + sem * 3) * TAU).scaled(Vector3.ONE * (0.8 + 0.6 * azar(k * 7 + sem))), Vector3(x, altura(h, x, z) - 0.05, z)), Color(luz(tex, x, z), f, f, f)])
+	return r
+
+# Copia un objeto dentro de la malla de la celda: así no cuesta ningún dibujo más.
+static func _hornear(l: Lote, m: Array, t: Transform3D, chapa: Color) -> void:
+	var base := l.v.size()
+	var v: PackedVector3Array = m[0]
+	var n: PackedVector3Array = m[1]
+	var c: PackedColorArray = m[2]
+	for k in v.size():
+		var col := c[k]
+		if chapa.a > 0.0 and col.r > 0.55 and col.b > 0.55:
+			col = Color(chapa.r, chapa.g, chapa.b, col.a)
+		var p := t * v[k]
+		l.v.push_back(p)
+		l.n.push_back((t.basis * n[k]).normalized())
+		l.c.push_back(col)
+		l.uv.push_back(Vector2.ZERO)
+		l.uv2.push_back(Vector2(0, maxf(0.0, p.y - t.origin.y)))
+	for k: int in m[3]:
+		l.i.push_back(base + k)
+
+static func preparar_enseres() -> void:
+	if not plantillas.is_empty():
+		return
+	for e in ENSERES:
+		var a: Array = Materiales.malla_de("res://assets/enseres/%s.glb" % e).surface_get_arrays(0)
+		var c := PackedColorArray()
+		for q: Color in a[Mesh.ARRAY_COLOR]:
+			var luce := q.a < 0.02
+			var g := 1.0 if luce else 1.4
+			c.push_back(Color(minf(q.r * g, 1.0), minf(q.g * g, 1.0), minf(q.b * g, 1.0), 0.5 if luce else 0.1))
+		plantillas.append([a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], c, a[Mesh.ARRAY_INDEX]])
+
+# Vaso llano con su agua y un borde claro alrededor.
+static func _piscina(l: Lote, h: PackedFloat32Array, q: Array) -> void:
+	var y: float = q[0]
+	var pts: Array = q[1]
+	var ini := l.v.size()
+	for k in range(0, pts.size(), 2):
+		l.punto(Vector3(pts[k], y - 0.06, pts[k + 1]), Vector3.UP, FIRME[5])
+	l.tapa(q[2], ini)
+	var n := pts.size() / 2
+	var borde := Color(0.46, 0.43, 0.38, 0.1)
+	for k in n:
+		var a := Vector3(pts[k * 2], y, pts[k * 2 + 1])
+		var j := (k + 1) % n
+		var b := Vector3(pts[j * 2], y, pts[j * 2 + 1])
+		var g := (b - a)
+		if g.length() < 0.1:
+			continue
+		g = g.normalized()
+		var f := Vector3(g.z, 0, -g.x) * 0.5
+		l.cuadro(a, b, b + f + g * 0.2, a + f - g * 0.2, Vector3.UP, borde)
+		var pie := Vector3(0, minf(altura(h, clampf(a.x, 0, L), clampf(a.z, 0, L)), altura(h, clampf(b.x, 0, L), clampf(b.z, 0, L))) - 0.2 - y, 0)
+		l.cuadro(a + f - g * 0.2, b + f + g * 0.2, b + f + g * 0.2 + pie, a + f - g * 0.2 + pie, f.normalized(), borde * Color(0.8, 0.8, 0.8, 1))
+
+# Muros, vallas, setos, raíles y murallas: tipo, alto y puntos (x, z) sobre el terreno.
+static func _lineal(l: Lote, h: PackedFloat32Array, m: Array) -> void:
+	var tipo := int(m[0])
+	var alto: float = m[1]
+	var y := Vector3(0, alto, 0)
+	var semi: float = [0.10, 0.02, 0.32, 0.0, 0.7][tipo]
+	var col: Color = [Color(0.44, 0.41, 0.36, 0.1), Color(0.17, 0.18, 0.18, 0.1), Color(0.055, 0.125, 0.035, 0.1), Color(0.30, 0.29, 0.28, 0.1), Color(0.44, 0.35, 0.25, 0.1)][tipo]
+	for k in range(2, m.size() - 3, 2):
+		var a := Vector3(m[k], altura(h, m[k], m[k + 1]), m[k + 1])
+		var b := Vector3(m[k + 2], altura(h, m[k + 2], m[k + 3]), m[k + 3])
+		var largo := Vector2(b.x - a.x, b.z - a.z).length()
+		if largo < 0.2:
+			continue
+		# tramos cortos para seguir el terreno
+		var n := maxi(1, ceili(largo / (10.0 if tipo == 3 else 8.0)))
+		var g := Vector3(b.x - a.x, 0, b.z - a.z) / largo
+		var o := Vector3(-g.z, 0, g.x)
+		for q in n:
+			var p := a.lerp(b, float(q) / n)
+			var r := a.lerp(b, float(q + 1) / n)
+			p.y = altura(h, p.x, p.z)
+			r.y = altura(h, r.x, r.z)
+			if tipo == 3:
+				var s := 0.0
+				var paso := largo / n
+				while s < paso:
+					var c := p + (r - p) * (s / paso) + Vector3(0, 0.03, 0)
+					l.cuadro(c - o * 1.25, c + o * 1.25, c + o * 1.25 + g * 0.26, c - o * 1.25 + g * 0.26, Vector3.UP, Color(0.15, 0.12, 0.10, 0.1))
+					s += 1.0
+				for lado: float in [-0.76, 0.76]:
+					var u := o * lado
+					var z := Vector3(0, 0.13, 0)
+					l.cuadro(p + u - o * 0.05 + z, r + u - o * 0.05 + z, r + u + o * 0.05 + z, p + u + o * 0.05 + z, Vector3.UP, Color(0.42, 0.41, 0.40, 0.1))
+					var f := o * signf(lado)
+					l.cuadro(p + u + f * 0.05, r + u + f * 0.05, r + u + f * 0.05 + z, p + u + f * 0.05 + z, f, col * Color(0.6, 0.6, 0.6, 1))
+				continue
+			if tipo == 1:
+				# valla: tres largueros y un poste
+				for w: float in [0.12, 0.55, 0.98]:
+					var e := Vector3(0, alto * w, 0)
+					var z := Vector3(0, 0.05, 0)
+					l.cuadro(p + e, r + e, r + e + z, p + e + z, o, col)
+					l.cuadro(p + e, r + e, r + e + z, p + e + z, -o, col)
+				var pa := ceili(largo / n / 2.6)
+				for w in pa:
+					var c := p.lerp(r, float(w) / pa)
+					l.cuadro(c - g * 0.03, c + g * 0.03, c + g * 0.03 + y, c - g * 0.03 + y, o, col)
+					l.cuadro(c - g * 0.03, c + g * 0.03, c + g * 0.03 + y, c - g * 0.03 + y, -o, col)
+				continue
+			var s := o * semi
+			var bajo := Vector3(0, -0.3, 0)
+			l.cuadro(p + s + bajo, r + s + bajo, r + s + y, p + s + y, o, col)
+			l.cuadro(p - s + bajo, r - s + bajo, r - s + y, p - s + y, -o, col)
+			l.cuadro(p - s + y, r - s + y, r + s + y, p + s + y, Vector3.UP, col * Color(1.1, 1.1, 1.1, 1))
+			if q == 0:
+				l.cuadro(p - s + bajo, p + s + bajo, p + s + y, p - s + y, -g, col)
+			if q == n - 1:
+				l.cuadro(r - s + bajo, r + s + bajo, r + s + y, r - s + y, g, col)
 
 # Prisma de choque para farolas y troncos.
 static func _tronco(p: PackedVector3Array, x: float, y0: float, z: float, r: float) -> void:

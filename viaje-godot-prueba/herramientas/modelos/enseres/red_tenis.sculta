@@ -1,0 +1,5 @@
+# red_tenis (elemento del mapa; frente hacia -Y)
+def h(m) = m | mat("hierro", color=(0.16,0.17,0.19))
+postes = h([box(0.10,0.10,1.07, at=(s*6.0,0,0.53)) for s in [-1,1]])
+banda = box(12,0.05,0.09, at=(0,0,0.98)) | mat("blanco", color=(0.75,0.77,0.78))
+red = box(12,0.012,0.72, at=(0,0,0.52)) | mat("negro", color=(0.05,0.06,0.08))

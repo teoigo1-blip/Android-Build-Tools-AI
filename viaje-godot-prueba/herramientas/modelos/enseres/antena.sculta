@@ -1,0 +1,8 @@
+# antena (elemento del mapa; frente hacia -Y)
+def r(m) = m | mat("rojo", color=(0.42,0.06,0.04))
+def b(m) = m | mat("blanco", color=(0.58,0.60,0.62))
+tramos = r([cyl(0.35-0.02*k,5, segs=5, z0=10*k) for k in [0,1,2]])
+tramos2 = b([cyl(0.33-0.02*k,5, segs=5, z0=5+10*k) for k in [0,1,2]])
+platos = b([cyl(0.7,0.35, segs=8, at=(s*0.6,0,z), rot=(0,90,0)) for (s,z) in [(1,20),(-1,23)]])
+paneles = b([box(0.35,0.2,1.9, at=(0.00,0.70,27.5), rot=(0,0,0)), box(0.35,0.2,1.9, at=(0.61,-0.35,27.5), rot=(0,0,-120)), box(0.35,0.2,1.9, at=(-0.61,-0.35,27.5), rot=(0,0,-240))])
+luz = box(0.4,0.4,0.4, at=(0,0,30.2)) | mat("luz", color=(1.0,0.05,0.03), emissive=(1,0,0))

@@ -1,0 +1,4 @@
+# chimenea (elemento del mapa; frente hacia -Y)
+fuste = cone(1.9,1.1,34, segs=10, at=(0,0,17)) | mat("ladrillo", color=(0.38,0.17,0.10))
+base = box(4.6,4.6,4.0, at=(0,0,2)) | mat("ladrillo", color=(0.38,0.17,0.10))
+corona = cyl(1.45,1.0, segs=10, z0=34) | mat("ladrillo2", color=(0.28,0.13,0.08))

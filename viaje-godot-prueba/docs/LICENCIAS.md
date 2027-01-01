@@ -33,7 +33,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- El estadio de La Rosaleda está modelado con las piezas de city-3d (`herramientas/city-3d/tools/landmarks`); su planta y sus alturas son de OpenStreetMap (ODbL).
+- Las líneas de baloncesto, tenis y pádel (`rendering/campo.gdshader`) siguen las medidas de `pitches.ts` de city-3d.
+- El Puente Nuevo de Ronda y el estadio de La Rosaleda están modelados con las piezas de city-3d (`herramientas/city-3d/tools/landmarks`); su planta y sus alturas son de OpenStreetMap (ODbL).
 - Sculta (`herramientas/sculta/`): licencia MIT, incluida en su carpeta.
 
 ## Modelos, texturas y sonido

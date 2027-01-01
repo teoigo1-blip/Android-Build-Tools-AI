@@ -1,0 +1,7 @@
+# aerogenerador (elemento del mapa; frente hacia -Y)
+def b(m) = m | mat("blanco", color=(0.62,0.64,0.66))
+torre = b(cone(2.0,1.1,79, segs=10, at=(0,0,38.5)))
+gondola = b(box(2.6,7.5,2.8, at=(0,0.6,79)))
+buje = b(cone(1.3,0.4,2.0, segs=8, at=(0,-4.2,79), rot=(90,0,0)))
+palas = b([box(1.5,0.25,38, at=(5.18,-4.0,98.32), rot=(0,15,0)), box(1.5,0.25,38, at=(14.14,-4.0,64.86), rot=(0,135,0)), box(1.5,0.25,38, at=(-19.32,-4.0,73.82), rot=(0,255,0))])
+luz = box(0.6,0.6,0.6, at=(0,2,80.8)) | mat("luz", color=(1.0,0.05,0.03), emissive=(1,0,0))
