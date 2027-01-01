@@ -178,56 +178,94 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
 log(len(vias), "vías")
 
 
+NID = [-50_000_000]
+
+
+def partir(v, lin, huecos):
+    """Corta una vía y deja como puente los tramos `huecos` (distancias a lo largo de ella)."""
+    huecos = sorted(huecos); junta = [list(huecos[0])]; largo = lin.length; out = []
+    for h in huecos[1:]:
+        if h[0] < junta[-1][1] + 12:
+            junta[-1][1] = max(junta[-1][1], h[1])
+        else:
+            junta.append(list(h))
+    ac = [0.0]
+    for a, b in zip(v["p"], v["p"][1:]):
+        ac.append(ac[-1] + math.dist(a, b))
+    cortes = []      # (distancia, empieza puente)
+    for h in junta:
+        cortes += [(max(h[0], 0.0), True), (min(h[1], largo), False)]
+    pts = list(zip(ac, v["p"], v["n"])); tramo, arriba = [], False
+    def cierra():
+        if len(tramo) > 1:
+            out.append({**v, "p": [q[0] for q in tramo], "n": [q[1] for q in tramo], "puente": arriba, "hecho": arriba})
+    for d_, abre in cortes:
+        while pts and pts[0][0] < d_ - .3:
+            tramo.append(pts.pop(0)[1:])
+        if pts and abs(pts[0][0] - d_) <= .3:
+            nudo = pts.pop(0)[1:]
+        else:
+            q = lin.interpolate(d_); nudo = ((q.x, q.y), NID[0]); NID[0] -= 1
+        tramo.append(nudo); cierra(); tramo = [nudo]; arriba = abre
+    tramo += [q[1:] for q in pts]; cierra(); return out
+
+
+def seno(l1, q, l2):
+    """Seno del ángulo con que se cruzan dos líneas en q."""
+    r = []
+    for l in (l1, l2):
+        s = l.project(q); a, b = l.interpolate(max(s - 2, 0)), l.interpolate(min(s + 2, l.length)); d = math.hypot(b.x - a.x, b.y - a.y) or 1; r.append(((b.x - a.x) / d, (b.y - a.y) / d))
+    return abs(r[0][0] * r[1][1] - r[0][1] * r[1][0])
+
+
+def encima(v, w):
+    """1 si v pasa sobre w, -1 al revés, 0 si no se sabe (se decide por la altura)."""
+    a, b = ((max(u["capa"], 1) if u["puente"] else u["capa"], u["puente"]) for u in (v, w))
+    return (a > b) - (a < b)
+
+
+AGUA_P = [q for c, p, *h in D["areas"] if c == "w" for q in poligonos(shapely.make_valid(Polygon([xz(u) for u in p], [[xz(u) for u in k] for k in (h[0] if h else []) if len(k) > 3]))) if q.area > 60]
+CURSOS = [({"river": 12.0, "canal": 5.0, "stream": 3.0}.get(k, 1.6) if a <= 0 else min(a, 60.0), k, LineString([xz(u) for u in p])) for k, a, p in D["cursos"]]; CURSOS = [c for c in CURSOS if c[2].length > 2 and MARCO.intersects(c[2])]
+ARB_AG, ARB_CU = STRtree(AGUA_P or [Point(9e9, 9e9)]), STRtree([c[2] for c in CURSOS] or [Point(9e9, 9e9)])
+
+
 def partir_pasos(vias):
-    """Paso inferior bajo una autovía: en el relieve de 25 m la calle de abajo no tiene sitio. La autovía pasa por un puente y la calle queda a ras de suelo.
-    Bajo las demás calles (ciudad) el paso sigue siendo una trinchera: se hunde más adelante."""
-    lin_ = [LineString(v["p"]) for v in vias]; arb = STRtree(lin_); nodos = [set(v["n"]) for v in vias]; sal, nid, hechos = [], -50_000_000, 0
-    suben = set()
+    """Puentes que el mapa no marca: autovías sobre un paso inferior, calles con más capa que la de abajo, y calles que cruzan un río sin puente."""
+    lin_ = [LineString(v["p"]) for v in vias]; arb = STRtree(lin_); nodos = [set(v["n"]) for v in vias]; sal = []; cu = defaultdict(int); suben = set()
     for j, w in enumerate(vias):
         if w["tunel"] and w["k"] < 8 and lin_[j].length < 320:
-            encima = [i for i in arb.query(lin_[j], predicate="intersects") if i != j and vias[i]["k"] < 7 and not vias[i]["tunel"] and not nodos[i] & nodos[j]]
-            if encima and all(vias[i]["k"] == 0 for i in encima):
+            enc = [i for i in arb.query(lin_[j], predicate="intersects") if i != j and vias[i]["k"] < 7 and not vias[i]["tunel"] and not nodos[i] & nodos[j]]
+            if enc and all(vias[i]["k"] == 0 for i in enc):
                 suben.add(j)
     for i, v in enumerate(vias):
-        huecos = []
-        if v["k"] == 0 and not v["puente"] and not v["tunel"]:
-            for j in arb.query(lin_[i], predicate="intersects"):
-                w = vias[j]
-                if j not in suben:
-                    continue
-                for q in shapely.get_parts(lin_[i].intersection(lin_[j])):
-                    s_ = lin_[i].project(q.centroid); a_, b_ = lin_[i].interpolate(s_ - 2), lin_[i].interpolate(s_ + 2); t_ = lin_[j].project(q.centroid); c_, d_ = lin_[j].interpolate(max(t_ - 2, 0)), lin_[j].interpolate(t_ + 2)
-                    u, r = (b_.x - a_.x, b_.y - a_.y), (d_.x - c_.x, d_.y - c_.y); sen = abs(u[0] * r[1] - u[1] * r[0]) / (math.hypot(*u) * math.hypot(*r) or 1); m = (w["a"] / 2 + 4 + v["a"] / 2 * .6) / max(sen, .35); huecos.append([s_ - m, s_ + m])
-        if not huecos:
+        if v["puente"] or v["tunel"] or v["k"] > 6:
             sal.append(v); continue
-        huecos.sort(); junta = [huecos[0]]
-        for h in huecos[1:]:
-            if h[0] < junta[-1][1] + 12:
-                junta[-1][1] = max(junta[-1][1], h[1])
-            else:
-                junta.append(h)
-        largo = lin_[i].length; ac = [0.0]
-        for a, b in zip(v["p"], v["p"][1:]):
-            ac.append(ac[-1] + math.dist(a, b))
-        cortes = []      # (distancia, empieza puente)
-        for h in junta:
-            cortes += [(max(h[0], 0.0), True), (min(h[1], largo), False)]
-        pts = list(zip(ac, v["p"], v["n"])); tramo, arriba = [], False
-        def cierra():
-            if len(tramo) > 1:
-                sal.append({**v, "p": [q[0] for q in tramo], "n": [q[1] for q in tramo], "puente": arriba})
-        for d_, abre in cortes:
-            while pts and pts[0][0] < d_ - .3:
-                tramo.append(pts.pop(0)[1:])
-            if pts and abs(pts[0][0] - d_) <= .3:
-                nudo = pts.pop(0)[1:]
-            else:
-                q = lin_[i].interpolate(d_); nudo = ((q.x, q.y), nid); nid -= 1
-            tramo.append(nudo); cierra(); tramo = [nudo]; arriba = abre
-        tramo += [q[1:] for q in pts]; cierra(); hechos += len(junta)
+        hu, l = [], lin_[i]
+        for j in arb.query(l, predicate="intersects"):
+            w = vias[j]
+            if j == i or w["puente"] or w["k"] > 7 or not (j in suben and v["k"] == 0 or not w["tunel"] and (v["capa"] > w["capa"] or v["capa"] == w["capa"] and w["k"] == 0 and v["k"] > 0)):
+                continue
+            comun = [Point(p) for p, n in zip(v["p"], v["n"]) if n in nodos[j]]
+            for q in shapely.get_parts(l.intersection(lin_[j])):
+                q = q.centroid
+                if any(q.distance(c) < 1.5 for c in comun):
+                    continue
+                s = l.project(q); m = (w["a"] / 2 + 4 + v["a"] / 2 * .6) / max(seno(l, q, lin_[j]), .35); hu.append([s - m, s + m]); cu["sobre calle"] += 1
+        for j in ARB_CU.query(l, predicate="intersects"):
+            a, k, c = CURSOS[j]
+            if k in ("river", "canal"):
+                for q in shapely.get_parts(l.intersection(c)):
+                    q = q.centroid; s = l.project(q); m = (a / 2 + 4) / max(seno(l, q, c), .4); hu.append([s - m, s + m]); cu["sobre río"] += 1
+        for j in ARB_AG.query(l, predicate="intersects"):
+            for t in lineas(l.intersection(AGUA_P[j])):
+                # de orilla a orilla; lo que sigue por dentro del cauce es un camino por el lecho
+                s0, s1 = sorted((l.project(Point(t.coords[0])), l.project(Point(t.coords[-1]))))
+                if 2 < t.length < 260 and (s0 > 1 or not AGUA_P[j].contains(Point(v["p"][0]))):
+                    hu.append([s0 - 3, s1 + 3]); cu["sobre agua"] += 1
+        sal += partir(v, l, hu) if hu else [v]
     for j in suben:
         vias[j]["tunel"] = False; vias[j]["capa"] = min(vias[j]["capa"], 0)
-    log("autovías sobre un paso inferior", hechos, "de", len(suben), "pasos"); return sal
+    log("puentes que el mapa no marca", dict(cu), "pasos bajo autovía", len(suben)); return sal
 
 
 vias = partir_pasos(vias)
@@ -237,7 +275,7 @@ nuevo = -1; pos = {}
 for v in vias:
     p, n = [v["p"][0]], [v["n"][0]]
     for a, b, nb in zip(v["p"], v["p"][1:], v["n"][1:]):
-        m = max(1, math.ceil(math.dist(a, b) / (6 if v["tunel"] else 25)))
+        m = max(1, math.ceil(math.dist(a, b) / (6 if v["tunel"] else 8 if v["puente"] else 25)))
         for k in range(1, m):
             p.append((a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m)); n.append(nuevo); nuevo -= 1
         p.append(b); n.append(nb)
@@ -271,20 +309,63 @@ pend = np.abs(ZR[A] - ZR[B]) / L_
 log(N, "nodos; rasante", info, "pendiente p99 %.2f máx %.2f" % (np.percentile(pend, 99), pend.max()))
 
 lin = [LineString(v["p"]) for v in vias]; arbol_vias = STRtree(lin)
-# gálibo de los pasos elevados sobre otras calles
 vec = defaultdict(list)
 for a, b, l in zip(A.tolist(), B.tolist(), L_.tolist()):
     vec[a].append((b, l)); vec[b].append((a, l))
-falta, cola, ncruces = {}, [], 0
-
-
-def z_en(i, p):
-    v = vias[i]; ac = np.concatenate([[0], np.cumsum(L_v(i))])
-    return float(np.interp(lin[i].project(p), ac, ZR[v["i"]]))
 
 
 def L_v(i):
     p = np.array(vias[i]["p"]); return np.hypot(*np.diff(p, axis=0).T)
+
+
+ACU = [np.concatenate([[0], np.cumsum(L_v(i))]) for i in range(len(vias))]
+
+
+def z_en(i, p, Y):
+    return float(np.interp(lin[i].project(p), ACU[i], Y[vias[i]["i"]]))
+
+
+def red_de_tren():
+    """Vías de tren con su rasante: suave, pegada al terreno, igual que la calle en los pasos a nivel; puentes y túneles solo interpolan."""
+    pr, arcos, rv = {}, [], []
+    for p, n, t in D["rail"]:
+        p = [xz(u) for u in p]
+        if not MARCO.intersects(LineString(p)) or t["clase"] == "subway":
+            continue
+        q, m = [p[0]], [n[0]]
+        for a, b, nb in zip(p, p[1:], n[1:]):
+            d = math.dist(a, b); c = max(1, math.ceil(d / 10))
+            for k in range(1, c):
+                q.append((a[0] + (b[0] - a[0]) * k / c, a[1] + (b[1] - a[1]) * k / c)); m.append(NID[0]); NID[0] -= 1
+            q.append(b); m.append(nb)
+        for u, k in zip(q, m):
+            pr.setdefault(k, (len(pr), u))
+        rv.append({"p": q, "i": [pr[k][0] for k in m], **t})
+    if not rv:
+        return [], np.zeros(0), np.zeros((0, 2)), {}
+    P = np.array([u for _, u in sorted(pr.values(), key=lambda e: e[0])]); n = len(P); lib, apo = np.zeros(n, bool), np.zeros(n, bool); a, b, l = [], [], []
+    for v in rv:
+        if v["puente"] or v["tunel"]:
+            lib[v["i"][1:-1]] = True
+        else:
+            apo[v["i"]] = True
+        a += v["i"][:-1]; b += v["i"][1:]
+    a, b = np.array(a), np.array(b); l = np.maximum(np.hypot(*(P[a] - P[b]).T), .5); f = np.zeros(n); np.add.at(f, a, l / 2); np.add.at(f, b, l / 2); z = np.maximum(mdt(P[:, 0], P[:, 1]), .8); f[lib & ~apo] *= 1e-5
+    # paso a nivel: manda la calle
+    d, j = KP.query(P, distance_upper_bound=7.0); ok = np.isfinite(d) & apo; z[ok] = KPZ[j[ok]]; f[ok] *= 60
+    k = 70.0 ** 2 / l; M_ = sparse.csr_matrix((np.concatenate([-k, -k, k, k]), (np.concatenate([a, b, a, b]), np.concatenate([b, a, a, b]))), (n, n)) + sparse.diags(f)
+    y, info_ = cg(M_, f * z, x0=z, rtol=1e-7, maxiter=5000, M=sparse.diags(1 / M_.diagonal())); ve = defaultdict(list)
+    for u, w, e in zip(a.tolist(), b.tolist(), l.tolist()):
+        ve[u].append((w, e)); ve[w].append((u, e))
+    log("tren", len(rv), "tramos", n, "puntos, en puente", sum(v["puente"] for v in rv), "en túnel", sum(v["tunel"] for v in rv)); return rv, y, P, ve
+
+
+ap_ = np.array([k for k in range(N) if apoyado[k]]); KP = cKDTree(XY[ap_]); KPZ = ZR[ap_]
+RV, RY, RP, RVEC = red_de_tren(); rlin = [LineString(v["p"]) for v in RV]; ARB_RV = STRtree(rlin or [Point(9e9, 9e9)]); RACU = [np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(v["p"]), axis=0).T))]) for v in RV]
+
+
+def y_rail(j, q, Y):
+    return float(np.interp(rlin[j].project(q), RACU[j], Y[RV[j]["i"]]))
 
 
 # pasos inferiores: el relieve de 25 m no ve la trinchera, así que la calle que pasa por debajo se hunde hasta dejar gálibo, con rampas a los lados
@@ -298,7 +379,11 @@ for i, v in enumerate(vias):
         if j == i or w["tunel"] or w["puente"] or w["k"] > 6 or s & set(w["n"]):
             continue
         for q in shapely.get_parts(lin[i].intersection(lin[j])):
-            q = q.centroid; h = max(h, GALIBO + .4 - (z_en(j, q) - z_en(i, q)))
+            q = q.centroid; h = max(h, GALIBO + .4 - (z_en(j, q, ZR) - z_en(i, q, ZR)))
+    for j in ARB_RV.query(lin[i], predicate="intersects") if RV else ():
+        if not RV[j]["tunel"] and not RV[j]["puente"]:
+            for q in shapely.get_parts(lin[i].intersection(rlin[j])):
+                q = q.centroid; h = max(h, GALIBO + .4 - (y_rail(j, q, RY) - z_en(i, q, ZR)))
     if h > .1:
         nbajos += 1; h = min(h, 7.5)
         for m in v["i"]:
@@ -315,38 +400,133 @@ while hoyo:
 for n, h in baja.items():
     ZR[n] -= h
 log("pasos inferiores hundidos", nbajos, "nodos", len(baja))
-for i, v in enumerate(vias):
-    if not v["puente"] and v["capa"] <= 0 or v["tunel"]:
+
+# cruces a distinto nivel: [i, j, punto, orden]; orden 1 = i por encima, 0 = no consta
+CRUCES = []
+a_, b_ = arbol_vias.query(lin, predicate="intersects")
+for i, j in zip(a_.tolist(), b_.tolist()):
+    v, w = vias[i], vias[j]
+    if i >= j or v["tunel"] or w["tunel"]:
         continue
-    s = set(v["n"])
-    for j in arbol_vias.query(lin[i], predicate="intersects"):
-        w = vias[j]
-        if j == i or w["capa"] >= max(v["capa"], 1) or s & set(w["n"]) or w["tunel"]:
+    comun = set(v["n"]) & set(w["n"]); pc = [Point(pos[m]) for m in comun]; e = encima(v, w)
+    if not v["puente"] and not w["puente"] and e == 0:
+        continue
+    for q in shapely.get_parts(lin[i].intersection(lin[j])):
+        q = q.centroid
+        if not any(q.distance(c) < 1.5 for c in pc):
+            CRUCES.append((i, j, q, e))
+# calles sobre el tren y tren sobre calles
+CR_V, CR_T = [], []
+if RV:
+    for i, j in zip(*ARB_RV.query(lin, predicate="intersects")):
+        v, t = vias[i], RV[j]
+        if v["tunel"] or t["tunel"]:
             continue
-        for q in shapely.get_parts(lin[i].intersection(lin[j])):
-            q = q.centroid; h = GALIBO - (z_en(i, q) - z_en(j, q)); ncruces += 1
-            if h > 0.05:
-                p = np.array(v["p"]); m = v["i"][int(np.argmin(np.hypot(p[:, 0] - q.x, p[:, 1] - q.y)))]
-                # todo el tablero sube lo mismo; las rampas arrancan en sus extremos
-                for m in v["i"]:
-                    if h > falta.get(m, 0):
-                        falta[m] = h; heapq.heappush(cola, (-h, m))
-while cola:
-    h, n = heapq.heappop(cola); h = -h
-    if h < falta[n]:
-        continue
-    for m, d in vec[n]:
-        hm = h - d * RAMPA
-        if hm > falta.get(m, 0.0):
-            falta[m] = hm; heapq.heappush(cola, (-hm, m))
-SUBE = np.zeros(N)
-for n, h in falta.items():
-    f = min(1.0, h / GALIBO); SUBE[n] = f * f * (3 - 2 * f) * GALIBO + max(0.0, h - GALIBO)
-log("cruces a distinto nivel", ncruces, "nodos alzados", len(falta))
+        for q in shapely.get_parts(lin[i].intersection(rlin[j])):
+            q = q.centroid
+            if v["puente"] and (not t["puente"] or v["capa"] > t["capa"]):
+                CR_V.append((i, j, q))
+            elif t["puente"]:
+                CR_T.append((j, i, q))
+
+
+def rampas(fuente, vecinos, pend, n, tope=14.0):
+    """Altura añadida a cada nodo: `fuente` da la que necesitan los tableros; baja con rampa suave, sin perder nada en el tablero."""
+    val = {m: (h, h) for m, h in fuente.items()}; cola = [(-h, m, h) for m, h in fuente.items()]; heapq.heapify(cola)
+    while cola:
+        h, m, h0 = heapq.heappop(cola); h = -h
+        if h < val[m][0]:
+            continue
+        for o, d in vecinos[m]:
+            hm = h - d * pend
+            if hm > val.get(o, (0, 0))[0]:
+                val[o] = (hm, h0); heapq.heappush(cola, (-hm, o, h0))
+    s = np.zeros(n)
+    for m, (h, h0) in val.items():
+        f = min(1.0, h / h0); s[m] = min(f * f * (3 - 2 * f) * h0, tope)
+    return s
+
+
+SUBE, RSUBE, fu, fr = np.zeros(N), np.zeros(len(RY)), {}, {}
+
+
+def pide(fuente, nodos, sube, falta_):
+    for m in nodos:
+        h = min(sube[m] + falta_, 13.0)
+        if h > fuente.get(m, 0.0):
+            fuente[m] = h
+
+
+for vuelta in range(8):
+    Y, T, n_ = ZR + SUBE, RY + RSUBE, 0
+    for i, j, q, e in CRUCES:
+        d = z_en(i, q, Y) - z_en(j, q, Y)
+        if e < 0 or e == 0 and d < 0:
+            i, j, d = j, i, -d
+        f = (GALIBO if vias[j]["k"] < 7 else 4.6) - d
+        if f > .1:
+            n_ += 1; pide(fu, vias[i]["i"], SUBE, f)
+    for i, j, q in CR_V:
+        f = 6.4 - (z_en(i, q, Y) - y_rail(j, q, T))
+        if f > .1:
+            n_ += 1; pide(fu, vias[i]["i"], SUBE, f)
+    for j, i, q in CR_T:
+        f = GALIBO + .3 - (y_rail(j, q, T) - z_en(i, q, Y))
+        if f > .1:
+            n_ += 1; pide(fr, RV[j]["i"], RSUBE, f)
+    log("cruces a distinto nivel", len(CRUCES), "calle sobre tren", len(CR_V), "tren sobre calle", len(CR_T), "| pasada", vuelta, "sin gálibo", n_)
+    if not n_:
+        break
+    SUBE = rampas(fu, vec, RAMPA, N); RSUBE = rampas(fr, RVEC, .035, len(RY))
 for v in vias:
     i = v["i"]; v["z"] = ZR[i]; v["s"] = SUBE[i]; v["y"] = ZR[i] + SUBE[i]
     v["apoya"] = not (v["tunel"] or v["puente"])
+for v in RV:
+    i = v["i"]; v["z"] = RY[i]; v["s"] = RSUBE[i]; v["y"] = RY[i] + RSUBE[i]; v["alza"] = v["puente"] or v["s"].max() > .3
+# puentes sin nada que los levante: el terreno de debajo se hunde para que se vea que lo son. Muestras: x, z, tablero, hueco, medio ancho
+bajo_p = []
+con_cruce = {k for i, j, _, _ in CRUCES for k in (i, j)} | {i for i, _, _ in CR_V}
+for i, v in enumerate(vias):
+    if not v["puente"]:
+        continue
+    l = ACU[i]; s = np.arange(0, l[-1] + .1, 4.0); p = np.array(v["p"]); y = np.interp(s, l, v["y"]); e0 = s if apoyado[v["i"][0]] else np.full(len(s), 1e9); e1 = l[-1] - s if apoyado[v["i"][-1]] else np.full(len(s), 1e9)
+    bajo_p.append(np.column_stack([np.interp(s, l, p[:, 0]), np.interp(s, l, p[:, 1]), y, np.minimum(1.4 if i in con_cruce else 3.6, np.minimum(e0, e1) * .75), np.full(len(s), v["a"] / 2)]))
+for v, l in zip(RV, RACU):
+    if v["puente"]:
+        s = np.arange(0, l[-1] + .1, 4.0); p = np.array(v["p"]); bajo_p.append(np.column_stack([np.interp(s, l, p[:, 0]), np.interp(s, l, p[:, 1]), np.interp(s, l, v["y"]), np.minimum(1.6, np.minimum(s, l[-1] - s) * .6), np.full(len(s), 2.0)]))
+bajo_p = np.concatenate(bajo_p) if bajo_p else np.zeros((1, 5)) + 9e9; KB = cKDTree(bajo_p[:, :2])
 huellas = [LineString(v["p"]).buffer(v["a"] / 2, cap_style="flat", quad_segs=4) for v in vias]
+
+
+def revisar():
+    """Comprobación final: gálibo de cada cruce y huella de cada puente. Devuelve los sitios dudosos para mirarlos en el juego."""
+    Y, T, mal = ZR + SUBE, RY + RSUBE, []
+    for i, j, q, e in CRUCES:
+        d = z_en(i, q, Y) - z_en(j, q, Y); d = -d if e < 0 else abs(d) if e == 0 else d
+        if d < (4.9 if vias[i if e < 0 else j]["k"] < 7 else 3.8):
+            mal.append(("calle", round(d, 1), q, vias[i]["nom"], vias[j]["nom"]))
+    for i, j, q in CR_V:
+        d = z_en(i, q, Y) - y_rail(j, q, T)
+        if d < 5.6:
+            mal.append(("sobre tren", round(d, 1), q, vias[i]["nom"], ""))
+    for j, i, q in CR_T:
+        d = y_rail(j, q, T) - z_en(i, q, Y)
+        if d < 5.2:
+            mal.append(("tren", round(d, 1), q, vias[i]["nom"], ""))
+    # dos calles apoyadas que se cruzan sin nudo común ni capa: a ras
+    sin = 0
+    for a, b in zip(*arbol_vias.query(lin, predicate="crosses")):
+        if a < b and vias[a]["k"] < 7 and vias[b]["k"] < 7 and not any(vias[u]["tunel"] or vias[u]["puente"] for u in (a, b)) and not set(vias[a]["n"]) & set(vias[b]["n"]):
+            sin += 1; mal.append(("sin nudo", 0.0, lin[a].intersection(lin[b]).centroid, vias[a]["nom"], vias[b]["nom"]))
+    pend = np.abs(Y[A] - Y[B]) / L_; cu = defaultdict(int)
+    for m in mal:
+        cu[m[0]] += 1
+    log("revisión: puentes", sum(v["puente"] for v in vias), "de tren", sum(v["puente"] for v in RV), "dudosos", dict(cu), "subida máx", round(float(SUBE.max()), 1), round(float(RSUBE.max()), 1) if len(RSUBE) else 0, "pendiente máx %.2f p99.9 %.3f" % (pend.max(), np.percentile(pend, 99.9)))
+    for m in sorted(mal, key=lambda m: (m[0], math.hypot(m[2].x, m[2].y)))[:400]:
+        log("   dudoso", m[0], m[1], [round(m[2].x), round(m[2].y)], m[3], "|", m[4])
+
+
+revisar()
 ARB_H = STRtree(huellas)
 # muestras de rasante para adaptar el terreno
 mx, mz, mr = [], [], []
@@ -355,6 +535,9 @@ for i, v in enumerate(vias):
         continue
     p = np.array(v["p"]); l = np.concatenate([[0], np.cumsum(L_v(i))]); s = np.arange(0, l[-1] + 5, 5.0).clip(0, l[-1])
     mx.append(np.column_stack([np.interp(s, l, p[:, 0]), np.interp(s, l, p[:, 1])])); mz.append(np.interp(s, l, v["z"])); mr.append(np.full(len(s), v["a"] / 2))
+for v, l in zip(RV, RACU):
+    if not v["puente"] and not v["tunel"] and l[-1] > 1:
+        p = np.array(v["p"]); s = np.arange(0, l[-1] + 5, 5.0).clip(0, l[-1]); x = np.column_stack([np.interp(s, l, p[:, 0]), np.interp(s, l, p[:, 1])]); q = KP.query(x, distance_upper_bound=12)[0] > 11; mx.append(x[q]); mz.append(np.interp(s, l, v["z"])[q]); mr.append(np.full(int(q.sum()), 1.5))
 mx, mz, mr = np.concatenate(mx), np.concatenate(mz), np.concatenate(mr); KD = cKDTree(mx)
 log(len(mz), "muestras de rasante")
 
@@ -636,7 +819,52 @@ for f, a, k, p in D["sendas"]:
 for p, w in ANCHO7:        # losa de fachada a fachada a los lados de lo que se pisa con el coche
     if LineString(p).length > 2:
         q = LineString(p).simplify(.3).buffer(w / 2, cap_style="flat", join_style="mitre", quad_segs=2); FIR.append((q if q.is_valid else q.buffer(0), 0))
-TREN = [LineString([xz(u) for u in p]) for p in D["vias_tren"]]; TREN = [l for l in TREN if l.length > 2 and MARCO.intersects(l)]; FIR += [(l.buffer(1.9, cap_style="flat", quad_segs=2), 4) for l in TREN]
+TREN = []
+for v_ in RV:       # raíles apoyados en el terreno; lo que va en puente o en rampa lleva tablero propio
+    if not v_["puente"] and not v_["tunel"]:
+        t_ = []
+        for q_, h_ in [*zip(v_["p"], v_["s"]), (None, 9.0)]:
+            if h_ <= .3:
+                t_.append(q_)
+            else:
+                if len(t_) > 1:
+                    TREN.append(LineString(t_))
+                t_ = []
+FIR += [(l.buffer(1.9, cap_style="flat", quad_segs=2), 4) for l in TREN]
+
+
+def pasarelas():
+    """Pasos elevados para peatones: tablero con gálibo sobre lo que cruzan y escaleras donde el terreno queda más bajo."""
+    out = []; cu = defaultdict(int)
+    for ancho, ls in ((a_, [LineString([xz(u) for u in p]) for h, a, c, p, n in D["pasarelas"] if (4.2 if h == "service" else 2.6) == a_]) for a_ in (2.6, 4.2)):
+        ls = [l for l in ls if l.length > 3 and MARCO.contains(l)]
+        for l in lineas(shapely.line_merge(shapely.union_all(ls))) if ls else []:
+            l = l.simplify(.3); a, b = l.coords[0], l.coords[-1]; e0, e1 = suelo_en(*a), suelo_en(*b); pide_ = -1e9
+            for j in arbol_vias.query(l, predicate="intersects"):
+                if not vias[j]["tunel"]:
+                    for q in shapely.get_parts(l.intersection(lin[j])):
+                        pide_ = max(pide_, float(np.interp(lin[j].project(q.centroid), ACU[j], vias[j]["y"])) + (5.9 if vias[j]["k"] < 7 else 3.4))
+            for j in ARB_RV.query(l, predicate="intersects") if RV else ():
+                if not RV[j]["tunel"]:
+                    for q in shapely.get_parts(l.intersection(rlin[j])):
+                        pide_ = max(pide_, y_rail(j, q.centroid, RY + RSUBE) + 6.6)
+            n = max(1, round(l.length / 6)); p = [l.interpolate(k / n, normalized=True) for k in range(n + 1)]; agua_ = len(ARB_CU.query(l, predicate="intersects")) + len(ARB_AG.query(l, predicate="intersects"))
+            if pide_ < -1e8 and not agua_ and l.length < 12:
+                cu["sin nada debajo"] += 1; continue
+            y = [e0 + (e1 - e0) * k / n + .25 for k in range(n + 1)]
+            if pide_ > min(y):
+                y = [max(pide_, e0 + .25, e1 + .25)] * (n + 1); cu["elevadas"] += 1
+            else:
+                cu["a nivel"] += 1
+            out.append({"l": l, "p": [(q.x, q.y) for q in p], "y": y, "a": ancho, "esc": [y[0] - e0 > .9, y[-1] - e1 > .9]})
+    log("pasarelas", len(out), dict(cu)); return out
+
+
+def suelo_en(x, z):
+    d_, j_ = KP.query((x, z)); m_ = float(mdt([x], [z])[0]); return KPZ[j_] if d_ < 14 else m_ + (KPZ[j_] - m_) * max(0.0, 1 - (d_ - 14) / 30)
+
+
+PASA = pasarelas(); ARB_PA = STRtree([p["l"] for p in PASA] or [Point(9e9, 9e9)])
 MUROS = [({"muro": 0, "valla": 1, "seto": 2, "muralla": 4}[c], h, LineString([xz(u) for u in p]).simplify(.3)) for c, h, p in D["lineas"]]; MUROS = [m for m in MUROS if m[2].length > 1.5 and MARCO.intersects(m[2])]
 OB = ("banco", "contenedor", "fuente", "marquesina", "estatua", "juegos", "valla_publi", "kiosco", "bandera", "coche_aparcado", "velero", "lancha", "canasta", "red_tenis", "jaula_padel", "torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua")
 ALTO_OB = {"antena": 30.0, "deposito": 25.0, "chimenea": 35.0, "grua": 45.0, "torre_electrica": 32.0}
@@ -985,6 +1213,24 @@ def tesela(tij):
         if firmes_:
             r_ = np.clip((shapely.distance(unary_union(firmes_), shapely.points(X, Z)) - 4) / 9, 0, 1); f = f * np.where(b_ < 13, 1, r_ * r_ * (3 - 2 * r_))
         H = np.where((np.abs(a_) < 31) & (b_ < 150), H * (1 - f) + np.minimum(H, hondo + (H - hondo) * corte) * f, H)
+    # cauces: el relieve de 25 m los deja a ras de las calles
+    PT = shapely.points(X, Z); firmes_ = [huellas[i] for i in idx if not vias[i]["puente"] and not vias[i]["tunel"]] + [rlin[j].buffer(2.5) for j in ARB_RV.query(amplia) if RV and not RV[j]["puente"] and not RV[j]["tunel"]]; FU = unary_union(firmes_) if firmes_ else None
+    hondo_ = np.zeros_like(H)
+    for i in ARB_CU.query(amplia):
+        a_, k_, c_ = CURSOS[i]; d_ = shapely.distance(c_, PT); hondo_ = np.maximum(hondo_, {"river": 3.6, "canal": 2.2, "stream": 2.0}.get(k_, 1.0) * np.clip(1 - (d_ - a_ / 2) / (9 if k_ == "river" else 7), 0, 1))
+    for i in ARB_AG.query(amplia):
+        g_ = AGUA_P[i]; rio_ = g_.area < 4e6 and len(ARB_CU.query(g_, predicate="intersects")) > 0 and any(CURSOS[c_][1] in ("river", "canal") for c_ in ARB_CU.query(g_, predicate="intersects")); hondo_ = np.maximum(hondo_, (3.6 if rio_ else 1.0) * np.clip(1 - shapely.distance(g_, PT) / 9, 0, 1))
+    e_, j_ = KB.query(np.column_stack([X.ravel(), Z.ravel()]), k=8, distance_upper_bound=42); ok_ = np.isfinite(e_); j_ = np.where(ok_, j_, 0); cap_ = np.where(ok_, bajo_p[j_, 2] - bajo_p[j_, 3] + np.maximum(0, e_ - bajo_p[j_, 4] - 5) * .45, 1e9).min(1).reshape(H.shape)
+    toca_ = (hondo_ > 0) | (cap_ < H)
+    if toca_.any():
+        # ni las calles apoyadas ni los edificios pierden su suelo
+        r_ = np.ones_like(H)
+        if FU is not None:
+            r_[toca_] = np.clip((shapely.distance(FU, PT[toca_]) - 1.0) / 8, 0, 1)
+        cs_ = [casas[i][0] for i in ARB_C.query(amplia)]
+        if cs_:
+            r_[toca_] *= np.clip(shapely.distance(unary_union(cs_), PT[toca_]) / 5, 0, 1)
+        r_ = r_ * r_ * (3 - 2 * r_); M_ = np.minimum(H - hondo_ * (H > 0), cap_); H = np.where(toca_, np.minimum(H, H + (M_ - H) * r_), H); H = np.where(toca_ & (hondo_ > 0), np.maximum(H, 0.0), H)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
@@ -1000,6 +1246,9 @@ def tesela(tij):
     for i, v in vs.items():
         q = [y - alt(*p) if amplia.contains(Point(p)) else 0.0 for y, p in zip(v["y"], v["p"])]
         off[i] = [0.0 if abs(o) < 0.35 or (v["apoya"] and s < 0.05) else float(o) for o, s in zip(q, v["s"])]
+        if v["puente"]:
+            # un puente siempre lleva tablero, aunque el terreno quede a ras
+            off[i] = [max(o, 0.06) if 0 < k < len(q) - 1 or not apoyado[v["i"][k]] else max(o, 0.0) for k, o in enumerate(off[i])]
     # ---------------- calzada
     suelo, urbana, todas, pv = [], [], [], {0: [], 7: [], 8: [], 9: []}
     for i, v in vs.items():
@@ -1055,6 +1304,14 @@ def tesela(tij):
     ah = STRtree(trozos or [Point(9e9, 9e9)])
     # tableros con hueco debajo y bocas de túnel
     tab = [LineString(v["p"][k:k + 2]).buffer(v["a"] / 2 + 0.5, cap_style="square") for i, v in vs.items() for k in range(len(v["p"]) - 1) if min(off[i][k], off[i][k + 1]) > 1.5]
+    rvs = [int(j) for j in ARB_RV.query(amplia)] if RV else []; roff = {}
+    for j in rvs:
+        v = RV[j]
+        if v["alza"] and not v["tunel"]:
+            roff[j] = [y - alt(*p) if amplia.contains(Point(p)) else 0.0 for y, p in zip(v["y"], v["p"])]
+            tab += [LineString(v["p"][k:k + 2]).buffer(2.6, cap_style="square") for k in range(len(v["p"]) - 1) if min(roff[j][k], roff[j][k + 1]) > 1.5]
+    pas_ = [int(j) for j in ARB_PA.query(amplia)] if PASA else []
+    tab += [PASA[j]["l"].buffer(PASA[j]["a"] / 2 + .4) for j in pas_]
     altos = unary_union(tab) if tab else None
     if altos is not None:
         shapely.prepare(altos)
@@ -1184,7 +1441,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": []}); est_ = defaultdict(float)
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": [], "pp": [], "es": []}); est_ = defaultdict(float)
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -1261,7 +1518,7 @@ def tesela(tij):
                 for t in lineas(l):
                     if t.length > 1.0:
                         repartir(t, lambda c, q: cel[c]["m"].append([tipo, round(L.project(Point(q.coords[0][:2])), 1)] + plano(q, c, not sobre)))
-        alto = [v["k"] == 0 or x > 0.6 for x in o]
+        alto = [v["k"] == 0 or x > 0.6 or v["puente"] for x in o]
         bajo = altos is not None and v["k"] > 0 and max(o) == 0 and L.distance(altos) < 9
         if any(alto) or bajo:
             c2 = recorte(i, 2.0)
@@ -1312,6 +1569,48 @@ def tesela(tij):
                             cel[c]["p"].append([round(p.x - c[0] * CELDA, 2), round(p.y - c[1] * CELDA, 2), round(float(np.interp(q, acu, v["y"])), 2)])
                         q += 20
                     q += 4
+    # ---------------- tableros de tren (0 talud, 1 puente) y pasarelas (2), con sus pilares y escaleras
+    def tablero(tipo, p, y, semi, poste):
+        iz, de = paralela({"p": p}, -semi), paralela({"p": p}, semi); ac = 0.0
+        for k in range(len(p) - 1):
+            c = clave((p[k][0] + p[k + 1][0]) / 2, (p[k][1] + p[k + 1][1]) / 2); ac += math.dist(p[k], p[k + 1])
+            if mio(c):
+                g = lambda q: [round(q[0] - c[0] * CELDA, 2), round(q[1] - c[1] * CELDA, 2)]
+                cel[c]["pp"].append([tipo[k], round(y[k], 2), round(y[k + 1], 2)] + g(iz[k]) + g(de[k]) + g(iz[k + 1]) + g(de[k + 1]))
+            if poste and ac > poste:
+                x, z = p[k + 1]
+                if y[k + 1] - alt(x, z) > 3 and calzada.distance(Point(x, z)) > 1.0 and k + 2 < len(p):
+                    ac = 0.0; c = clave(x, z)
+                    if mio(c):
+                        cel[c]["p"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(y[k + 1] - (0 if tipo[k] < 2 else -.5), 2)])
+
+    for j, o in roff.items():
+        v = RV[j]; t = []; n_ = len(v["p"]); a0 = 0
+        for k in range(n_):
+            usa = k + 1 < n_ and (v["puente"] or max(v["s"][k], v["s"][k + 1]) > .3)
+            if usa:
+                t.append(1 if v["puente"] else 0)
+            if not usa or k + 2 == n_:
+                if t:
+                    tablero(t, v["p"][a0:a0 + len(t) + 1], [max(float(v["y"][q]), alt(*v["p"][q]) + .05) for q in range(a0, a0 + len(t) + 1)], 2.3, 24 if v["puente"] else 0)
+                t = []; a0 = k + 1
+    for j in pas_:
+        q = PASA[j]; y = q["y"]; tablero([2] * (len(q["p"]) - 1), q["p"], y, q["a"] / 2, 17)
+        for cabo, sig, hay in ((0, 1, q["esc"][0]), (-1, -2, q["esc"][1])):
+            (x, z), (x1, z1) = q["p"][cabo], q["p"][sig]; d = math.dist((x, z), (x1, z1)) or 1; u = ((x - x1) / d, (z - z1) / d); h = y[cabo] - alt(x, z)
+            if not hay or h < .6:
+                continue
+            # la escalera baja hacia donde quepa: a los lados o de frente; si no cabe, una torre
+            mejor = (0.0, 0.0)
+            for w in ((-u[1], u[0]), (u[1], -u[0]), u):
+                l = LineString([(x + u[0] * 1.1 + w[0] * 1.2, z + u[1] * 1.1 + w[1] * 1.2), (x + u[0] * 1.1 + w[0] * (1.2 + h * 1.75), z + u[1] * 1.1 + w[1] * (1.2 + h * 1.75))])
+                if calzada.distance(l) > 1.1 and not (edif and len(ae.query(l, predicate="dwithin", distance=1.2))):
+                    mejor = w; break
+            c = clave(x, z)
+            if mio(c):
+                cel[c]["es"].append([round(x + u[0] * 1.1 - c[0] * CELDA, 2), round(z + u[1] * 1.1 - c[1] * CELDA, 2), round(mejor[0], 3), round(mejor[1], 3), q["a"], round(y[cabo], 2)])
+                est_["escaleras"] += 1
+
     def en_suelo(x, z):
         """La calzada pasa por aquí apoyada en el terreno (ni puente ni túnel)."""
         return altos is None or not altos.dwithin(Point(x, z), 1.0)

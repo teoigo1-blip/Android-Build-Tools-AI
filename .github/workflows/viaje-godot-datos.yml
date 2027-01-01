@@ -34,10 +34,12 @@ jobs:
       - if: steps.h.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with: { path: alturas.pkl, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
-      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "" alturas.pkl
+      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "$(cat viaje-godot-prueba/herramientas/geo/solo 2>/dev/null || true)" alturas.pkl
       - run: ls -la salida
       # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto
+      # con el fichero `solo` (una zona) es un ensayo: va a otra publicación para no tocar la que usa el juego
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view malaga-datos-8 >/dev/null 2>&1 || gh release create malaga-datos-8 --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para Málaga Nocturna. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)."
-          gh release upload malaga-datos-8 salida/* --clobber
+          T=malaga-datos-9; [ -f viaje-godot-prueba/herramientas/geo/solo ] && T=malaga-datos-ensayo
+          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para el juego de Málaga. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0). Líneas y horarios: EMT Málaga / Ayuntamiento de Málaga y Renfe Operadora (CC BY 4.0), transformados."
+          gh release upload $T salida/* --clobber

@@ -96,6 +96,9 @@ def mas_elementos(t, p, cerrado):
 
 d = {"monumentos": [], "senales": [], "vias_tren": [], "lineas": [], "objetos": [], "firmes": [], "pistas": [], "sendas": [], "campos": [], "partes": [], "castillos": [], "semaforos": [], "negocios": [], "hitos": [], "vias": [], "casas": [], "arboles": [], "pasos": [], "costa": [], "areas": [], "lugares": []}
 
+# red de tren completa (con puentes y túneles), cursos de agua y pasarelas
+d |= {"rail": [], "cursos": [], "pasarelas": []}
+
 
 class Limite(osmium.SimpleHandler):
     def __init__(self):
@@ -173,6 +176,13 @@ for o in fp:
     if len(p) < 2:
         continue
     monumento(t, n_, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p)), o.id, "building" in t, p)
+    si = lambda k: t.get(k) not in (None, "no")
+    if t.get("railway") in ("rail", "light_rail", "narrow_gauge", "subway"):
+        d["rail"].append((p, [n.ref for n in o.nodes], {"clase": t["railway"], "puente": si("bridge"), "tunel": si("tunnel") or t.get("location") == "underground", "capa": num_(t.get("layer"), 0), "servicio": t.get("service", "")}))
+    if t.get("waterway") in ("river", "stream", "canal", "drain", "ditch") and not si("tunnel"):
+        d["cursos"].append((t["waterway"], num_(t.get("width"), 0.0), p))
+    if t.get("highway") in SENDAS and si("bridge") and t.get("area") != "yes" and conducible(t, p) is None:
+        d["pasarelas"].append((t["highway"], num_(t.get("width"), 0.0), num_(t.get("layer"), 1), p, [n.ref for n in o.nodes]))
     for k, c in NEGOCIOS.items():
         if t.get(k[0]) == k[1]:
             d["negocios"].append((c, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p))))
