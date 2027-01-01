@@ -1301,16 +1301,25 @@ def tesela(tij):
         mn_ = ndimage.minimum_filter(np.where(moja, H, 1e6), size=5); pe_ = ndimage.uniform_filter(moja.astype(float), size=7); H = np.where(moja, ndimage.uniform_filter(np.where(moja, mn_, 0.0), size=7) / np.maximum(pe_, 1e-6), H)
     # la malla es de 10 m: se ajusta hasta que pasa por la rasante de cada calle apoyada (eje y los dos bordes)
     if idx:
-        sx, sz, sy, sw_ = [], [], [], []
+        sx, sz, sy, sw_, si_ = [], [], [], [], []
         for i in idx:
             v = vias[i]
             if not v["apoya"] or v["s"].max() > .05:
                 continue
             l = ACU[i]; s = np.arange(0, l[-1] + 2, 4.0).clip(0, l[-1]); q_ = np.array(v["p"]); x_, z_ = np.interp(s, l, q_[:, 0]), np.interp(s, l, q_[:, 1]); y_ = np.interp(s, l, v["z"]); tx, tz = np.gradient(x_) if len(s) > 1 else np.ones(1), np.gradient(z_) if len(s) > 1 else np.zeros(1); d_ = np.hypot(tx, tz) + 1e-9
             for c_ in (-1, 0, 1):
-                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(np.full(len(s), 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08))
+                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(np.full(len(s), 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08)); si_.append(np.full(len(s), i))
         if sx:
-            sx, sz, sy, sw_ = (np.concatenate(u) for u in (sx, sz, sy, sw_)); u = (sx - gx[0]) / G; w = (sz - gz[0]) / G; ok_ = (u > 0) & (w > 0) & (u < n - 1.001) & (w < n - 1.001); u, w, sy, sw_ = u[ok_], w[ok_], sy[ok_], sw_[ok_]
+            sx, sz, sy, sw_, si_ = (np.concatenate(u) for u in (sx, sz, sy, sw_, si_))
+            # dos calzadas pegadas a distinta altura: el terreno sigue a la baja y la alta lleva talud propio
+            K_ = cKDTree(np.column_stack([sx, sz])); nud_ = {i: set(vias[i]["i"]) for i in set(si_.tolist())}
+            par_ = K_.query_pairs(13.0, output_type="ndarray"); par_ = par_[(np.abs(sy[par_[:, 0]] - sy[par_[:, 1]]) > .7) & (si_[par_[:, 0]] != si_[par_[:, 1]])]
+            for a_, b_ in par_.tolist():
+                if not nud_[si_[a_]] & nud_[si_[b_]]:
+                    alta = a_ if sy[a_] > sy[b_] else b_
+                    if sw_[b_ if alta == a_ else a_] > .2 or sw_[alta] < .2:
+                        sw_[alta] = 1e-4
+            u = (sx - gx[0]) / G; w = (sz - gz[0]) / G; ok_ = (u > 0) & (w > 0) & (u < n - 1.001) & (w < n - 1.001); u, w, sy, sw_ = u[ok_], w[ok_], sy[ok_], sw_[ok_]
             i_, j_ = u.astype(int), w.astype(int); u -= i_; w -= j_; baja_ = u >= w
             # los tres vértices del triángulo y sus pesos, con la misma diagonal que el juego
             na = j_ * n + i_; nd = (j_ + 1) * n + i_ + 1; nm = np.where(baja_, j_ * n + i_ + 1, (j_ + 1) * n + i_); ba = np.where(baja_, 1 - u, 1 - w); bd = np.where(baja_, w, u); bm = 1 - ba - bd; F_ = H.ravel().copy(); seco_ = ~moja.ravel()
