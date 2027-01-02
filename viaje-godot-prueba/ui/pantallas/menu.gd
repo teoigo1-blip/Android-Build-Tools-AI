@@ -159,6 +159,7 @@ func _creditos() -> void:
 			["Mapa © colaboradores de OpenStreetMap (ODbL)", 16, Color(1, 1, 1, 0.8)],
 			["Edificios: EUBUCCO v0.1 (ODbL) y Dirección General del Catastro", 16, Color(1, 1, 1, 0.8)],
 			["Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
+			["Tejados y arbolado: ortofoto PNOA © Instituto Geográfico Nacional (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
 			["Horarios: EMT Málaga y Renfe (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
 			["Motor Godot Engine (MIT) · Modelado con Sculta", 16, Color(1, 1, 1, 0.8)],
 			["Coches, tren, autobuses y monumentos: diseños propios, sin relación con ninguna marca", 14, Color(1, 1, 1, 0.55)]]:

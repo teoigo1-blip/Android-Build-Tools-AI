@@ -205,7 +205,7 @@ func _crear(cuerpo: String, w: Vector3, rumbo: float, persigue: bool) -> Patrull
 	p.sirena.max_distance = 320.0
 	p.add_child(p.sirena)
 	p.persigue = persigue
-	p.con_bordillo = coche.con_bordillo
+	p.con_bordillo = false      # una patrulla puede montarse en la acera para pasar
 	p.empuje = 0.25
 	p.colocar(mundo.a_local(w) + Vector3(0, 0.05, 0), rumbo)
 	patrullas.append(p)
@@ -290,7 +290,7 @@ func _physics_process(dt: float) -> void:
 		Partida.ganar(premio, "Huida", 12 * (1 + int(_persecucion / 30.0)))
 		escapado.emit(premio)
 		return
-	_preso = _preso + dt if cerca < 8.5 and coche.v.length() < 3.0 else maxf(0.0, _preso - dt)
+	_preso = _preso + dt if cerca < 9.5 and coche.v.length() < 3.0 else maxf(0.0, _preso - dt)
 	if _preso > 2.6:
 		var multa := mini(Partida.dinero, clampi(int(Partida.dinero * 0.04), 150, 1500) * nivel)
 		retirar()
@@ -415,10 +415,12 @@ func _cercar(p: Patrulla, q: Vector3, yo: Vector3, dt: float) -> void:
 				if sitio > 2.5:
 					meta = yo + f * (a + 11.0 + maxf(v, 0.0) * 0.3) + der * p.lado * clampf(sitio - 1.1, 2.3, 3.2)
 					v += 9.0 if absf(b) > 1.7 or a < -9.0 else 1.0
+					if coche.vel < 4.0:
+						v = minf(v, sqrt(2.0 * 7.0 * maxf(0.0, 6.5 - a)) + 1.0)      # a un coche parado no se le pasa de largo
 				else:
 					meta = yo + f * (a + 9.0)        # aquí no cabe: espera detrás a que se ensanche
 					v += clampf((-a - 9.0) * 0.6, -5.0, 6.0)
-				if a > 7.5:
+				if a > (7.5 if coche.vel > 4.0 else 5.6):
 					p.delante = true
 					p.v_corte = maxf(coche.vel, 0.0)
 					p.fila = b
@@ -456,6 +458,13 @@ func _cercar(p: Patrulla, q: Vector3, yo: Vector3, dt: float) -> void:
 		_:
 			meta = yo + f * minf(a + 10.0, 0.0) if a < -10.0 else yo
 			v += clampf((-7.5 - a) * 0.7, -7.0, 8.0)
+	# se ha pasado de largo y el jugador está parado: recula hasta taparle la salida
+	if p.delante and p.papel == "corta" and coche.vel < 3.0 and a > (6.8 if p.marcha_atras else 8.8) and a < 30.0:
+		p.in_gas = 0.0
+		p.in_nitro = false
+		p.in_freno = 1.0
+		p.in_giro = clampf(wrapf(atan2(f.x, f.z) - p.rumbo, -PI, PI) * 1.5, -1.0, 1.0)
+		return
 	var m := meta - q
 	var falta := wrapf(atan2(m.x, m.z) - p.rumbo, -PI, PI)
 	p.in_giro = clampf(-falta * 2.4, -1.0, 1.0)

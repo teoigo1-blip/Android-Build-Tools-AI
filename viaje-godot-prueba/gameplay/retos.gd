@@ -252,6 +252,7 @@ func _montar(q: Dictionary) -> Node3D:
 	e.modulate = c.lightened(0.45)
 	e.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	e.position = Vector3(0, 5.4, 0)
+	e.visibility_range_begin = 16.0      # encima del coche taparía la pantalla
 	e.visibility_range_end = 170.0
 	n.add_child(e)
 	_rotular(n, q)

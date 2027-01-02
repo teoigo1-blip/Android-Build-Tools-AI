@@ -164,9 +164,10 @@ def hacer(nombre):
            "gota": [[(.46, .05), (.66, .085), (.90, .06), (.90, -.03), (.70, -.055), (.52, -.02)]],
            "barra": [[(.06, .022), (.88, .040), (.88, -.028), (.60, -.034), (.52, -.018), (.06, -.016)]],
            "redondo": [[(x + .062 * np.cos(t), .0 + .062 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 15)[:-1]] for x in (.47, .64)],
-           "alto": [[(.58, .06), (.90, .06), (.90, -.16), (.70, -.15), (.66, -.03), (.58, -.02)]]}[kit.get("piloto", "")]
+           "alto": [[(.58, .06), (.90, .06), (.90, -.16), (.70, -.15), (.66, -.03), (.58, -.02)]],
+           "taxi": [[(.50, .035), (.95, .075), (.95, -.12), (.72, -.10), (.64, -.035), (.50, -.03)]]}["taxi" if taxi else kit.get("piloto", "")]
     o.append("_piloto = union([%s])" % ", ".join("extrude2d([%s], %g, %g, plane=\"xz\")" % (",".join("(%g,%g)" % (sg * x, zt + z) for x, z in q), -L0 - .24, -L0 + .1) for q in PIL for sg in (-1, 1)))
-    anb = {"barra": .02, "gota": .40, "alto": .54, "redondo": .36}.get(kit.get("piloto", ""), .35)
+    anb = .01 if taxi else {"barra": .02, "gota": .40, "alto": .54, "redondo": .36}.get(kit.get("piloto", ""), .35)
     o.append("_banda = box(%g, 0.30, 0.10, at=(0, %g, %g))" % (2 * anb, -L0, zt + .002))
     zb = float(bajo(L1))
     if kit:
@@ -224,7 +225,7 @@ def hacer(nombre):
     a, b = c["parabrisas"]; d, e = c["luneta"]
     gb = lambda l: float(base(l)); gt = lambda l: gb(l) - .52 * max(0, float(techo(l)) - .92)
     o.append("_luna = extrude2d([(-%g,%g),(%g,%g),(%g,%g),(-%g,%g)], 0.8, 1.7) | add(extrude2d([(-%g,%g),(%g,%g),(%g,%g),(-%g,%g)], 0.8, 1.7))" % (
-        gt(a) - .07, -a, gt(a) - .07, -a, gt(b) - .09, -b, gt(b) - .09, -b, gt(d) - .09, -d, gt(d) - .09, -d, gt(e) - .08, -e, gt(e) - .08, -e))
+        gt(a) - .07, -a, gt(a) - .07, -a, gt(b) - .09, -b, gt(b) - .09, -b, gt(d) - (.06 if taxi else .09), -d, gt(d) - (.06 if taxi else .09), -d, gt(e) - (.05 if taxi else .08), -e, gt(e) - (.05 if taxi else .08), -e))
     o.append("techo = _fuera | cut(_vent) | cut(_luna) | mat(\"paint\", color=(0.6,0.02,0.02), metallic=0.7, roughness=0.25) | smooth(38)")
     N = "mat(\"trim\", color=(0.012,0.012,0.014), metallic=0.1, roughness=0.5)"
     o.append("banda = _cuerpo | intersect(_banda) | mat(\"trim\", color=(0.012,0.012,0.014), metallic=0.1, roughness=0.5)")
@@ -310,6 +311,12 @@ def hacer(nombre):
             o.append("franja%d = _cuerpo | intersect(_franja) | intersect(box(1.3,9,3, at=(%g,0,1))) | move(%g,0,0) | %s" % (s_ + 1, s_ * .95, s_ * .012, AZ))
             lx = l1 - .40; zx = float(bajo(lx)) + (float(alto(lx)) - float(bajo(lx))) * .56
             o.append("rotulo%d = text3d(\"TAXI\", height=0.11, depth=0.01) | rot(90,0,%d) | move(%g,%g,%g) | %s" % (s_ + 1, 90 * s_, s_ * (float(ancho(lx)) + .004), -lx, zx, AZ))
+        # zaga: hueco de la matrícula, tirador, juntas del portón, defensa negra con catadióptricos, tercera luz y visera sobre la luneta
+        yl = -L0; za = float(ancho(L0)); lr = c["luneta"][0]; zl = float(techo(lr))
+        o.append("zaga_negra = union([box(0.66,0.016,0.17, at=(0,%g,%g)), box(%g,0.05,0.15, at=(0,%g,0.33)), box(%g,0.014,0.010, at=(0,%g,%g))] + [box(0.010,0.014,%g, at=(s*%g,%g,%g)) for s in [-1,1]]) | %s" % (yl + .001, zt - .17, 2 * za - .16, yl - .004, 1.30, yl + .004, zt - .285, .24, .655, yl + .003, zt - .165, N))
+        o.append("tirador = box(0.40,0.022,0.022, at=(0,%g,%g)) | mat(\"chrome\", color=(0.75,0.77,0.8), metallic=1.0, roughness=0.12)" % (yl + .010, zt - .070))
+        o.append("catadioptricos = union([box(0.20,0.02,0.035, at=(s*%g,%g,0.45)) for s in [-1,1]] + [box(0.26,0.02,0.022, at=(0,%g,%g))]) | mat(\"tail\", color=(0.5,0.01,0.01), roughness=0.12, emissive=(1.0,0.03,0.02))" % (za - .22, yl + .004, -lr + .115, zl - .012))
+        o.append("visera = box(%g,0.20,0.026, at=(0,%g,%g), rot=(-7,0,0)) | bevel(sharp,0.008) | mat(\"paint\", color=(0.6,0.02,0.02), metallic=0.7, roughness=0.25)" % (2 * (gt(lr) - .05), -lr - .03, zl - .006))
         lt = max(c["techo"], key=c["techo"].get); zt3 = max(c["techo"].values())
         o.append("letrero = box(0.44,0.13,0.15, at=(0,%g,%g)) | mat(\"caja\", color=(0.03,0.03,0.03))" % (-lt, zt3 + .075))
         o.append("letras = [text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,0) | move(-0.03,%g,%g), text3d(\"TAXI\", height=0.10, depth=0.012) | rot(90,0,180) | move(0.03,%g,%g)] | mat(\"led\", color=(1.0,0.55,0.08))" % (-lt - .068, zt3 + .075, -lt + .068, zt3 + .075))

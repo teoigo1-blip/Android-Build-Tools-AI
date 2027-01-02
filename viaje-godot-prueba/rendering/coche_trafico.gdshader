@@ -26,5 +26,8 @@ void fragment() {
 	else if (k < 0.05) { c = mix(vec3(0.03, 0.035, 0.04), COLOR.rgb * 0.2, luces); refl = 1.2; emite = COLOR.rgb * luces * 0.95; }      // ventanas encendidas de trenes y autobuses
 	else if (k < 0.2) { emite = vec3(1.0, 0.03, 0.02) * mix(mix(0.9, 0.25, dia), 3.4, freno); }
 	vec3 e = refl > 0.0 ? reflejo(textureLod(cubo, reflect(v, n), 1.0).rgb, reflect(v, n)) * mix(1.0, 0.5, dia) : vec3(0.0);
-	ALBEDO = emite + e * f * refl + c * (ambiente_g(n, 1.3, mun) + SODIO * luz_calle * clamp(n.y * 0.7 + 0.35, 0.1, 1.0) * 2.0 + faros(mun, n));
+	vec3 luz = ambiente_g(n, 1.3, mun) + SODIO * luz_calle * clamp(n.y * 0.7 + 0.35, 0.1, 1.0) * 2.0;
+	vec3 fa = faros(mun, n);
+	luz += fa / (1.0 + 1.6 * max(fa.r, max(fa.g, fa.b)));      // un coche claro no se quema con los faros de cerca
+	ALBEDO = emite + e * f * refl + c * luz;
 }

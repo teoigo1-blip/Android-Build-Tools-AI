@@ -4,6 +4,8 @@
 - Calles, edificios, partes de edificio y lugares: © colaboradores de OpenStreetMap, licencia ODbL 1.0 (openstreetmap.org/copyright).
 - Plantas de los edificios: EUBUCCO v0.1, ODbL 1.0 (eubucco.com). En España procede de la Dirección General del Catastro.
 - Relieve: MDT25 © Instituto Geográfico Nacional de España, CC BY 4.0.
+- Color medio de los tejados, arbolado y zonas verdes: medidos sobre la ortofoto PNOA máxima actualidad © Instituto Geográfico Nacional de España, CC BY 4.0. La foto no va en el juego.
+- Comercios, señales, farolas, bancos, papeleras, destinos de las salidas y kilómetros de las carreteras: OpenStreetMap. No se usa ningún dato ni imagen de Google Maps.
 - Los paquetes `malaga_*.mlg` son una base de datos derivada de OpenStreetMap y EUBUCCO, publicada también bajo ODbL 1.0.
 
 ## Código

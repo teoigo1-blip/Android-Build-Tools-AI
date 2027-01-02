@@ -5,7 +5,7 @@ Medidas en metros. L = largo (morro positivo). Ninguna copia un modelo comercial
 from scipy.interpolate import PchipInterpolator as P
 
 
-def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82, wb=.075, faro="recto", puertas=2, suelo=.15, rejilla=None, **kit):
+def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82, wb=.075, faro="recto", puertas=2, suelo=.15, rejilla=None, cab=.80, **kit):
     """hn/hc/hd/hr: alto de morro, base del parabrisas, maletero y techo. La, Lf, Lr, Lc: pie y cima del parabrisas, cima y pie de la luneta. Lb: montante central."""
     hf = max(hc - .05, 2 * R + .135); hz = max(hd - .015, 2 * R + .16)
     alto = {L0: hd - .06, L0 + .16: hd, ej[1]: max(hz, hd), (Lb + La) / 2 - .35: hc + .012, La + .04: hc, ej[0]: hf, (ej[0] + L1 - .34) / 2: (hf * .55 + (hn + .09) * .45), L1 - .34: hn + .075, L1 - .13: hn, L1: hn - .115}
@@ -16,7 +16,7 @@ def perfil(L1, L0, hn, hc, hd, hr, La, Lf, Lr, Lc, w, ej, R, Lb, wn=.60, wz=.82,
     n = 3
     for k in range(1, n + 1):                       # caída de la luneta, algo convexa
         t = k / n; techo[Lr + (Lc - Lr) * t] = (hr - .035) + (hd - .012 - hr + .035) * (t ** 1.25)
-    g = w * .80
+    g = w * cab
     base = {La: g - wb, (La + Lf) / 2: g - .015, m: g, Lr: g - .03, Lc: g - .15}
     r = P(sorted(techo), [techo[q] for q in sorted(techo)]); z0 = hc + .045
 
@@ -72,6 +72,6 @@ PATRULLAS = {
 }
 # taxis: dos siluetas corrientes de cinco puertas (carrocería de tráfico, pocos triángulos)
 TAXIS = {
-    "taxi_cinco": perfil(2.24, -2.20, .71, .98, 1.14, 1.49, 1.24, .20, -.95, -2.04, .885, (1.40, -1.30), .32, -.16, wn=.62, wz=.84, faro="gota", puertas=4, rejilla=(.40, .12, -.03)),
-    "taxi_mono": perfil(2.24, -2.32, .79, 1.06, 1.16, 1.62, 1.34, .34, -1.72, -2.24, .90, (1.42, -1.36), .33, -.14, wn=.64, wz=.90, faro="visera", puertas=4, rejilla=(.42, .15, -.03)),
+    "taxi_cinco": perfil(2.20, -2.16, .74, .99, 1.12, 1.50, 1.22, .22, -1.18, -2.06, .895, (1.38, -1.30), .325, -.14, wn=.64, wz=.90, cab=.845, faro="gota", puertas=4, rejilla=(.40, .12, -.03)),
+    "taxi_mono": perfil(2.20, -2.24, .82, 1.07, 1.14, 1.64, 1.36, .36, -1.62, -2.18, .91, (1.38, -1.36), .335, -.12, wn=.66, wz=.93, cab=.855, faro="visera", puertas=4, rejilla=(.42, .15, -.03)),
 }

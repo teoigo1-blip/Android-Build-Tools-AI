@@ -1,4 +1,4 @@
-# Contratos y tabla de control · speed-13
+# Contratos y tabla de control · speed-14
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m; se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-10` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m, afinada a 2,5 m junto a las calles (`afinar`, `nf` en la celda); se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-11` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -84,3 +84,7 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Puentes (`provincia.py`): se parten las calles que cruzan un río o pasan sobre otra sin puente en el mapa; las pasadas de gálibo se repiten hasta que todos los cruces lo tienen; `revisar()` escribe en el registro los que queden mal. Los cauces se excavan. Claves de celda nuevas: `pp` [tipo 0 talud de tren, 1 puente de tren, 2 pasarela; cotas; cuatro esquinas] y `es` escaleras o torre de una pasarela.
 - Sombras (`rendering/sombras.gd`): lo que proyecta sombra lleva una copia en la capa 11; una cámara ortogonal la dibuja en un mapa de 1024 px solo cuando el jugador avanza 26 m o el sol se mueve. Las demás cámaras excluyen esa capa. Los coches usan `sombra_coche.gdshader`, su malla aplastada sobre el suelo.
 - Edificios con modelo propio (`hitos`, id `x_*`): Atarazanas, Ayuntamiento, el cubo del Pompidou, Teatro Romano y Colomares, versiones simplificadas en `herramientas/modelos/hitos`, estiradas a la planta del mapa.
+- Mapa (speed-14): calzada y acera llanas de lado a lado (`afinar`). Señales `se` = [tipo, x, z, giro, valor, escala]; del 10 en adelante la ficha del atlas es tipo + 9. Paneles de dirección `pn` = [clase, x, z, giro, medio ancho, líneas…]: 0 lateral, 1 salida, 2 pórtico, 3 kilómetro, 4 carretera. Comercios `ti` = [edificio, pared, hueco, rótulo] (`herramientas/geo/rotulos.txt`).
+- Final del mapa: la cabecera de cada `.mlg` lleva `fr`, por dónde salen sus calles y a qué zona; `gameplay/limite.gd` pone una valla con cartel si esa zona no está descargada.
+- Policía: papeles `corta`, `detras`, `lado` y `control` (`_repartir`, `_cercar`, `_montar_control`). No buscan el choque y empujan la cuarta parte.
+- Cruces: por debajo de 60 km/h y girando, el bordillo de la esquina no es pared (`acera.gd`, `_hay_cruce`).

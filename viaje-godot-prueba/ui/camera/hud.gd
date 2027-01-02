@@ -315,7 +315,7 @@ func _dibujar_fijo() -> void:
 	var x := _seguro.position.x
 	var y := _seguro.position.y + 200
 	if calle != "":
-		_texto(Vector2(x + 4, y), calle.left(26), 15, Color(1, 1, 1, 0.9), false)
+		_texto(Vector2(x + 4, y), calle.left(46), 15 if calle.length() < 27 else 12, Color(1, 1, 1, 0.9), false)
 	if limite > 0:
 		var c := mapa.centro + Vector2(80, 70)
 		_donde.draw_circle(c, 17, Color(0.95, 0.95, 0.95))
