@@ -290,7 +290,7 @@ func _physics_process(dt: float) -> void:
 		Partida.ganar(premio, "Huida", 12 * (1 + int(_persecucion / 30.0)))
 		escapado.emit(premio)
 		return
-	_preso = _preso + dt if cerca < 9.5 and coche.v.length() < 3.0 else maxf(0.0, _preso - dt)
+	_preso = _preso + dt if cerca < 11.0 and coche.v.length() < 3.0 else maxf(0.0, _preso - dt)
 	if _preso > 2.6:
 		var multa := mini(Partida.dinero, clampi(int(Partida.dinero * 0.04), 150, 1500) * nivel)
 		retirar()
