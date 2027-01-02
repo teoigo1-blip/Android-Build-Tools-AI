@@ -56,6 +56,19 @@ static func leer(b: PackedByteArray) -> Dictionary:
 		h[k] = x
 	d["h"] = h
 	var o := 441
+	var nf := int(d.get("nf", 0))
+	if nf > 0:
+		# cuadros de 2,5 m: número de cuadro y 25 diferencias de altura, un plano por nudo
+		var f := PackedInt32Array()
+		f.resize(nf * 26)
+		for e in 26:
+			var s := 0
+			for k in nf:
+				var x := w[o + k] | w[o + k + n] << 8
+				s += x - 65536 if x > 32767 else x
+				f[k * 26 + e] = s
+			o += nf
+		d["f"] = f
 	for g: Array in d["g"]:
 		var nv := int(g[1])
 		var nt := int(g[2])
@@ -101,7 +114,28 @@ static func luz(tex: PackedByteArray, x: float, z: float) -> float:
 static func azar(n: int) -> float:
 	return float(hash(n) % 10007) / 10007.0
 
-# Altura sobre la malla de 10 m, con la diagonal de (0,0) a (1,1): la misma con la que se cortó la calzada.
+# Alturas de la celda: 441 nudos de 10 m, 400 índices (dónde empieza el cuadro fino, o -1) y 25 nudos de 2,5 m por cuadro fino.
+static func relieve(d: Dictionary) -> PackedFloat32Array:
+	var h := PackedFloat32Array()
+	var f: PackedInt32Array = d.get("f", PackedInt32Array())
+	h.resize(841 + f.size() / 26 * 25)
+	for k in 441:
+		h[k] = d["h"][k] * 0.01
+	for k in 400:
+		h[441 + k] = -1.0
+	for b in f.size() / 26:
+		var q := f[b * 26]
+		var k := q / 20 * 21 + q % 20
+		var o := 841 + b * 25
+		for e in 25:
+			var u := (e % 5) * 0.25
+			var w := (e / 5) * 0.25
+			var y := h[k] + (h[k + 1] - h[k]) * u + (h[k + 22] - h[k + 1]) * w if u >= w else h[k] + (h[k + 22] - h[k + 21]) * u + (h[k + 21] - h[k]) * w
+			h[o + e] = y + f[b * 26 + 1 + e] * 0.01
+		h[441 + q] = o
+	return h
+
+# Altura sobre la malla, con la diagonal de (0,0) a (1,1): la misma con la que se cortó la calzada.
 static func altura(h: PackedFloat32Array, x: float, z: float) -> float:
 	var u := clampf(x / G, 0.0, 19.9999)
 	var w := clampf(z / G, 0.0, 19.9999)
@@ -110,17 +144,44 @@ static func altura(h: PackedFloat32Array, x: float, z: float) -> float:
 	u -= i
 	w -= j
 	var k := j * 21 + i
+	var f := int(h[441 + j * 20 + i])
+	if f > 0:
+		u *= 4.0
+		w *= 4.0
+		i = int(u)
+		j = int(w)
+		u -= i
+		w -= j
+		k = f + j * 5 + i
+		if u >= w:
+			return h[k] + (h[k + 1] - h[k]) * u + (h[k + 6] - h[k + 1]) * w
+		return h[k] + (h[k + 6] - h[k + 5]) * u + (h[k + 5] - h[k]) * w
 	if u >= w:
 		return h[k] + (h[k + 1] - h[k]) * u + (h[k + 22] - h[k + 1]) * w
 	return h[k] + (h[k + 22] - h[k + 21]) * u + (h[k + 21] - h[k]) * w
 
 # Parte un segmento por las aristas de la malla para que siga el terreno sin hundirse ni flotar.
-static func partir(a: Vector2, b: Vector2) -> PackedVector2Array:
+static func partir(a: Vector2, b: Vector2, h: PackedFloat32Array) -> PackedVector2Array:
+	var r := _cortar(a, b, G)
+	if h.size() == 841:
+		return r
+	var t := PackedVector2Array([r[0]])
+	for k in r.size() - 1:
+		var m := (r[k] + r[k + 1]) / 2.0
+		if h[441 + clampi(int(m.y / G), 0, 19) * 20 + clampi(int(m.x / G), 0, 19)] > 0.0:
+			var c := _cortar(r[k], r[k + 1], G / 4.0)
+			for q in range(1, c.size()):
+				t.push_back(c[q])
+		else:
+			t.push_back(r[k + 1])
+	return t
+
+static func _cortar(a: Vector2, b: Vector2, paso: float) -> PackedVector2Array:
 	var t := [0.0, 1.0]
 	var g := b - a
 	for eje in 3:
-		var p: float = [a.x, a.y, a.x - a.y][eje] / G
-		var q: float = [b.x, b.y, b.x - b.y][eje] / G
+		var p: float = [a.x, a.y, a.x - a.y][eje] / paso
+		var q: float = [b.x, b.y, b.x - b.y][eje] / paso
 		if absf(q - p) < 0.0001:
 			continue
 		for k in range(ceili(minf(p, q) + 0.001), floori(maxf(p, q) - 0.001) + 1):
@@ -141,9 +202,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	if d.is_empty():
 		return {}
 	var tex: PackedByteArray = d["tex"]
-	var h := PackedFloat32Array()
-	for q in d["h"]:
-		h.push_back(q * 0.01)
+	var h := relieve(d)
 	var suelo := Lote.new()
 	var via := Lote.new()
 	var muro := Lote.new()
@@ -169,6 +228,21 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		for i in 20:
 			var k := j * 21 + i
 			var t := (j * 20 + i) * 2
+			var fino := int(h[441 + j * 20 + i])
+			if fino > 0:
+				var b0 := suelo.v.size()
+				for e in 25:
+					var x := i * G + (e % 5) * 2.5
+					var z := j * G + (e / 5) * 2.5
+					suelo.punto(Vector3(x, h[fino + e] - 0.05, z), _normal(nor, x, z, h), TIERRA)
+				t = 800 + (fino - 841) / 25 * 32
+				for e in 16:
+					var q := b0 + e / 4 * 5 + e % 4
+					if not huecos.has(t + e * 2):
+						suelo.i.append_array([q, q + 1, q + 6])
+					if not huecos.has(t + e * 2 + 1):
+						suelo.i.append_array([q, q + 6, q + 5])
+				continue
 			if not huecos.has(t):
 				suelo.i.append_array([k, k + 1, k + 22])
 			if not huecos.has(t + 1):
@@ -178,17 +252,17 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var xr: Array = d["xr"][0]
 		var xb := suelo.v.size()
 		for k in range(0, xr.size(), 2):
-			suelo.punto(Vector3(xr[k], altura(h, xr[k], xr[k + 1]) - 0.05, xr[k + 1]), _normal(nor, xr[k], xr[k + 1]), TIERRA)
+			suelo.punto(Vector3(xr[k], altura(h, xr[k], xr[k + 1]) - 0.05, xr[k + 1]), _normal(nor, xr[k], xr[k + 1], h), TIERRA)
 		suelo.tapa(d["xr"][1], xb)
 	# aceras y bordillos
 	var p: PackedFloat32Array = d.get("av", PackedFloat32Array())
 	var base := suelo.v.size()
 	for k in range(0, p.size(), 2):
-		suelo.punto(Vector3(p[k], altura(h, p[k], p[k + 1]) + 0.14, p[k + 1]), _normal(nor, p[k], p[k + 1]), ACERA)
+		suelo.punto(Vector3(p[k], altura(h, p[k], p[k + 1]) + 0.14, p[k + 1]), _normal(nor, p[k], p[k + 1], h), ACERA)
 	suelo.tapa(d.get("ai", []), base)
 	for l in d.get("bo", []):
 		for k in range(0, l.size() - 2, 2):
-			var c := partir(Vector2(l[k], l[k + 1]), Vector2(l[k + 2], l[k + 3]))
+			var c := partir(Vector2(l[k], l[k + 1]), Vector2(l[k + 2], l[k + 3]), h)
 			for q in c.size() - 1:
 				var a := Vector3(c[q].x, altura(h, c[q].x, c[q].y) + 0.14, c[q].y)
 				var b := Vector3(c[q + 1].x, altura(h, c[q + 1].x, c[q + 1].y) + 0.14, c[q + 1].y)
@@ -200,13 +274,13 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var pts: PackedFloat32Array = q[1]
 		var ini := suelo.v.size()
 		for k in range(0, pts.size(), 2):
-			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]), pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
+			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]), pts[k + 1]), _normal(nor, pts[k], pts[k + 1], h), col)
 		suelo.tapa(q[2], ini)
 	suelo.caras(piso)
 	# calzada a nivel
 	p = d.get("v", PackedFloat32Array())
 	for k in range(0, p.size(), 2):
-		via.punto(Vector3(p[k], altura(h, p[k], p[k + 1]), p[k + 1]), _normal(nor, p[k], p[k + 1]), Color(0, 0, 0))
+		via.punto(Vector3(p[k], altura(h, p[k], p[k + 1]), p[k + 1]), _normal(nor, p[k], p[k + 1], h), Color(0, 0, 0))
 	via.tapa(d.get("i", []), 0)
 	# tableros: 0 talud, 1 puente, 2 túnel o trinchera
 	for e in d.get("e", []):
@@ -266,7 +340,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			var c := PackedVector2Array([Vector2(m[k], m[k + 1]), Vector2(m[k + 3], m[k + 4])])
 			var propia: bool = m[k + 2] > -9000.0
 			if not propia:
-				c = partir(c[0], c[1])
+				c = partir(c[0], c[1], h)
 			for q in c.size() - 1:
 				var a := Vector3(c[q].x, m[k + 2] if propia else altura(h, c[q].x, c[q].y), c[q].y)
 				var b := Vector3(c[q + 1].x, m[k + 5] if propia else altura(h, c[q + 1].x, c[q + 1].y), c[q + 1].y)
@@ -287,7 +361,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			var c := PackedVector2Array([Vector2(m[k], m[k + 1]), Vector2(m[k + 3], m[k + 4])])
 			var propia: bool = m[k + 2] > -9000.0
 			if not propia:
-				c = partir(c[0], c[1])
+				c = partir(c[0], c[1], h)
 			for q in c.size() - 1:
 				var a := Vector3(c[q].x, m[k + 2] if propia else altura(h, c[q].x, c[q].y), c[q].y)
 				var b := Vector3(c[q + 1].x, m[k + 5] if propia else altura(h, c[q + 1].x, c[q + 1].y), c[q + 1].y)
@@ -308,7 +382,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var pts: PackedFloat32Array = q[1]
 		var ini := suelo.v.size()
 		for k in range(0, pts.size(), 2):
-			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.005, pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col)
+			suelo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.005, pts[k + 1]), _normal(nor, pts[k], pts[k + 1], h), col)
 		suelo.tapa(q[2], ini)
 	for q in d.get("pi", []):
 		_piscina(detalle, h, q)
@@ -345,7 +419,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		var ini := campo.v.size()
 		for k in range(0, pts.size(), 2):
 			var r := Vector2(pts[k] - q[0], pts[k + 1] - q[1])
-			campo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.05, pts[k + 1]), _normal(nor, pts[k], pts[k + 1]), col, semi)
+			campo.punto(Vector3(pts[k], altura(h, pts[k], pts[k + 1]) + 0.05, pts[k + 1]), _normal(nor, pts[k], pts[k + 1], h), col, semi)
 			campo.uv[-1] = Vector2(r.dot(u), r.dot(Vector2(-u.y, u.x)))
 		campo.tapa(q[9], ini)
 	var porterias := []
@@ -634,7 +708,7 @@ static func _lineal(l: Lote, h: PackedFloat32Array, m: Array) -> void:
 		if largo < 0.2:
 			continue
 		# tramos cortos para seguir el terreno
-		var n := maxi(1, ceili(largo / (10.0 if tipo == 3 else 8.0)))
+		var n := maxi(1, ceili(largo / (4.0 if h.size() > 841 else 10.0 if tipo == 3 else 8.0)))
 		var g := Vector3(b.x - a.x, 0, b.z - a.z) / largo
 		var o := Vector3(-g.z, 0, g.x)
 		for q in n:
@@ -688,7 +762,13 @@ static func _tronco(p: PackedVector3Array, x: float, y0: float, z: float, r: flo
 		var b: Vector3 = e[(k + 1) % 4]
 		p.append_array([a, b, b + y, a, b + y, a + y])
 
-static func _normal(nor: PackedVector3Array, x: float, z: float) -> Vector3:
+static func _normal(nor: PackedVector3Array, x: float, z: float, h: PackedFloat32Array) -> Vector3:
+	if h[441 + clampi(int(z / G), 0, 19) * 20 + clampi(int(x / G), 0, 19)] > 0.0:
+		var x0 := maxf(x - 1.2, 0.0)
+		var x1 := minf(x + 1.2, L)
+		var z0 := maxf(z - 1.2, 0.0)
+		var z1 := minf(z + 1.2, L)
+		return Vector3((altura(h, x0, z) - altura(h, x1, z)) / (x1 - x0), 1.0, (altura(h, x, z0) - altura(h, x, z1)) / (z1 - z0)).normalized()
 	return nor[clampi(int(z / G + 0.5), 0, 20) * 21 + clampi(int(x / G + 0.5), 0, 20)]
 
 # Cinta de pintura pegada al terreno (o a su tablero). Devuelve la distancia acumulada.
@@ -696,7 +776,7 @@ static func _raya(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, m: 
 	var c := PackedVector2Array([Vector2(m[k], m[k + 1]), Vector2(m[k + 3], m[k + 4])])
 	var propia: bool = m[k + 2] > -9000.0
 	if not propia:
-		c = partir(c[0], c[1])
+		c = partir(c[0], c[1], h)
 	for q in c.size() - 1:
 		var g := c[q + 1] - c[q]
 		var largo := g.length()
@@ -708,7 +788,7 @@ static func _raya(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, m: 
 		for w in 4:
 			var y: float = (m[k + 2] if w < 2 else m[k + 5]) if propia else altura(h, e[w].x, e[w].y)
 			v.append(Vector3(e[w].x, y + 0.022, e[w].y))
-		via.cuadro(v[0], v[1], v[2], v[3], Vector3.UP if propia else _normal(nor, c[q].x, c[q].y), col, Vector2(-1, s), Vector2(1, s), Vector2(1, s + largo), Vector2(-1, s + largo))
+		via.cuadro(v[0], v[1], v[2], v[3], Vector3.UP if propia else _normal(nor, c[q].x, c[q].y, h), col, Vector2(-1, s), Vector2(1, s), Vector2(1, s + largo), Vector2(-1, s + largo))
 		s += largo
 	return s
 
@@ -730,7 +810,7 @@ static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, 
 			v.append(Vector3(w.x, altura(h, w.x, w.y) + 0.024, w.y))
 		var v0 := 1.0 - k / 4.0
 		var v1 := 1.0 - (k + 1) / 4.0
-		via.cuadro(v[0], v[1], v[2], v[3], _normal(nor, o.x, o.y), col, Vector2(t / 8.0, v0), Vector2((t + 1) / 8.0, v0), Vector2((t + 1) / 8.0, v1), Vector2(t / 8.0, v1))
+		via.cuadro(v[0], v[1], v[2], v[3], _normal(nor, o.x, o.y, h), col, Vector2(t / 8.0, v0), Vector2((t + 1) / 8.0, v0), Vector2((t + 1) / 8.0, v1), Vector2(t / 8.0, v1))
 
 # Túnel: paredes, techo y una tira de luz. Donde el terreno aún no lo cubre es una trinchera abierta.
 static func _tunel(suelo: Lote, pared: PackedVector3Array, piso: PackedVector3Array, a: Vector3, b: Vector3, a2: Vector3, b2: Vector3, ta: float, tb: float, h: PackedFloat32Array, cruza := false, sin_pared := 0) -> void:

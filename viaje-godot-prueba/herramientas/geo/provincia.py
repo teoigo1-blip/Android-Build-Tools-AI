@@ -2,7 +2,7 @@
 
 Uso: python provincia.py datos.pkl salida/ [zona]
 Coordenadas: metros, x = este, z = sur, origen en la Alameda de Málaga; y = metros sobre el mar.
-Todo lo que toca el suelo sigue una malla de alturas H de 10 m adaptada a las calles; los puentes y túneles llevan altura propia.
+Todo lo que toca el suelo sigue una malla de alturas de 10 m, con cuadros de 2,5 m donde hace falta para que la calzada vaya llana de lado a lado; los puentes y túneles llevan altura propia.
 """
 import hashlib, heapq, json, math, os, pickle, random, struct, sys, time, zlib
 from collections import defaultdict
@@ -21,6 +21,7 @@ LAT0, LON0 = 36.7180, -4.4215
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 110540
 CELDA, TEX, G = 200.0, 128, 10.0            # celda, textura y paso de la malla de alturas
 NG = int(CELDA / G)
+SUB = 4                                     # junto a las calles, cada cuadro de 10 m se parte en 4 x 4 (2,5 m)
 TESELA = 10                                 # celdas por lado en cada tarea
 MARGEN = 70.0
 VEL = {0: 100, 1: 60, 2: 80, 3: 60, 4: 50, 5: 30, 6: 20, 7: 20, 8: 30}
@@ -1262,6 +1263,8 @@ def trocear(p):
 def empaquetar(d):
     """Saca del JSON lo que más pesa (alturas y mallas) y lo deja en enteros de 16 bits con diferencias, un plano por byte."""
     d = dict(d); sal_ = []; g = []; h = np.array(d.pop("h"), "i8").reshape(NG + 1, NG + 1); e = h.copy(); e[1:, 1:] = h[1:, 1:] - h[1:, :-1] - h[:-1, 1:] + h[:-1, :-1]; e[0, 1:] = h[0, 1:] - h[0, :-1]; e[1:, 0] = h[1:, 0] - h[:-1, 0]; e[0, 0] = 0; sal_.append(e.ravel())
+    if "f" in d:
+        q_, f_ = d.pop("f"); d["nf"] = len(q_); sal_ += [np.diff(np.array(q_, "i8"), prepend=0)] + [np.diff(np.array(w_, "i8"), prepend=0) for w_ in f_]
     for clave_, v, ix in [("v", d.pop("v", None), d.pop("i", None)), ("av", d.pop("av", None), d.pop("ai", None))] + [("fi%d" % q[0], q[1], q[2]) for q in d.pop("fi", [])] + [("fr%d" % q[0], q[1], q[2]) for q in d.pop("fr", [])]:
         if not v or not ix:
             continue
@@ -1271,6 +1274,83 @@ def empaquetar(d):
     if np.abs(w).max() > 32767:
         raise ValueError("fuera de 16 bits")
     w = np.frombuffer(w.astype("<i2").tobytes(), "u1").reshape(-1, 2); d["h0"] = int(h[0, 0]); d["g"] = g; return json.dumps(d, separators=(",", ":")).encode(), w[:, 0].tobytes() + w[:, 1].tobytes()
+
+
+def en_fino(H, n):
+    """La malla de 10 m leída en los nudos de 2,5 m, con la misma diagonal que el juego."""
+    nf = (n - 1) * SUB + 1; K = np.arange(nf); q = np.minimum(K // SUB, n - 2); t = (K - q * SUB) / SUB; j, i = np.meshgrid(q, q, indexing="ij"); w, u = np.meshgrid(t, t, indexing="ij")
+    a, b, c, d = H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]; return np.where(u >= w, a + (b - a) * u + (d - b) * w, a + (d - c) * u + (c - a) * w)
+
+
+def afinar(H, gx, gz, n, idx, moja, amplia, cerca):
+    """Terreno a 2,5 m junto a las calles: la calzada y su acera van llanas de lado a lado a la cota de su eje, con ribazos a los lados.
+    Dos calles a distinta altura (las dos orillas de un arroyo) ya no se tuercen la una a la otra. Devuelve H, la malla fina y qué cuadros la usan."""
+    g2 = G / SUB; nf = (n - 1) * SUB + 1; fx = gx[0] + np.arange(nf) * g2; fz = gz[0] + np.arange(nf) * g2; B = en_fino(H, n); R = 15.0
+    num, den, emin, epav = np.zeros((nf, nf)), np.zeros((nf, nf)), np.full((nf, nf), 99.0), np.full((nf, nf), 99.0)
+    lado_ = lambda a, b, o: (max(0, int(math.ceil((a - o) / g2))), min(nf, int(math.floor((b - o) / g2)) + 1))
+    for i in idx:
+        v = vias[i]
+        if not v["apoya"]:
+            continue
+        p = np.array(v["p"]); z = v["z"] + np.minimum(v["s"], 1.0); m = v["a"] / 2; i0, i1 = lado_(p[:, 0].min() - m - R, p[:, 0].max() + m + R, gx[0]); j0, j1 = lado_(p[:, 1].min() - m - R, p[:, 1].max() + m + R, gz[0])
+        if i1 <= i0 or j1 <= j0:
+            continue
+        D_, Z_ = np.full((j1 - j0, i1 - i0), 1e9), np.zeros((j1 - j0, i1 - i0))
+        for k in range(len(p) - 1):
+            (ax, az), (bx, bz) = p[k], p[k + 1]; a0, a1 = lado_(min(ax, bx) - m - R, max(ax, bx) + m + R, gx[0]); b0, b1 = lado_(min(az, bz) - m - R, max(az, bz) + m + R, gz[0])
+            if a1 <= a0 or b1 <= b0:
+                continue
+            dx, dz = bx - ax, bz - az; X_, W_ = fx[a0:a1][None, :] - ax, fz[b0:b1][:, None] - az; t = np.clip((X_ * dx + W_ * dz) / max(dx * dx + dz * dz, 1e-9), 0, 1); d = np.hypot(X_ - t * dx, W_ - t * dz)
+            sl = (slice(b0 - j0, b1 - j0), slice(a0 - i0, a1 - i0)); me = d < D_[sl]; D_[sl] = np.where(me, d, D_[sl]); Z_[sl] = np.where(me, z[k] + (z[k + 1] - z[k]) * t, Z_[sl])
+        e = D_ - m; pr = .6 ** v["k"] * (.1 if v["k"] > 6 else 1.0); w = np.where(e > 0, 1 / (np.maximum(e, 0) + .35) ** 4, 66.6 * (3 - 2 * np.clip(D_ / m, 0, 1)) ** 4) * pr; w = np.where(e < R, w, 0)
+        sl = (slice(j0, j1), slice(i0, i1)); num[sl] += w * Z_; den[sl] += w; emin[sl] = np.minimum(emin[sl], e + (1.8 if v["k"] == 8 else 0))
+        if v["k"] < 8:
+            epav[sl] = np.minimum(epav[sl], e)
+    hay = den > 0; T = np.where(hay, num / np.maximum(den, 1e-30), B)
+    # en los cruces, las rasantes se funden
+    cru = [(XY[q][0], XY[q][1], radio[q] + 5) for q in {q for i in idx for q in vias[i]["i"]} if grado[q] > 2 and apoyado[q]]; M = np.zeros((nf, nf), bool)
+    for x, z, rr in cru:
+        i0, i1 = lado_(x - rr, x + rr, gx[0]); j0, j1 = lado_(z - rr, z + rr, gz[0])
+        if i1 > i0 and j1 > j0:
+            M[j0:j1, i0:i1] |= np.hypot(fx[i0:i1][None, :] - x, fz[j0:j1][:, None] - z) < rr
+    fir = (hay & (emin < 3.7)).astype(float)
+    for _ in range(3):
+        c_ = ndimage.uniform_filter(fir, 3); S = ndimage.uniform_filter(T * fir, 3) / np.maximum(c_, 1e-9); T = np.where(M & (fir > 0) & (np.abs(S - T) < .7), S, T)
+    FX, FZ = np.meshgrid(fx, fz); rit = np.where(np.hypot(FX - TAJO[0], FZ - TAJO[1]) < 230, 5.0, .8); lim = np.maximum(emin - 3.6, 0) * rit
+    f = np.clip((emin - 11) / 4, 0, 1); F = np.where(hay & (emin < R), (T + np.clip(B - T, -lim, lim * 1.25)) * (1 - f) + B * f, B); tol = np.where(emin <= 3.7, np.where(epav <= 3.7, .07, .2), np.where(emin <= 9, .5, 1.4)); tol = np.where(ndimage.minimum_filter(emin, 33) < 40, tol, 1e9)
+
+    def dentro_de(g, mar):
+        x0, z0, x1, z1 = g.bounds; i0, i1 = lado_(x0 - mar, x1 + mar, gx[0]); j0, j1 = lado_(z0 - mar, z1 + mar, gz[0]); return (slice(j0, j1), slice(i0, i1)) if i1 > i0 and j1 > j0 else None
+    # campos y piscinas llanos
+    for i in ARB_F.query(amplia):
+        c_ = CAMPOS[i]; g = ROSA["g"] if c_["est"] else c_["q"]; sl = dentro_de(g, 9)
+        if sl:
+            d = np.maximum(shapely.distance(g, shapely.points(FX[sl], FZ[sl])) - 2.0, 0); F[sl] = np.where(emin[sl] > 3.6, c_["y"] + np.clip(F[sl] - c_["y"], -d * .8, d * .8), F[sl]); tol[sl] = np.where(d <= 0, np.minimum(tol[sl], .12), np.minimum(tol[sl], .5))
+    for i in ARB_PI.query(amplia):
+        g = PISC[i]; sl = dentro_de(g, 5)
+        if sl and cerca(g.centroid.x, g.centroid.y):
+            d = np.maximum(shapely.distance(g, shapely.points(FX[sl], FZ[sl])) - 1.9, 0); q = F[sl][d <= 0]
+            if len(q) and np.ptp(q) > .25 and emin[sl].min() > 0:
+                y = float(np.median(q)); F[sl] = np.where(emin[sl] > 3.6, y + np.clip(F[sl] - y, -d * .9, d * .9), F[sl]); tol[sl] = np.where(d <= 0, np.minimum(tol[sl], .12), np.minimum(tol[sl], .5))
+    # el agua, a su nivel hasta la misma orilla; el mar, a cero
+    if moja.any():
+        _, (jj, ii) = ndimage.distance_transform_edt(~moja, return_indices=True); lej = np.hypot(jj - np.arange(n)[:, None], ii - np.arange(n)[None, :]) > 2; N_ = en_fino(np.where(lej, H - .8, H[jj, ii]), n)
+        for i in ARB_AG.query(amplia):
+            g = AGUA_P[i]; sl = dentro_de(g, 0)
+            if sl:
+                shapely.prepare(g); d = shapely.contains_xy(g, FX[sl], FZ[sl]) & (emin[sl] > 2.6); F[sl] = np.where(d, np.minimum(F[sl], N_[sl]), F[sl]); tol[sl] = np.where(d & (tol[sl] < 1e8), np.minimum(tol[sl], .6), tol[sl])
+    for i in ARB_K["w"].query(amplia):
+        g = capas["w"][i]
+        if g.area > 4e5:
+            sl = dentro_de(g, 0)
+            if sl:
+                F[sl] = np.where(shapely.contains_xy(g, FX[sl], FZ[sl]) & (emin[sl] > 2.6) & (F[sl] < 1.5), 0.0, F[sl])
+    F = np.round(F, 2); H = F[::SUB, ::SUB].copy(); L = en_fino(H, n); ra = np.abs(F - L) / tol; qm = np.zeros((n - 1, n - 1))
+    for a in range(SUB + 1):
+        for b in range(SUB + 1):
+            qm = np.maximum(qm, ra[a:a + (n - 1) * SUB:SUB, b:b + (n - 1) * SUB:SUB])
+    fq = qm > 1; K = np.arange(nf); q1, q0 = np.minimum(K // SUB, n - 2), np.maximum(K - 1, 0) // SUB
+    libre_ = fq[np.ix_(q1, q1)] & fq[np.ix_(q1, q0)] & fq[np.ix_(q0, q1)] & fq[np.ix_(q0, q0)]; return H, np.where(libre_, F, L), fq, libre_
 
 
 def tesela(tij):
@@ -1332,45 +1412,18 @@ def tesela(tij):
         moja |= shapely.contains_xy(AGUA_P[i], X, Z)
     if moja.any():
         mn_ = ndimage.minimum_filter(np.where(moja, H, 1e6), size=5); pe_ = ndimage.uniform_filter(moja.astype(float), size=7); H = np.where(moja, ndimage.uniform_filter(np.where(moja, mn_, 0.0), size=7) / np.maximum(pe_, 1e-6), H)
-    # la malla es de 10 m: se ajusta hasta que pasa por la rasante de cada calle apoyada (eje y los dos bordes)
-    if idx:
-        sx, sz, sy, sw_, si_ = [], [], [], [], []
-        for i in idx:
-            v = vias[i]
-            if not v["apoya"]:
-                continue
-            l = ACU[i]; s = np.arange(0, l[-1] + 2, 4.0).clip(0, l[-1]); q_ = np.array(v["p"]); x_, z_ = np.interp(s, l, q_[:, 0]), np.interp(s, l, q_[:, 1]); y_ = np.interp(s, l, v["z"]); tx, tz = np.gradient(x_) if len(s) > 1 else np.ones(1), np.gradient(z_) if len(s) > 1 else np.zeros(1); d_ = np.hypot(tx, tz) + 1e-9
-            # lo que sube a un puente lleva su propio talud: ahí el terreno queda a su aire
-            pe_ = np.where(np.interp(s, l, v["s"]) < .05, 1.0 if v["k"] < 6 else .35 if v["k"] == 6 else .08, 1e-4)
-            for c_ in (-1, 0, 1):
-                sx.append(x_ - tz / d_ * c_ * v["a"] / 2); sz.append(z_ + tx / d_ * c_ * v["a"] / 2); sy.append(y_); sw_.append(pe_.copy()); si_.append(np.full(len(s), i))
-        if sx:
-            sx, sz, sy, sw_, si_ = (np.concatenate(u) for u in (sx, sz, sy, sw_, si_))
-            # dos calzadas pegadas a distinta altura: el terreno sigue a la baja y la alta lleva talud propio
-            K_ = cKDTree(np.column_stack([sx, sz])); nud_ = {i: set(vias[i]["i"]) for i in set(si_.tolist())}
-            par_ = K_.query_pairs(13.0, output_type="ndarray"); par_ = par_[(np.abs(sy[par_[:, 0]] - sy[par_[:, 1]]) > .7) & (si_[par_[:, 0]] != si_[par_[:, 1]])]
-            for a_, b_ in par_.tolist():
-                if not nud_[si_[a_]] & nud_[si_[b_]]:
-                    alta = a_ if sy[a_] > sy[b_] else b_
-                    if sw_[b_ if alta == a_ else a_] > .2 or sw_[alta] < .2:
-                        sw_[alta] = 1e-4
-            u = (sx - gx[0]) / G; w = (sz - gz[0]) / G; ok_ = (u > 0) & (w > 0) & (u < n - 1.001) & (w < n - 1.001); u, w, sy, sw_ = u[ok_], w[ok_], sy[ok_], sw_[ok_]
-            i_, j_ = u.astype(int), w.astype(int); u -= i_; w -= j_; baja_ = u >= w
-            # los tres vértices del triángulo y sus pesos, con la misma diagonal que el juego
-            na = j_ * n + i_; nd = (j_ + 1) * n + i_ + 1; nm = np.where(baja_, j_ * n + i_ + 1, (j_ + 1) * n + i_); ba = np.where(baja_, 1 - u, 1 - w); bd = np.where(baja_, w, u); bm = 1 - ba - bd; F_ = H.ravel().copy(); seco_ = ~moja.ravel()
-            for _ in range(25):
-                r = sy - (F_[na] * ba + F_[nm] * bm + F_[nd] * bd); nu, de_ = np.zeros(n * n), np.zeros(n * n)
-                for q_, b_ in ((na, ba), (nm, bm), (nd, bd)):
-                    np.add.at(nu, q_, sw_ * b_ * r); np.add.at(de_, q_, sw_ * b_)
-                F_ += np.where((de_ > 1e-6) & seco_, nu / np.maximum(de_, .02), 0) * 1.15
-            H = F_.reshape(H.shape)
     H[agua & (H < 1.5)] = 0.0
     if not idx and H.max() <= 0.01:
         return [], None
+    emin_ = e.min(1).reshape(H.shape) if idx else np.full_like(H, 1e9)
+    H, HF, FQ, LIB = afinar(H, gx, gz, n, idx, moja, amplia, lambda x, z: emin_[int(np.clip((z - gz[0]) / G, 0, n - 1)), int(np.clip((x - gx[0]) / G, 0, n - 1))] < 75)
 
     def alt(x, z):
         """Altura exacta sobre la malla triangulada (diagonal de (0,0) a (1,1)). Igual que en el juego."""
         u, w = (x - gx[0]) / G, (z - gz[0]) / G; i, j = int(min(max(u, 0), n - 2)), int(min(max(w, 0), n - 2)); u -= i; w -= j
+        if FQ[j, i]:
+            u = min(max(u, 0), 1) * SUB; w = min(max(w, 0), 1) * SUB; i2, j2 = min(int(u), SUB - 1), min(int(w), SUB - 1); u -= i2; w -= j2; i2 += i * SUB; j2 += j * SUB; a, b, c, d_ = HF[j2, i2], HF[j2, i2 + 1], HF[j2 + 1, i2], HF[j2 + 1, i2 + 1]
+            return a + (b - a) * u + (d_ - b) * w if u >= w else a + (d_ - c) * u + (c - a) * w
         a, b, c, d_ = H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]
         return a + (b - a) * u + (d_ - b) * w if u >= w else a + (d_ - c) * u + (c - a) * w
 
@@ -2208,13 +2261,22 @@ def tesela(tij):
     for j in range(NG):
         for i in range(NG):
             a, b = i * G, j * G; tri += [[(a, b), (a + G, b), (a + G, b + G)], [(a, b), (a + G, b + G), (a, b + G)]]
-    TRI = np.array(tri)
+    TRI = np.array(tri, float); TRF = (TRI.reshape(NG, NG, 2, 3, 2)[:SUB, :SUB] / SUB).reshape(-1, 3, 2); tc = {}
+
+    def triangulos(r):
+        """Triángulos de una celda con su número: 0..799 los de 10 m y 800 + 32 b + k los del cuadro fino b."""
+        if r not in tc:
+            i0, j0 = round((r[0] - gx[0]) / G), round((r[1] - gz[0]) / G); fq = FQ[j0:j0 + NG, i0:i0 + NG].ravel(); q = np.nonzero(fq)[0]; gr = np.nonzero(~np.repeat(fq, 2))[0]; t = [TRI[gr]]; d = [gr]
+            if len(q):
+                t.append((TRF[None] + np.stack([q % NG, q // NG], 1)[:, None, None, :] * G).reshape(-1, 3, 2)); d.append(800 + np.arange(len(q) * 2 * SUB * SUB))
+            tc.clear(); tc[r] = (shapely.polygons(np.concatenate(t) + np.array([r[0], r[1]])), np.concatenate(d), q)
+        return tc[r]
 
     def triangular(g, r, dec=2):
         g = recortar(g, *r)
         if g.is_empty:
             return [], []
-        t = shapely.polygons(TRI + np.array([r[0], r[1]])); shapely.prepare(g); v, ix = {}, []
+        t = triangulos(r)[0]; shapely.prepare(g); v, ix = {}, []
         t = t[shapely.intersects(g, t)]; llena = shapely.contains_properly(g, t)
         res = list(t[llena]) + [q for q in shapely.intersection(g, t[~llena])]
         for q in res:
@@ -2284,11 +2346,16 @@ def tesela(tij):
             d["bo"] = [[round(w, 2) for a in l.coords for w in (a[0] - r[0], a[1] - r[1])] for l in lineas(recortar(bord, *r)) if l.length > 0.05] if bord is not None else []
             i0, j0 = round((r[0] - gx[0]) / G), round((r[1] - gz[0]) / G); h = H[j0:j0 + NG + 1, i0:i0 + NG + 1]
             d["h"] = (h * 100).round().astype(int).ravel().tolist()
+            qf = triangulos(r)[2]
+            if len(qf):
+                # cada cuadro fino: 25 alturas como diferencia con la malla de 10 m
+                h_ = en_fino((h * 100).round(), NG + 1); f_ = HF[j0 * SUB:(j0 + NG) * SUB + 1, i0 * SUB:(i0 + NG) * SUB + 1] * 100; l_ = LIB[j0 * SUB:(j0 + NG) * SUB + 1, i0 * SUB:(i0 + NG) * SUB + 1]; dif = np.where(l_, np.rint(f_ - h_), 0).astype(int)
+                d["f"] = [qf.tolist(), [[int(w_) for w_ in dif[(qf // NG) * SUB + a_, (qf % NG) * SUB + b_]] for a_ in range(SUB + 1) for b_ in range(SUB + 1)]]; est_["cuadros_finos"] += len(qf)
             if boca is not None and boca.intersects(q):
-                t = shapely.polygons(TRI + np.array([r[0], r[1]])); d["x"] = np.nonzero(shapely.intersects(boca, t))[0].tolist()
+                t, nt_, _ = triangulos(r); qx_ = np.nonzero(shapely.intersects(boca, t))[0]; d["x"] = nt_[qx_].tolist()
                 # lo que queda de cada triángulo quitado, hasta la pared de la trinchera
                 v_, ix_ = [], []
-                for k_ in d["x"]:
+                for k_ in qx_:
                     g_ = shapely.make_valid(t[k_].difference(boca2))
                     for p_ in poligonos(g_):
                         if p_.area > .05:
