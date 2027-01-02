@@ -73,7 +73,7 @@ func _poner(q: Array) -> Node3D:
 	if not is_nan(y) and absf(y - p.y) < 1.2:
 		p.y = y
 	# el frente (+Z) mira al que llega
-	o.transform = Transform3D(Basis(-w, Vector3.UP, (-w).cross(Vector3.UP)), mundo.a_local(p))
+	o.transform = Transform3D(Basis(w, Vector3.UP, w.cross(Vector3.UP)), mundo.a_local(p))
 	add_child(o)
 	var n := maxi(2, ceili(ancho / 3.0))
 	var mm := MultiMesh.new()
@@ -83,7 +83,7 @@ func _poner(q: Array) -> Node3D:
 	mm.mesh = _malla
 	mm.instance_count = n
 	for k in n:
-		mm.set_instance_transform(k, Transform3D(Basis.IDENTITY.scaled(Vector3(ancho / n / 3.0, 1, 1)), Vector3((k + 0.5) * ancho / n - ancho / 2.0, 0, 0)))
+		mm.set_instance_transform(k, Transform3D(Basis.IDENTITY.scaled(Vector3(-ancho / n / 3.0, 1, -1)), Vector3((k + 0.5) * ancho / n - ancho / 2.0, 0, 0)))
 		mm.set_instance_color(k, Color.WHITE)
 		mm.set_instance_custom_data(k, Color(0.45, 0, 0, 0))
 	var v := MultiMeshInstance3D.new()
@@ -93,7 +93,7 @@ func _poner(q: Array) -> Node3D:
 	var lineas := ["CARRETERA CORTADA", "Fin de la provincia de Málaga"] if str(q[6]) == "" else ["Descarga el mapa de", str(almacen.ficha(q[6]).get("nombre", q[6])), "Menú: MAPA y Descargar"]
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var letra := [0.34, 0.62, 0.26] if lineas.size() == 3 else [0.50, 0.30]
+	var letra := [0.52, 1.0, 0.42] if lineas.size() == 3 else [0.80, 0.48]
 	var an := 2.0
 	var al := 0.35
 	for k in lineas.size():

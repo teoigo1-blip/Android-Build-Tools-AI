@@ -292,7 +292,7 @@ func _cartel(nodo: Node3D, t: Transform3D, nombre: String) -> void:
 		x.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 # Panel de dirección con texto: 0 lateral, 1 salida inmediata, 2 pórtico sobre la calzada, 3 hito kilométrico, 4 carretera.
-const AZUL_VIA := Color(0.010, 0.075, 0.34)
+const AZUL_VIA := Color(0.0, 0.115, 0.42)
 const GRIS_VIA := Color(0.20, 0.20, 0.21)
 static var _mat_panel: StandardMaterial3D
 
@@ -310,7 +310,7 @@ static func _caja(s: SurfaceTool, c: Vector3, t: Vector3, col: Color) -> void:
 func _panel(nodo: Node3D, q: Array) -> void:
 	var clase: int = q[0]
 	var lineas: Array = q[3]
-	var letra: float = [0.42, 0.34, 0.46, 0.20, 0.30][clase]
+	var letra: float = [0.60, 0.50, 0.68, 0.24, 0.42][clase]
 	var o := Node3D.new()
 	o.transform = q[1]
 	nodo.add_child(o)
@@ -352,7 +352,7 @@ func _panel(nodo: Node3D, q: Array) -> void:
 	mi.material_override = _mat_panel
 	e.position = Vector3(x, pie + al / 2.0, 0.06)
 	for w: GeometryInstance3D in [mi, e]:
-		w.visibility_range_end = [330.0, 200.0, 420.0, 90.0, 200.0][clase]
+		w.visibility_range_end = [380.0, 260.0, 460.0, 110.0, 260.0][clase]
 		w.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		o.add_child(w)
 

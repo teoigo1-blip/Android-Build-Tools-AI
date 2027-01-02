@@ -1222,6 +1222,13 @@ def en_via(tipo, i, s, val=0, lado=1, sep=1.9):
     return False
 
 
+def corta_(u, n=30):
+    """Recorta un rótulo por palabras enteras."""
+    if len(u) <= n:
+        return u
+    k = u[:n + 1].rfind(" "); return (u[:k] if k > 8 else u[:n]).rstrip(" -,·")
+
+
 def panel(clase, i, s, lineas_, lado=1, sep=3.4):
     v = vias[i]
     if v["tunel"] or v["puente"] or not lineas_:
@@ -1229,7 +1236,7 @@ def panel(clase, i, s, lineas_, lado=1, sep=3.4):
     q, d = sobre(v, s); y = float(np.interp(s, ACU[i], v["y"])); m = v["a"] / 2
     if float(np.interp(s, ACU[i], v["s"])) > .8:
         return False
-    o = 0.0 if clase == 2 else m + sep; PAN.append((clase, q[0] - d[1] * lado * o, q[1] + d[0] * lado * o, math.atan2(-d[0], -d[1]), y, m, [str(u)[:26] for u in lineas_])); return True
+    o = 0.0 if clase == 2 else m + sep; PAN.append((clase, q[0] - d[1] * lado * o, q[1] + d[0] * lado * o, math.atan2(-d[0], -d[1]), y, m, [corta_(str(u)) for u in lineas_])); return True
 
 
 pob_ = [(n, xz(q), hab, t) for n, t, q, hab in D["lugares"] if hab > 2500 or t != "village"]; KPO = cKDTree(np.array([q for _, q, _, _ in pob_]))
