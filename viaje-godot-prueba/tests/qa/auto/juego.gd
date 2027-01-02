@@ -27,6 +27,8 @@ func _ready() -> void:
 	var solo := OS.get_environment("SOLO")
 	if solo == "" or solo.contains("bordillo"):
 		await bordillos()
+	if solo == "" or solo.contains("limite"):
+		await limite()
 	if solo == "" or solo.contains("giro"):
 		await giros()
 	if solo == "" or solo.contains("acera"):
@@ -1068,3 +1070,52 @@ func paseo() -> void:
 	await pasos(3)
 	ok("paseo: al tocar un pedal conduces tú", not m.paseo.activo and not m.hud.paseo)
 	m.hud._dedos.clear()
+
+# Donde acaba el mapa descargado hay valla: para el coche, no lo deja pillado y se puede dar la vuelta.
+func limite() -> void:
+	var c: CocheArcade = m.coche
+	var al: Almacen = m.almacen
+	var casos := []
+	for id in al.fronteras:
+		for q in al.fronteras[id]:
+			if q[6] != "" and not al.instaladas.has(q[6]) and q[5] > 5.0:
+				casos.append(q)
+	ok("hay salidas hacia zonas sin descargar", casos.size() > 5, str(casos.size()))
+	var paso := 0
+	var salen := 0
+	var con := 0
+	var n := 0
+	for k in range(0, casos.size(), maxi(1, casos.size() / 8)):
+		var q: Array = casos[k]
+		var g := Vector3(q[3], 0, q[4])
+		var p := Vector3(q[0], q[1], q[2])
+		var e: Dictionary = m.grafo.cercana(p - g * 45.0, g, 30.0)
+		if e.is_empty():
+			continue
+		n += 1
+		m.conductor = func(): c.in_gas = 0.0; c.in_giro = 0.0; c.in_freno = 0.0
+		m.reaparecer_en(e["punto"], atan2(g.x, g.z), "prueba")
+		await esperar_suelo()
+		await pasos(60)
+		con += int(m.limite._puestas.size() > 0)
+		# a fondo contra la valla, apuntando a su centro
+		m.conductor = func():
+			var d: Vector3 = p - m.mundo.a_absoluta(c.global_position)
+			c.in_giro = clampf(-wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI) * 2.5, -1, 1)
+			c.in_gas = 1.0
+			c.in_freno = 0.0
+		var lejos := -INF
+		for i in 60 * 7:
+			await get_tree().physics_frame
+			lejos = maxf(lejos, (m.mundo.a_absoluta(c.global_position) - p).dot(g))
+		paso += int(lejos > 1.0)
+		# marcha atrás y a otra cosa
+		var ahi: Vector3 = m.mundo.a_absoluta(c.global_position)
+		m.conductor = func(): c.in_gas = 0.0; c.in_giro = 0.0; c.in_freno = 1.0
+		await pasos(60 * 4)
+		salen += int(m.mundo.a_absoluta(c.global_position).distance_to(ahi) > 5.0)
+		if OS.has_environment("VER"):
+			print("  ", q, " pasa ", snappedf(lejos, 0.1), " retrocede ", snappedf(m.mundo.a_absoluta(c.global_position).distance_to(ahi), 0.1))
+	m.conductor = Callable()
+	ok("la valla aparece y nadie la pasa", con == n and paso == 0, "%d de %d con valla, %d la pasan" % [con, n, paso])
+	ok("de la valla se sale marcha atrás", salen == n, "%d de %d" % [salen, n])
