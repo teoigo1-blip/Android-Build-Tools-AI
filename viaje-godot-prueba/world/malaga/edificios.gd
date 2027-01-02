@@ -55,6 +55,8 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 	var col: Color = ConstructorCelda.TONOS[sem % ConstructorCelda.TONOS.size()] * (0.85 + 0.3 * azar(sem * 31 + n))
 	if int(e[7]) >= 0:
 		col = _hex(int(e[7]), 1.0) * 0.86
+		# muchas fotos están hechas con la fachada a la sombra: las muy oscuras se aclaran sin cambiar de tono
+		col *= clampf(0.25 / maxf(col.get_luminance(), 0.01), 1.0, 1.7)
 	var estilo: int = [0, 1, 1, 3, 0, 2][(sem / 7) % 6] if plantas < 9 else [2, 5, 0][sem % 3]
 	if plantas <= 3 and estilo == 2:
 		estilo = 1

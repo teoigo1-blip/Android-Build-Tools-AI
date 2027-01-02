@@ -167,6 +167,16 @@ func _creditos() -> void:
 		var t := Tema.texto(l, q[0], q[1], q[2], true)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if (q[0] as String).begins_with("Fachadas,"):
+			# lo piden las condiciones de Mapillary: su logo y un enlace
+			var m := TextureButton.new()
+			m.texture_normal = load("res://assets/ui/mapillary.svg")
+			m.ignore_texture_size = true
+			m.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+			m.custom_minimum_size = Vector2(0, 30)
+			m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m.pressed.connect(func(): OS.shell_open("https://www.mapillary.com"))
+			l.add_child(m)
 
 # ---------------------------------------------------------------- historia
 func _historia() -> void:
