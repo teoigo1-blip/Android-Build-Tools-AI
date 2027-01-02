@@ -57,6 +57,7 @@ var historia := Historia.new()
 var retos := Retos.new()
 var encargos := Encargos.new()
 var paseo := Paseo.new()
+var _aviso_paseo := 0
 var piques := Piques.new()
 var foto := ModoFoto.new()
 var mando := Mando.new()
@@ -505,14 +506,15 @@ func _al_elegir(que: String, dato: Variant) -> void:
 		"abandonar":
 			_dejar_carrera()
 
-# El coche se conduce solo y respetando las normas; en cuanto se toca un mando, vuelve a llevarlo el jugador.
+# El coche se conduce solo y respetando las normas. Con los mandos lo lleva el jugador, también con las normas; la policía no persigue.
 func _pasear() -> void:
 	if carrera.activa():
 		hud.avisar("Acaba antes la carrera", 2.0)
 		return
-	if policia.nivel > 0:
-		hud.avisar("Con la policía detrás, mejor no", 2.5)
+	if encargos.activo() and encargos.actual.get("tipo", "") == "huida":
+		hud.avisar("Acaba antes la huida", 2.5)
 		return
+	policia.retirar()
 	if paseo.empezar(destino):
 		hud.paseo = true
 		if destino >= 0:
@@ -781,6 +783,7 @@ func _physics_process(dt: float) -> void:
 	if not firme:
 		return
 	policia.limite = hud.limite
+	policia.calma = paseo.activo
 	limite.paso(p, dt)
 	camara.paseo = paseo.activo
 	ayuda.locales = lugares.locales
@@ -810,8 +813,11 @@ func _physics_process(dt: float) -> void:
 		coche.in_freno = 1.0 if coche.vel > 0.5 else 0.0
 	elif paseo.activo:
 		paseo.limite = hud.limite if hud.limite > 0 else 30
-		if hud.pide_mando():
-			paseo.parar()
+		if hud.pide_mando() or paseo.a_mano > 0.0:
+			if paseo.a_mano <= 0.0 and _aviso_paseo < 2:
+				_aviso_paseo += 1
+				hud.avisar("Conduces tú, con las normas. PASEO para salir", 3.0)
+			paseo.con_mando(func(c): hud.mandar(c); ayuda.aplicar(c, null, 0.0, dt), hud.pide_mando(), dt)
 		else:
 			paseo.manda(dt)
 	else:
@@ -821,6 +827,8 @@ func _physics_process(dt: float) -> void:
 	if lugares.en_porton and not carrera.activa():
 		acera.bajar()
 		coche.suelta_bordillo = true
+	elif carrera.activa() and not automatico:
+		acera.libre()
 	else:
 		acera.paso(not carrera.activa() and not automatico and not paseo.activo, dt)
 	# si la celda siguiente aún no está montada, no se deja al coche entrar a ciegas

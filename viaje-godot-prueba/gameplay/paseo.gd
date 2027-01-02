@@ -1,6 +1,7 @@
 class_name Paseo
 extends RefCounted
-# Modo paseo: el coche circula solo, a la velocidad de cada calle, parando en los semáforos y cediendo el paso. Sigue el GPS si hay destino; si no, va de un sitio bonito a otro.
+# Modo paseo: el coche circula solo, a la velocidad de cada calle, parando en los semáforos y cediendo el paso. Si se tocan los mandos
+# conduce el jugador, pero con las mismas normas: ni pasa del límite ni se salta un rojo; al soltarlos vuelve a ir solo. Sigue el GPS si hay destino; si no, va de un sitio bonito a otro.
 signal rumbo_a(nombre: String)
 signal acabado
 signal atascado
@@ -26,12 +27,39 @@ var _meta := -1
 var _marca := Vector3.INF         # dónde estaba hace unos segundos, para saber si avanza
 var _t_marca := 0.0
 var _pegado := 0
+var a_mano := 0.0                # segundos que quedan de conducir el jugador
+
+# El jugador manda, con el límite y los semáforos puestos. `mandar` vuelca los mandos en el coche.
+func con_mando(mandar: Callable, tocando: bool, dt: float) -> void:
+	a_mano = 1.3 if tocando else a_mano - dt
+	mandar.call(coche)
+	coche.in_nitro = false
+	var p := mundo.a_absoluta(coche.global_position)
+	_libre = semaforos.rojo_delante(p, coche.frente()) - 2.4
+	motivo = "semáforo" if _libre < 25.0 else ""
+	var tope := minf(limite / 3.6 * 0.97, sqrt(2.0 * 5.0 * maxf(0.0, _libre - 0.5)))
+	if coche.marcha_atras or coche.vel < -0.3:
+		pass
+	elif coche.vel > tope + 0.25:
+		coche.in_gas = 0.0
+		coche.in_freno = maxf(coche.in_freno, clampf((coche.vel - tope) * 0.35, 0.15, 1.0))
+		if tope < 0.3 and coche.vel < 0.6:
+			coche.in_freno = 0.0
+			coche.v = Vector3.ZERO
+	elif coche.in_gas > 0.0:
+		coche.in_gas = minf(coche.in_gas, clampf((tope - coche.vel) * 0.7, 0.0, 1.0))
+		if tope < 0.3:
+			coche.in_gas = 0.0
+			coche.v = Vector3.ZERO
+	if a_mano <= 0.0 and not ir(_meta, not _propio) and not _otro():
+		parar()
 
 func empezar(destino: int) -> bool:
 	piloto.grafo = grafo
 	piloto.mundo = mundo
 	_cede.clear()
 	_espera = 0.0
+	a_mano = 0.0
 	activo = true
 	_marca = Vector3.INF
 	_pegado = 0

@@ -314,9 +314,9 @@ func _seguir_jugador(yo: Vector3, dt: float) -> void:
 		_fuera_t = 0.0
 		fuera.emit()
 		volver()
-	# metido de morro entre dos calzadas separadas (cruces anchos): no se deja al jugador peleando con el bordillo
-	_cuna_t = _cuna_t + dt if absf(q[1]) > recorrido.ancho_en(s) + 2.5 and coche.v.length() < 2.5 else 0.0
-	if _cuna_t > 1.2:
+	# metido de morro entre dos calzadas separadas (cruces anchos): no se deja al jugador allí; en la acera sí puede estar
+	_cuna_t = _cuna_t + dt if absf(q[1]) > recorrido.ancho_en(s) + 7.0 and coche.v.length() < 2.5 else 0.0
+	if _cuna_t > 2.0:
 		_cuna_t = 0.0
 		volver()
 	var n := recorrido.controles.size()

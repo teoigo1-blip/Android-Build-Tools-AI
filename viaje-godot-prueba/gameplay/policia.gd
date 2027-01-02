@@ -83,6 +83,8 @@ func quien() -> String:
 
 # Persecución provocada por un encargo: empieza ya con varias estrellas.
 func llamar(n: int) -> void:
+	if calma:
+		return
 	if nivel == 0:
 		_empezar()
 	_persecucion = [0.0, 0.0, 26.0, 61.0][clampi(n, 1, 3)]
@@ -115,6 +117,7 @@ func _empezar() -> void:
 		_nueva(-1.0, true)
 	_poner_nivel(1)
 
+var calma := false                # en modo paseo se respetan las normas: nadie persigue
 var vista: Patrulla               # la que te ha visto pasar
 var forzar := ""                  # solo para las capturas
 func cuerpo_en(p: Vector3, arista: int) -> String:
@@ -215,6 +218,8 @@ func _physics_process(dt: float) -> void:
 	if coche == null:
 		return
 	_reloj += dt
+	if calma and nivel > 0:
+		retirar()
 	if not activa:
 		if not patrullas.is_empty():
 			retirar()
@@ -260,7 +265,7 @@ func _physics_process(dt: float) -> void:
 		if not p.persigue:
 			p.in_gas = 0.0
 			p.in_freno = 1.0 if absf(p.vel) > 0.3 else 0.0
-			if d < VE and absf(q.y - yo.y) < 4.0 and limite > 0 and absf(coche.vel) * 3.6 > limite + MARGEN:
+			if not calma and d < VE and absf(q.y - yo.y) < 4.0 and limite > 0 and absf(coche.vel) * 3.6 > limite + MARGEN:
 				vista = p
 				_empezar()
 			elif d < VE * 0.7 and coche.vel > 3.0:

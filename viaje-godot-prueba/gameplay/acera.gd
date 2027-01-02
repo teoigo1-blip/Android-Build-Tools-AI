@@ -58,7 +58,13 @@ func bajar() -> void:
 	coche.suelta_bordillo = false
 	coche.tope_acera = INF
 
-# `permitido`: falso en carrera, donde las calles van cerradas.
+# En carrera la acera es pista: se sube y se corre por ella sin freno.
+func libre() -> void:
+	if coche.tope_acera < INF or arriba or _sale:
+		bajar()
+		_sale = false
+	coche.suelta_bordillo = true
+
 func paso(permitido: bool, dt: float) -> void:
 	if not permitido or not coche.con_bordillo:
 		if coche.suelta_bordillo:

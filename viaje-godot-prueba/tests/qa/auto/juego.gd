@@ -27,6 +27,12 @@ func _ready() -> void:
 	var solo := OS.get_environment("SOLO")
 	if solo == "" or solo.contains("bordillo"):
 		await bordillos()
+	if solo == "" or solo.contains("suelo_carrera"):
+		await acera_carrera()
+	if solo.contains("mandos"):
+		m.hud.bloqueado = false
+		m.set_physics_process(true)
+		await paseo_a_mano()
 	if solo == "" or solo.contains("limite"):
 		await limite()
 	if solo == "" or solo.contains("giro"):
@@ -1066,10 +1072,81 @@ func paseo() -> void:
 	ok("paseo: sin golpes", golpes[0] < 2, "%d %s" % [golpes[0], donde.slice(0, 5)])
 	ok("paseo: no se queda clavado", peor < 45.0, "%.0f s %s" % [peor, peor_en])
 	ok("tráfico: gira sin saltos y sin salirse", saltos < 4 and fuera < 2.5, "%d saltos, %.1f m fuera como mucho %s %s" % [saltos, fuera, fuera_en, saltados])
+	await paseo_a_mano()
+
+# Con el acelerador pisado todo el rato en modo paseo: ni pasa del límite, ni se salta un rojo, ni le sigue la policía.
+func paseo_a_mano() -> void:
+	var c: CocheArcade = m.coche
+	if not m.paseo.activo:
+		m._al_pulsar("paseo")
+	m.semaforos.activos = true
+	var exceso := 0.0
+	var rojos := 0
+	var paradas := 0
+	var ant := 60.0
+	var metros := 0.0
+	var persigue := 0
 	m.hud._dedos[0] = m.hud._botones["gas"][0]
 	await pasos(3)
-	ok("paseo: al tocar un pedal conduces tú", not m.paseo.activo and not m.hud.paseo)
+	ok("paseo: con los mandos conduces tú y sigue el paseo", m.paseo.activo and m.paseo.a_mano > 0.0)
+	Partida.ajustes["policia"] = true
+	m.policia.activa = true
+	var desde := 0
+	for i in 60 * 100:
+		if i % 1500 == 700:
+			m.policia._empezar()
+		await get_tree().physics_frame
+		metros += maxf(c.vel, 0.0) / 60.0
+		persigue = maxi(persigue, m.policia.nivel) if i % 1500 > 705 else persigue
+		desde = 0 if absf(c.vel * 3.6 - m.hud.limite) < 6.0 or c.vel * 3.6 < m.hud.limite else desde + 1
+		if desde > 150:
+			exceso = maxf(exceso, c.vel * 3.6 - m.hud.limite)
+		var r: float = m.semaforos.rojo_delante(m.mundo.a_absoluta(c.global_position), c.frente())
+		if ant < 2.2 and r > 20.0 and c.vel > 2.0:
+			rojos += 1
+		if r < 6.0 and c.vel < 0.2:
+			paradas += 1
+		ant = r
+	ok("paseo con mandos: no pasa del límite", exceso < 6.0, "%.1f km/h de más, %.0f m" % [exceso, metros])
+	ok("paseo con mandos: no se salta un rojo", rojos == 0, "%d saltados, %d s parado en rojo" % [rojos, paradas / 60])
+	ok("paseo: la policía no persigue", persigue == 0)
 	m.hud._dedos.clear()
+	await pasos(150)
+	ok("paseo: al soltar los mandos sigue solo", m.paseo.activo and m.paseo.a_mano <= 0.0)
+	m._al_pulsar("paseo")
+	ok("paseo: el botón lo quita", not m.paseo.activo and not m.hud.paseo)
+	Partida.ajustes["policia"] = false
+	m._aplicar_ajustes()
+
+# En carrera se puede subir a la acera y correr por ella.
+func acera_carrera() -> void:
+	var c: CocheArcade = m.coche
+	m._correr(m.menu.predefinidas[0], {"modo": "crono", "vueltas": 1})
+	var ca: Carrera = m.carrera
+	var subido := 0.0
+	var maxima := 0.0
+	var vueltas := [0]
+	var f := func(_x): vueltas[0] += 1
+	Eventos.reaparecido.connect(f)
+	m.conductor = func():
+		var h := ca.recorrido.direccion(ca.s + 9.0 + c.vel * 0.5)
+		var w := Vector3(-h.z, 0, h.x)
+		var d: Vector3 = ca.recorrido.punto(ca.s + 9.0 + c.vel * 0.5) + w * (ca.recorrido.ancho_en(ca.s) + 1.9) - m.mundo.a_absoluta(c.global_position)
+		c.in_giro = clampf(-wrapf(atan2(d.x, d.z) - c.rumbo, -PI, PI) * 2.5, -1, 1)
+		c.in_gas = 1.0 if c.vel < 13.0 else 0.0
+		c.in_freno = 0.0
+	for i in 60 * 30:
+		await get_tree().physics_frame
+		if not ca.corriendo():
+			continue
+		var q := ca.recorrido.proyectar(m.mundo.a_absoluta(c.global_position), ca.s)
+		if absf(q[1]) > ca.recorrido.ancho_en(ca.s) + 0.9:
+			subido += absf(c.vel) / 60.0
+			maxima = maxf(maxima, c.vel)
+	Eventos.reaparecido.disconnect(f)
+	m.conductor = Callable()
+	ok("carrera: se corre por la acera", subido > 40.0 and maxima > 8.0, "%.0f m, hasta %.0f km/h, %d recolocaciones" % [subido, maxima * 3.6, vueltas[0]])
+	m._dejar_carrera()
 
 # Donde acaba el mapa descargado hay valla: para el coche, no lo deja pillado y se puede dar la vuelta.
 func limite() -> void:
