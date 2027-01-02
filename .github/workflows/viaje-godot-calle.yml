@@ -13,8 +13,6 @@ jobs:
       - name: Comprobar que está la clave
         env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
         run: test -n "$MAPILLARY_TOKEN" || { echo "::error::Falta el secreto MAPILLARY_TOKEN"; exit 1; }
-      - run: pip install numpy scipy requests mapbox-vector-tile
-      - run: gh release download malaga-datos-11 -p 'malaga_*.mlg' -D zonas
-        env: { GH_TOKEN: '${{ github.token }}' }
-      - run: python viaje-godot-prueba/herramientas/calle/cobertura.py zonas/*.mlg
+      - run: pip install numpy scipy requests mapbox-vector-tile pillow
+      - run: python viaje-godot-prueba/herramientas/calle/sonda.py
         env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
