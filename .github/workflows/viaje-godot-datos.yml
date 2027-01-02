@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - run: sudo swapoff -a || true; sudo fallocate -l 20G /mnt/mas.swap && sudo chmod 600 /mnt/mas.swap && sudo mkswap /mnt/mas.swap >/dev/null && sudo swapon /mnt/mas.swap; free -m; df -h / /mnt
       - run: pip install "shapely>=2.1" numpy scipy networkx pillow "mapbox_earcut<2" "osmium>=4" rasterio pmtiles mapbox-vector-tile requests
       - id: c
         uses: actions/cache/restore@v4

@@ -4,7 +4,7 @@ Uso: python provincia.py datos.pkl salida/ [zona]
 Coordenadas: metros, x = este, z = sur, origen en la Alameda de Málaga; y = metros sobre el mar.
 Todo lo que toca el suelo sigue una malla de alturas de 10 m, con cuadros de 2,5 m donde hace falta para que la calzada vaya llana de lado a lado; los puentes y túneles llevan altura propia.
 """
-import hashlib, heapq, json, math, os, pickle, random, struct, sys, time, zlib
+import gc, hashlib, heapq, json, math, os, pickle, random, struct, sys, time, zlib
 from collections import defaultdict
 from multiprocessing import Pool
 
@@ -2809,6 +2809,10 @@ def grafo():
     return out
 
 
+def memoria():
+    q = {l.split(":")[0]: int(l.split()[1]) // 1024 for l in open("/proc/meminfo")}; log("memoria libre", q["MemAvailable"], "MB; intercambio libre", q["SwapFree"], "MB")
+
+
 def fronteras(paq):
     """Por dónde salen las calles de cada zona: ahí el juego pone una valla si la zona vecina no está descargada ("" = fin de la provincia)."""
     hay = {(c[0], c[1]): z for z, cs in paq.items() for c in cs}; sale = {z: [] for z in ZONAS}
@@ -2849,7 +2853,14 @@ if __name__ == "__main__":
     log(len(tareas), "teselas")
     tareas.sort(key=lambda t: -len(ARB_C.query(box(t[0] * lado, t[1] * lado, (t[0] + 1) * lado, (t[1] + 1) * lado))))
     paq = {z: [] for z in ZONAS}; tot = defaultdict(float); fallos = 0
-    with Pool(os.cpu_count()) as pool:
+    # memoria: fuera lo que ya no hace falta, y cada proceso se renueva cada pocas teselas para no copiar la tabla entera de objetos
+    for k_ in [k_ for k_ in D if k_ not in ("lugares",)]:
+        del D[k_]
+    for n_ in ("REG", "AR", "G_", "O_", "AO", "falta", "M", "_C", "CAT"):
+        if n_ in globals() and n_ not in ("CAT",):
+            globals()[n_] = []
+    gc.collect(); gc.freeze(); memoria()
+    with Pool(os.cpu_count(), maxtasksperchild=8) as pool:
         for n, (t, (cs, e)) in enumerate(pool.imap_unordered(segura, tareas)):
             if e and "error" in e:
                 fallos += 1; log("ERROR", t, e["error"])
@@ -2860,6 +2871,8 @@ if __name__ == "__main__":
                 paq[zona_de((c[0] + .5) * CELDA, (c[1] + .5) * CELDA)].append(c)
             for k_, v_ in (e or {}).items():
                 tot[k_] += v_
+            if n % 120 == 0:
+                memoria()
             if n % 60 == 0:
                 log(n, "teselas", {k_: int(v_) for k_, v_ in tot.items()})
     log("total", {k_: int(v_) for k_, v_ in tot.items()}, "fallos", fallos)
