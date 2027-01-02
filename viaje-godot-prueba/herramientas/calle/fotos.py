@@ -216,11 +216,11 @@ def procesa(caja):
     if not F or not len(W):
         return {**nada, "puntos": puntos}
     FP = np.array([q[:2] for q in F]); rum = np.radians([q[2].get("compass_angle") or 0 for q in F]); pano = np.array([bool(q[2].get("is_pano")) for q in F]); anio = np.array([1970 + q[2].get("captured_at", 0) / 3.15576e10 for q in F]); FD = np.column_stack([np.sin(rum), -np.cos(rum)]); ids = [q[2]["id"] for q in F]
-    pares = cKDTree(M).query_ball_tree(cKDTree(FP), 30); I = np.repeat(np.arange(len(M)), [len(p) for p in pares]); J = np.fromiter((j for p in pares for j in p), int); v = FP[J] - M[I]; d = np.hypot(*v.T); dp = (v * W[I, 5:7]).sum(1); inc = dp / np.maximum(d, .1); mira = -(v * FD[J]).sum(1) / np.maximum(d, .1)
-    ok = (dp > 3.5) & (inc > .42) & (pano[J] | (mira > .72)); I, J, d, inc, mira = I[ok], J[ok], d[ok], inc[ok], mira[ok]; nota = np.clip(2026.9 - anio[J], 0, 9) * 1.1 + np.abs(d - 12) * .35 + (1 - inc) * 14 + np.where(pano[J], 0, (1 - mira) * 30)
+    pares = cKDTree(M).query_ball_tree(cKDTree(FP), 34); I = np.repeat(np.arange(len(M)), [len(p) for p in pares]); J = np.fromiter((j for p in pares for j in p), int); v = FP[J] - M[I]; d = np.hypot(*v.T); dp = (v * W[I, 5:7]).sum(1); inc = dp / np.maximum(d, .1); mira = -(v * FD[J]).sum(1) / np.maximum(d, .1)
+    ok = (dp > 3.5) & (inc > .28) & (pano[J] | (mira > .60)); I, J, d, inc, mira = I[ok], J[ok], d[ok], inc[ok], mira[ok]; nota = np.clip(2026.9 - anio[J], 0, 9) * 1.1 + np.abs(d - 12) * .35 + (1 - inc) * 14 + np.where(pano[J], 0, (1 - mira) * 30)
     o = np.lexsort((nota, I)); I, J, nota = I[o], J[o], nota[o]; log(len(I), "parejas pared y foto")
-    # hasta doce candidatas por pared; de las que ven la pared sin nada delante se pide la postura exacta y se mide cuánta pared sale
-    pos = np.arange(len(I)) - np.concatenate([[0], np.flatnonzero(np.diff(I)) + 1])[np.cumsum(np.concatenate([[0], np.diff(I) > 0]))] if len(I) else np.array([], int); c = pos < 12; I, J, nota = I[c], J[c], nota[c]
+    # hasta veintiséis candidatas por pared; de las que ven la pared sin nada delante se pide la postura exacta y se mide cuánta pared sale
+    pos = np.arange(len(I)) - np.concatenate([[0], np.flatnonzero(np.diff(I)) + 1])[np.cumsum(np.concatenate([[0], np.diff(I) > 0]))] if len(I) else np.array([], int); c = pos < 26; I, J, nota = I[c], J[c], nota[c]
     lin = shapely.linestrings(np.stack([FP[J], M[I] + W[I, 5:7] * .4], 1)); mal = np.zeros(len(I), bool); mal[np.unique(arb.query(lin, predicate="intersects")[0])] = True; I, J, nota = I[~mal], J[~mal], nota[~mal]
     u = sorted(set(J.tolist())); PO = {}
     with ThreadPoolExecutor(12) as ex:
@@ -231,11 +231,11 @@ def procesa(caja):
         m = PO.get(int(ids[j]))
         if m:
             w = W[i]; c_ = M[i] if w[7] <= 26 else np.mean(trozo(w, m), 0); v_ = np.array([m["x"], m["z"]]) - c_; dp_ = float(v_ @ w[5:7])
-            if dp_ < 3 or dp_ / max(np.hypot(*v_), .1) < .45:
+            if dp_ < 3 or dp_ / max(np.hypot(*v_), .1) < .30:
                 continue
             a, b = trozo(w, m); al = min(w[8], 18.); g = np.array([(a[0] + (b[0] - a[0]) * p, -(a[1] + (b[1] - a[1]) * p), al * q) for p in (.08, .29, .5, .71, .92) for q in (.12, .3, .5, .7)]); q = proyecta(m, g, m["w"], m["h"])
             v = (np.isfinite(q).all(1) & (q[:, 0] > 0) & (q[:, 1] > 0) & (q[:, 0] < m["w"]) & (q[:, 1] < m["h"])).mean()
-            if v >= .4:
+            if v >= .3:
                 cand[i].append((t - v * 9 - m["q"] * 2, j))
     for i, l in cand.items():
         for _, j in sorted(l)[:VALE]:

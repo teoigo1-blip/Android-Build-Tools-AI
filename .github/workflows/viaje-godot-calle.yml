@@ -27,7 +27,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: "alturas.pkl\nepocas.pkl", fail-on-cache-miss: true, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
       - run: python viaje-godot-prueba/herramientas/calle/fotos.py provincia.pkl alturas.pkl parte${{ matrix.parte }}.pkl ${{ matrix.parte }}/16
-        env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}', VISTAS: '2' }
+        env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}', VISTAS: '3' }
       - uses: actions/upload-artifact@v4
         with: { name: "parte${{ matrix.parte }}", path: "parte${{ matrix.parte }}.pkl", retention-days: 5 }
   junta:
@@ -38,8 +38,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: partes, merge-multiple: true }
+      - run: pip install numpy
       - run: python viaje-godot-prueba/herramientas/calle/junta.py calle.pkl partes/*.pkl; ls -la calle.pkl
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           T=malaga-calle; gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Fachadas y mobiliario de Málaga (datos)" --notes "Color y tipo de fachadas, y posición de señales y mobiliario, obtenidos de imágenes © colaboradores de Mapillary (https://www.mapillary.com), CC BY-SA 4.0. No contiene fotos."
           gh release upload $T calle.pkl --clobber
+          gh release delete malaga-calle-ensayo --yes --cleanup-tag || true

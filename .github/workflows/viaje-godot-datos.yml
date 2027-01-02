@@ -47,7 +47,7 @@ jobs:
         with: { path: orto.pkl, key: "orto-${{ hashFiles('viaje-godot-prueba/herramientas/geo/orto.py') }}" }
       # colores, rótulos y mobiliario vistos en las fotos de calle (flujo «fotos de calle»): solo números
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download malaga-calle -p calle.pkl || echo "sin datos de calle"
+        run: gh release download malaga-calle -p calle.pkl || gh release download malaga-calle-ensayo -p calle.pkl || echo "sin datos de calle"
       - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "$(cat viaje-godot-prueba/herramientas/geo/solo 2>/dev/null || true)" alturas.pkl orto.pkl epocas.pkl calle.pkl
       - run: ls -la salida
       # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto

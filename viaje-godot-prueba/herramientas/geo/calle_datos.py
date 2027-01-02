@@ -49,7 +49,7 @@ class Calle:
         C, W, est, ladr, tol, lon = [], [], defaultdict(float), [], [], defaultdict(float)
         for i in ids:
             w, l = self.P[i]
-            for c, den, lib, r, sg, t, tl in l:
+            for c, den, lib, r, sg, t, *tl in l:
                 a = r.get("alto"); m = min(w[7], 20) ** .5 * lib * (1.0 if sg > 40 else .55) * (.6 if t < 1.45e12 else 1.0)      # las anteriores a 2016 cuentan menos
                 if a and a[0] == "nada":
                     m *= max(0.0, .9 - a[1])
@@ -61,6 +61,7 @@ class Calle:
                     est[-1] += m * a[1] * (1.0 if a[0] == "ciega" else .4)
                 if a and a[0] != "nada":
                     ladr.append((r.get("ladrillo", 0), m)); tol.append((r.get("toldos", 0), m))
+                    tl = tl[0] if tl else None
                     if tl and r.get("toldos", 0) > .4:
                         lon[int(np.argmin(np.linalg.norm((LONA_LAB - tl[0]) * [.5, 1, 1], axis=1))) + 1] += m * tl[1]
                 # ni cielo ni copas de árbol: una pared casi nunca es azul clara o verde viva
