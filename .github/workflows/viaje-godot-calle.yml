@@ -15,6 +15,9 @@ jobs:
         env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
         run: test -n "$MAPILLARY_TOKEN" || { echo "::error::Falta el secreto MAPILLARY_TOKEN"; exit 1; }
       - run: pip install "shapely>=2.1" numpy scipy requests mapbox-vector-tile pillow
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install open_clip_torch
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/huggingface, key: clip-b32 }
       - uses: actions/cache/restore@v4
         with: { path: provincia.pkl, fail-on-cache-miss: true, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
       - uses: actions/cache/restore@v4
