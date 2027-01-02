@@ -6,9 +6,13 @@ on:
 permissions: { contents: write }
 concurrency: { group: calle-malaga, cancel-in-progress: true }
 jobs:
+  # las fotos se miran y se tiran: de aquí solo salen números (colores, tipos de fachada, posiciones)
   calle:
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: { parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }
     steps:
       - uses: actions/checkout@v4
       - name: Comprobar que está la clave
@@ -22,9 +26,20 @@ jobs:
         with: { path: provincia.pkl, fail-on-cache-miss: true, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
       - uses: actions/cache/restore@v4
         with: { path: "alturas.pkl\nepocas.pkl", fail-on-cache-miss: true, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
-      - run: python viaje-godot-prueba/herramientas/calle/fotos.py provincia.pkl alturas.pkl calle.pkl "$(cat viaje-godot-prueba/herramientas/calle/caja)" muestras
-        env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
+      - run: python viaje-godot-prueba/herramientas/calle/fotos.py provincia.pkl alturas.pkl parte${{ matrix.parte }}.pkl ${{ matrix.parte }}/16
+        env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}', VISTAS: '2' }
+      - uses: actions/upload-artifact@v4
+        with: { name: "parte${{ matrix.parte }}", path: "parte${{ matrix.parte }}.pkl", retention-days: 5 }
+  junta:
+    needs: calle
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: partes, merge-multiple: true }
+      - run: python viaje-godot-prueba/herramientas/calle/junta.py calle.pkl partes/*.pkl; ls -la calle.pkl
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          T=malaga-calle-ensayo; gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Ensayo de fachadas" --notes "Muestras de trabajo. Fotos: © colaboradores de Mapillary, CC BY-SA 4.0 (https://www.mapillary.com)."
-          gh release upload $T calle.pkl muestras/* --clobber
+          T=malaga-calle; gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Fachadas y mobiliario de Málaga (datos)" --notes "Color y tipo de fachadas, y posición de señales y mobiliario, obtenidos de imágenes © colaboradores de Mapillary (https://www.mapillary.com), CC BY-SA 4.0. No contiene fotos."
+          gh release upload $T calle.pkl --clobber

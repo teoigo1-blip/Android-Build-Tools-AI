@@ -1,6 +1,7 @@
 """Lo que se ve en la calle según Mapillary (© colaboradores de Mapillary, CC BY-SA 4.0): color y rasgos de cada fachada y elementos ya situados.
 
-Uso: MAPILLARY_TOKEN=... python fotos.py provincia.pkl alturas.pkl salida.pkl x0,z0,x1,z1 [carpeta de muestras]
+Uso: MAPILLARY_TOKEN=... python fotos.py provincia.pkl alturas.pkl salida.pkl (k/n | x0,z0,x1,z1) [carpeta de muestras]
+k/n reparte las teselas de la provincia entre n trabajos; `junta.py` une los resultados.
 
 Las fotos se miran y se tiran: en la salida solo quedan números (color, tipo de fachada, posiciones).
 """
@@ -96,24 +97,6 @@ def trozo(w, m):
     return a, b
 
 
-SUELO = {"construction--flat--road": 1, "construction--flat--sidewalk": 2, "construction--barrier--curb": 3, "construction--barrier--fence": 4, "construction--barrier--wall": 5, "construction--barrier--guard-rail": 6, "construction--flat--parking": 1, "construction--flat--bike-lane": 1, "construction--flat--service-lane": 1, "marking--": 1, "nature--terrain": 7, "object--vehicle": 8, "human": 8}
-_u = np.arange(-15, 15.01, .25); MALLA = np.stack(np.meshgrid(_u, _u), -1).reshape(-1, 2); _r = np.hypot(*MALLA.T); MALLA = MALLA[(_r > 2) & (_r < 15)]
-
-
-def suelo(m, cl):
-    """Bordes de la calzada (1) y pies de vallas (4), muros (5) y quitamiedos (6) alrededor de la foto: [x, z, qué]."""
-    h, w = cl.shape
-    def mira(p):
-        q = proyecta(m, np.column_stack([p[:, 0], -p[:, 1], np.zeros(len(p))]), w, h); ok = np.isfinite(q).all(1) & (q[:, 0] >= 0) & (q[:, 1] >= 0) & (q[:, 0] < w) & (q[:, 1] < h); i = np.where(ok[:, None], q, 0).astype(int); return np.where(ok, cl[i[:, 1], i[:, 0]], 0)
-    yo = np.array([m["x"], m["z"]]); p = MALLA + yo; d = MALLA / np.hypot(*MALLA.T)[:, None]; a, b = mira(p), mira(p - d * .5); out = []
-    for que, ok in ((1, (b == 1) & ((a == 3) | (a == 2))), (4, (a == 4) & np.isin(b, (1, 2, 3, 7))), (5, (a == 5) & np.isin(b, (1, 2, 3, 7))), (6, (a == 6) & np.isin(b, (1, 2, 3, 7)))):
-        q = p[ok]
-        if len(q) > 40:
-            q = q[np.random.default_rng(1).permutation(len(q))[:40]]
-        out += [(float(x), float(z), que) for x, z in q]
-    return out
-
-
 QUITA = ("human", "object--vehicle", "nature--vegetation", "nature--sky", "object--support", "object--traffic", "object--street-light", "object--wire", "object--bus-stop")
 
 
@@ -127,30 +110,17 @@ def posturas(l):
 
 
 def siluetas(det, w, h):
-    """Dos planos del tamaño de la foto: lo que tapa la fachada y la clase del suelo."""
-    tapa = Image.new("L", (w, h)); p = ImageDraw.Draw(tapa); cl = Image.new("L", (w, h)); pc = ImageDraw.Draw(cl)
+    """Lo que tapa la fachada: gente, coches, árboles, cielo, postes."""
+    tapa = Image.new("L", (w, h)); p = ImageDraw.Draw(tapa)
     for e in det:
-        tp = e["value"].startswith(QUITA); su = next((v for k, v in SUELO.items() if e["value"].startswith(k)), 0)
-        if tp or su:
+        if e["value"].startswith(QUITA):
             for c in mapbox_vector_tile.decode(base64.b64decode(e["geometry"]), default_options={"y_coord_down": True}).values():
                 for f in c["features"]:
                     g = f["geometry"]; pol = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"] if g["type"] == "MultiPolygon" else []
                     for q in pol:
                         if q and len(q[0]) > 2:
-                            l = [(a / c["extent"] * w, b / c["extent"] * h) for a, b in q[0]]
-                            if tp:
-                                p.polygon(l, fill=255)
-                            if su:
-                                pc.polygon(l, fill=su)
-    return np.asarray(tapa) > 0, np.asarray(cl)
-
-
-def rasante(m, i):
-    """Lo mismo que `suelo`, de una foto que mira a lo largo de la calle: solo se piden las siluetas, no la imagen."""
-    r = pide(f"{API}/{i}/detections", fields="value,geometry"); det = r.json().get("data", []) if r is not None else []
-    if len(det) < 40:
-        return []
-    w = 1024; h = max(64, int(1024 * m["h"] / m["w"])); return [(*q, float(m["n"])) for q in suelo(m, siluetas(det, w, h)[1])]
+                            p.polygon([(a / c["extent"] * w, b / c["extent"] * h) for a, b in q[0]], fill=255)
+    return np.asarray(tapa) > 0
 
 
 def foto(i):
@@ -169,8 +139,8 @@ def foto(i):
     except Exception:
         return None
     x, z = xz(d["computed_geometry"]["coordinates"]); h, w = im.shape[:2]; det = (d.get("detections") or {}).get("data", [])
-    tapa, cl = siluetas(det, w, h)
-    gris = im.mean(2); return {"id": i, "x": x, "z": z, "R": giro(d["computed_rotation"]), "tipo": d.get("camera_type", "perspective"), "cam": d.get("camera_parameters") or [.85, 0, 0], "im": im, "cl": cl, "tapa": tapa, "blanco": max(60., float(np.percentile(gris, 96))),
+    tapa = siluetas(det, w, h)
+    gris = im.mean(2); return {"id": i, "x": x, "z": z, "R": giro(d["computed_rotation"]), "tipo": d.get("camera_type", "perspective"), "cam": d.get("camera_parameters") or [.85, 0, 0], "im": im, "tapa": tapa, "blanco": max(60., float(np.percentile(gris, 96))),
                               "medio": im.reshape(-1, 3).mean(0), "t": d.get("captured_at", 0), "segm": len(det), "autor": (d.get("creator") or {}).get("username", "")}
 
 
@@ -192,24 +162,34 @@ def color(m, im, ok):
     return (c[cer] * peso[cer, None]).sum(0) / peso[cer].sum(), float(p[cer].sum())
 
 
-if __name__ == "__main__":
-    D = pickle.load(open(sys.argv[1], "rb")); REG = pickle.load(open(sys.argv[2], "rb")); caja = [float(v) for v in sys.argv[4].split(",")]; VER = sys.argv[5] if len(sys.argv) > 5 else None; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+def toldo(m, im, ok, c):
+    """Color vivo que no es el de la pared y ocupa una parte pequeña de la zona de las plantas: los toldos. None si no hay."""
+    q = im[ok].reshape(-1, 3).astype(float)
+    if len(q) < 400 or c is None:
+        return None
+    l = a_lab(np.clip(q[:: max(1, len(q) // 5000)] * 242 / m["blanco"], 0, 255)); cr = np.hypot(l[:, 1], l[:, 2]); v = (cr > 20) & (np.hypot(l[:, 1] - c[0][1], l[:, 2] - c[0][2]) > 18) & (l[:, 0] > 18) & ~((l[:, 2] < -8) & (l[:, 0] > 55))
+    if not .015 < v.mean() < .4:
+        return None
+    k = np.round(l[v][:, 1:] / 12).astype(int); u, inv, n = np.unique(k, axis=0, return_inverse=True, return_counts=True); j = int(n.argmax())
+    return None if n[j] < .01 * len(l) else ([float(x) for x in np.median(l[v][inv.ravel() == j], 0)], round(float(n[j] / len(l)), 3))
+
+
+def procesa(caja):
+    global VER
     marco = shapely.box(caja[0] - 60, caja[1] - 60, caja[2] + 60, caja[3] + 60); E = []
-    for p, t, *_ in D["casas"]:
-        if len(p[0] if isinstance(p[0][0], (list, tuple)) else p) > 3:
-            r = [xz(u) for u in (p[0] if isinstance(p[0][0], (list, tuple)) else p)]
-            if caja[0] - 200 < r[0][0] < caja[2] + 200 and caja[1] - 200 < r[0][1] < caja[3] + 200:
-                g = Polygon(r); g = g if g.is_valid else g.buffer(0)
-                if g.geom_type == "Polygon" and g.area > 12:
-                    E.append((g, 0.0))
-    R_ = []
-    for r, h in REG:
-        q = xz(r[0])
-        if caja[0] - 200 < q[0] < caja[2] + 200 and caja[1] - 200 < q[1] < caja[3] + 200:
-            g = Polygon([xz(u) for u in r]); g = g if g.is_valid else g.buffer(0)
-            if g.geom_type == "Polygon":
-                R_.append((g, h))
-    del REG; ar = STRtree([g for g, _ in R_]); ao = STRtree([g for g, _ in E] or [marco]); sol = []
+    mia = lambda P: np.flatnonzero((P[:, 0] > caja[0] - 200) & (P[:, 0] < caja[2] + 200) & (P[:, 1] > caja[1] - 200) & (P[:, 1] < caja[3] + 200)); R_ = []
+    for k in mia(CP):
+        g = Polygon(CASAS[k]); g = g if g.is_valid else g.buffer(0)
+        if g.geom_type == "Polygon" and g.area > 12:
+            E.append((g, 0.0))
+    for k in mia(RP):
+        g = Polygon([xz(u) for u in REG[k][0]]); g = g if g.is_valid else g.buffer(0)
+        if g.geom_type == "Polygon":
+            R_.append((g, REG[k][1]))
+    nada = {"paredes": [], "puntos": [], "autores": {}}
+    if not R_ and not E:
+        return nada
+    ar = STRtree([g for g, _ in R_] or [shapely.Point(9e9, 9e9)]); ao = STRtree([g for g, _ in E] or [marco]); sol = []
     for k, (g, _) in enumerate(E):
         js = ar.query(g, predicate="intersects"); s = [(R_[j][0].intersection(g).area, R_[j][1]) for j in js]; E[k] = (g, max(s)[1] if s and max(s)[0] > 6 else 7.5)
     sol = [(g, h) for g, h in R_ if g.area > 25 and sum(E[j][0].intersection(g).area for j in ao.query(g, predicate="intersects")) < .15 * g.area] if E else R_
@@ -224,13 +204,17 @@ if __name__ == "__main__":
             l = math.dist(a, b)
             if l >= 2.6:
                 n = ((b[1] - a[1]) / l, -(b[0] - a[0]) / l); W.append((k, a[0], a[1], b[0], b[1], n[0], n[1], l, min(max(h, 3.4), 40.)))
-    W = np.array(W); M = (W[:, 1:3] + W[:, 3:5]) / 2; f = shapely.points(M + W[:, 5:7] * .8); libre = np.ones(len(W), bool); libre[np.unique(arb.query(f, predicate="intersects")[0])] = False; W, M = W[libre], M[libre]; log(len(W), "paredes a la vista")
+    if not W:
+        return nada
+    W = np.array(W); M = (W[:, 1:3] + W[:, 3:5]) / 2; f = shapely.points(M + W[:, 5:7] * .8); libre = np.ones(len(W), bool); libre[np.unique(arb.query(f, predicate="intersects")[0])] = False; W, M = W[libre], M[libre]; en_ = (M[:, 0] >= caja[0]) & (M[:, 0] < caja[2]) & (M[:, 1] >= caja[1]) & (M[:, 1] < caja[3]); W, M = W[en_], M[en_]
     T = teselas(caja)
     with ThreadPoolExecutor(8) as ex:
         F = [q for l in ex.map(lambda t: capa("mly1_public", t), T) for q in l if marco.contains(shapely.Point(q[:2]))]
         PT = [q for c in ("mly_map_feature_point", "mly_map_feature_traffic_sign") for l in ex.map(lambda t: capa(c, t), T) for q in l if caja[0] <= q[0] < caja[2] and caja[1] <= q[1] < caja[3]]
     log(len(F), "fotos,", len(PT), "elementos situados"); puntos = [(round(x, 2), round(z, 2), p["value"], int(p.get("last_seen_at", 0) / 1000)) for x, z, p in PT]
     from scipy.spatial import cKDTree
+    if not F or not len(W):
+        return {**nada, "puntos": puntos}
     FP = np.array([q[:2] for q in F]); rum = np.radians([q[2].get("compass_angle") or 0 for q in F]); pano = np.array([bool(q[2].get("is_pano")) for q in F]); anio = np.array([1970 + q[2].get("captured_at", 0) / 3.15576e10 for q in F]); FD = np.column_stack([np.sin(rum), -np.cos(rum)]); ids = [q[2]["id"] for q in F]
     pares = cKDTree(M).query_ball_tree(cKDTree(FP), 30); I = np.repeat(np.arange(len(M)), [len(p) for p in pares]); J = np.fromiter((j for p in pares for j in p), int); v = FP[J] - M[I]; d = np.hypot(*v.T); dp = (v * W[I, 5:7]).sum(1); inc = dp / np.maximum(d, .1); mira = -(v * FD[J]).sum(1) / np.maximum(d, .1)
     ok = (dp > 3.5) & (inc > .42) & (pano[J] | (mira > .72)); I, J, d, inc, mira = I[ok], J[ok], d[ok], inc[ok], mira[ok]; nota = np.clip(2026.9 - anio[J], 0, 9) * 1.1 + np.abs(d - 12) * .35 + (1 - inc) * 14 + np.where(pano[J], 0, (1 - mira) * 30)
@@ -256,7 +240,7 @@ if __name__ == "__main__":
     for i, l in cand.items():
         for _, j in sorted(l)[:VALE]:
             n_[i] += 1; usa[j].append(i)
-    GS = []; log(len(n_), "paredes con vista,", len(usa), "fotos que mirar"); V = defaultdict(list); autores = defaultdict(int)
+    log(len(n_), "paredes con vista,", len(usa), "fotos que mirar"); V = defaultdict(list); autores = defaultdict(int)
 
     def trabaja(j):
         m = foto(ids[j]); out = []
@@ -268,40 +252,21 @@ if __name__ == "__main__":
             alt = min(alto, 18.); f0 = int((alt - min(alt - .4, max(alt * .75, 0) if alt < 4.5 else alt)) * PM); z_ = libre_.copy(); z_[int((alt - (3.3 if alt > 4.5 else .6)) * PM):] = False; z_[:int((.35 if m['segm'] > 40 else .12 * alt + .35) * PM)] = False
             c = color(m, e, z_) if z_.sum() > .1 * z_.size else None
             rec = recortes(e, libre_, alt, math.dist(a, b), max(0., math.dist((w[1], w[2]), a))) if CL else None
-            out.append((i, c, float(dentro.mean()), float(libre_.mean()), e if VER else None, rec, m["segm"], m["t"]))
-        return out, m["autor"], [(*q, -1.0) for q in suelo(m, m["cl"])] if m["segm"] > 40 else []
-    # fotos recientes a lo largo de la calle: una cada pocos metros
-    hueco = {}
-    for j in np.argsort(-anio):
-        if anio[j] < 2022.5:
-            break
-        x, z = FP[j]
-        if caja[0] <= x < caja[2] and caja[1] <= z < caja[3]:
-            hueco.setdefault((int(x // 9), int(z // 9)), int(j))
+            out.append((i, c, float(dentro.mean()), float(libre_.mean()), e if VER else None, rec, m["segm"], m["t"], toldo(m, e, z_, c)))
+        return out, m["autor"]
     with ThreadPoolExecutor(24) as ex:
-        PR = {}
-        u = list(hueco.values())
-        for q in ex.map(lambda l: posturas([ids[j] for j in l]), [u[k:k + 50] for k in range(0, len(u), 50)]):
-            PR.update(q)
-        for n, m in enumerate(PR.values()):
-            m["n"] = n
-        for q in ex.map(lambda q: rasante(q[1], q[0]), list(PR.items())):
-            GS += q
-    log(len(hueco), "fotos a lo largo de la calle;", len(GS), "puntos de suelo")
-    from clasifica import Clasifica, recortes; CL = Clasifica(); log("clasificador listo")
-    with ThreadPoolExecutor(24) as ex:
-        for k, r in enumerate(ex.map(trabaja, list(usa))):
-            if r:
-                autores[r[1]] += 1; GS += r[2]
-                for q in r[0]:
-                    V[q[0]].append(list(q[1:])); CL.mete(V[q[0]][-1], 4)
-            if k % 500 == 0:
-                log("  fotos", k)
+        u = list(usa)
+        for k in range(0, len(u), 240):      # a tandas, para no acumular recortes en memoria
+            for r in ex.map(trabaja, u[k:k + 240]):
+                if r:
+                    autores[r[1]] += 1
+                    for q in r[0]:
+                        V[q[0]].append(list(q[1:])); CL.mete(V[q[0]][-1], 4)
     CL.acaba(); log(len(V), "paredes vistas; con color", sum(any(q[0] for q in l) for l in V.values()))
     if VER:
         os.makedirs(VER, exist_ok=True); rng = np.random.default_rng(5); cual = [i for i in V if W[i, 7] > 5]; cual = rng.permutation(cual)[:60]; H = []
         for i in cual:
-            for c, den, li, e, mk, sg, t in V[i][:2]:
+            for c, den, li, e, mk, sg, t, tl in V[i][:2]:
                 q = Image.fromarray(e); q.thumbnail((330, 230)); r = Image.new("RGB", (340, 262), (30, 30, 30)); r.paste(q, (4, 4)); p = ImageDraw.Draw(r)
                 if c:
                     L, A, B = c[0]; y = (L + 16) / 116; X = np.array([y + A / 500, y, y - B / 200]); X = np.where(X > .2069, X ** 3, (X - 16 / 116) / 7.787) * [.9505, 1, 1.089]; rgb = X @ np.array([[3.2406, -.9689, .0557], [-1.5372, 1.8758, -.2040], [-.4986, .0415, 1.0570]]); rgb = np.where(rgb > .0031308, 1.055 * np.clip(rgb, 0, None) ** (1 / 2.4) - .055, 12.92 * rgb); p.rectangle([240, 200, 336, 258], fill=tuple((np.clip(rgb, 0, 1) * 255).astype(int).tolist()))
@@ -311,4 +276,31 @@ if __name__ == "__main__":
             for k, r in enumerate(H[n:n + 40]):
                 g.paste(r, (k % 5 * 340, k // 5 * 262))
             g.save(f"{VER}/muestra{n // 40}.jpg", quality=80)
-    pickle.dump({"paredes": [(W[i].tolist(), [(q[0], q[1], q[2], q[4], q[5], q[6]) for q in l]) for i, l in V.items()], "puntos": puntos, "camaras": [(m["n"], m["x"], m["z"], m["R"][2].tolist(), m["q"]) for m in PR.values()], "suelo": np.array(GS, "f4").reshape(-1, 4), "autores": dict(autores)}, open(sys.argv[3], "wb"), 4); log("hecho")
+    return {"paredes": [(W[i].tolist(), [(q[0], q[1], q[2], q[4], q[5], q[6], q[7]) for q in l]) for i, l in V.items()], "puntos": puntos, "autores": dict(autores)}
+
+
+if __name__ == "__main__":
+    D = pickle.load(open(sys.argv[1], "rb")); REG = pickle.load(open(sys.argv[2], "rb")); parte = sys.argv[4]; VER = sys.argv[5] if len(sys.argv) > 5 else None; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    CASAS = []
+    for p, *_ in D["casas"]:
+        r = p[0] if isinstance(p[0][0], (list, tuple)) else p
+        if len(r) > 3:
+            CASAS.append([xz(u) for u in r])
+    del D; CP = np.array([r[0] for r in CASAS]); RP = np.array([xz(r[0]) for r, _ in REG]); log(len(CASAS), "edificios de OSM,", len(REG), "del catastro")
+    from clasifica import Clasifica, recortes; CL = Clasifica(); log("clasificador listo")
+    if "/" in parte:
+        k, n = (int(v) for v in parte.split("/")); LT = 2 ** 14; tx = ((LON0 + RP[:, 0] / KX + 180) / 360 * LT).astype(int); ty = ((1 - np.arcsinh(np.tan(np.radians(LAT0 - RP[:, 1] / KZ))) / math.pi) / 2 * LT).astype(int); u, c = np.unique(np.column_stack([tx, ty]), axis=0, return_counts=True); u = u[np.lexsort((u[:, 1], u[:, 0], -c))][k::n]
+        g = lambda i, j: xz((i / LT * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * j / LT)))))); CAJAS = [(*g(i, j), *g(i + 1, j + 1)) for i, j in u.tolist()]
+    else:
+        CAJAS = [tuple(float(v) for v in parte.split(","))]
+    todo = {"paredes": [], "puntos": [], "autores": defaultdict(int)}
+    for nc, caja in enumerate(CAJAS):
+        try:
+            d = procesa(caja)
+        except Exception as e:
+            import traceback; traceback.print_exc(); log("MAL", caja, repr(e)[:200]); continue
+        todo["paredes"] += d["paredes"]; todo["puntos"] += d["puntos"]
+        for a, b in d["autores"].items():
+            todo["autores"][a] += b
+        log(f"tesela {nc + 1}/{len(CAJAS)}:", len(d["paredes"]), "paredes,", len(d["puntos"]), "elementos")
+    todo["autores"] = dict(todo["autores"]); pickle.dump(todo, open(sys.argv[3], "wb"), 4); log("hecho", len(todo["paredes"]), len(todo["puntos"]))
