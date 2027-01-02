@@ -14,7 +14,7 @@ const FIRME := [Color(0.35, 0.31, 0.27, 0.0), Color(0.105, 0.105, 0.115, 0.1), C
 # mismo orden que OB en herramientas/geo/provincia.py; desde el 15 son grandes y se ven de lejos
 const FICHA := {0: 0, 1: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 7, 9: 6}
 const ENSERES := ["banco", "contenedor", "fuente", "marquesina", "estatua", "juegos", "valla_publi", "kiosco", "bandera", "coche_aparcado", "velero", "lancha", "canasta", "red_tenis", "jaula_padel",
-	"torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua"]
+	"torre_electrica", "aerogenerador", "antena", "deposito", "chimenea", "grua", "papelera", "hidrante", "buzon", "armario", "aparcabici"]
 const CHAPAS := [Color(0.60, 0.61, 0.63), Color(0.08, 0.08, 0.09), Color(0.24, 0.25, 0.27), Color(0.40, 0.05, 0.04), Color(0.06, 0.12, 0.30), Color(0.62, 0.60, 0.55), Color(0.20, 0.23, 0.18)]
 const CUBAS := [Color(0.07, 0.24, 0.10), Color(0.05, 0.14, 0.38), Color(0.58, 0.44, 0.04), Color(0.20, 0.21, 0.22)]
 const APARCADOS := [Color(0.78, 0.79, 0.80), Color(0.60, 0.62, 0.65), Color(0.36, 0.38, 0.41), Color(0.82, 0.82, 0.80), Color(0.12, 0.20, 0.44), Color(0.50, 0.06, 0.05), Color(0.07, 0.07, 0.08), Color(0.66, 0.66, 0.68), Color(0.52, 0.46, 0.36), Color(0.14, 0.30, 0.24)]
@@ -415,7 +415,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 				pared.append_array([e4[k], e4[(k + 1) % 4], e4[(k + 1) % 4] + up, e4[k], e4[(k + 1) % 4] + up, e4[k] + up])
 		elif t < plantillas.size():
 			var y := altura(h, q[1], q[2])
-			_hornear(suelo if t > 14 else detalle, plantillas[t], Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[1], y, q[2])), CHAPAS[hash(Vector2(q[1], q[2])) % CHAPAS.size()] if t == 9 else CUBAS[hash(Vector2(q[1], q[2])) % CUBAS.size()] if t == 1 else Color(0, 0, 0, 0))
+			_hornear(suelo if t > 14 and t < 21 else detalle, plantillas[t], Transform3D(Basis(arriba, q[3]).scaled_local(Vector3.ONE * float(q[4])), Vector3(q[1], y, q[2])), CHAPAS[hash(Vector2(q[1], q[2])) % CHAPAS.size()] if t == 9 else CUBAS[hash(Vector2(q[1], q[2])) % CUBAS.size()] if t == 1 else Color(0, 0, 0, 0))
 	# campos de fútbol: ya vienen cortados por la malla del terreno
 	var campo := Lote.new()
 	for q in d.get("cp", []):

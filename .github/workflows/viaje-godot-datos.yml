@@ -45,14 +45,17 @@ jobs:
       - if: steps.o.outputs.cache-hit != 'true' && hashFiles('orto.pkl') != ''
         uses: actions/cache/save@v4
         with: { path: orto.pkl, key: "orto-${{ hashFiles('viaje-godot-prueba/herramientas/geo/orto.py') }}" }
-      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "$(cat viaje-godot-prueba/herramientas/geo/solo 2>/dev/null || true)" alturas.pkl orto.pkl epocas.pkl
+      # colores, rótulos y mobiliario vistos en las fotos de calle (flujo «fotos de calle»): solo números
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download malaga-calle -p calle.pkl || echo "sin datos de calle"
+      - run: python viaje-godot-prueba/herramientas/geo/provincia.py provincia.pkl salida "$(cat viaje-godot-prueba/herramientas/geo/solo 2>/dev/null || true)" alturas.pkl orto.pkl epocas.pkl calle.pkl
       - run: ls -la salida
       # los paquetes van a una publicación del repositorio: el APK incluye la capital y descarga el resto
       # con el fichero `solo` (una zona) es un ensayo: va a otra publicación para no tocar la que usa el juego
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           T=malaga-datos-11; [ -f viaje-godot-prueba/herramientas/geo/solo ] && T=malaga-datos-ensayo
-          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para el juego de Málaga. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25, y color de suelos, cubiertas y arbolado a partir del PNOA, © Instituto Geográfico Nacional de España (CC BY 4.0). Líneas y horarios: EMT Málaga / Ayuntamiento de Málaga y Renfe Operadora (CC BY 4.0), transformados."
+          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Datos de Málaga (juego)" --notes "Paquetes de mapa por zonas para el juego de Málaga. Datos © colaboradores de OpenStreetMap (ODbL). Plantas de edificios: EUBUCCO v0.1 (ODbL), a partir del Catastro. Relieve: MDT25, y color de suelos, cubiertas y arbolado a partir del PNOA, © Instituto Geográfico Nacional de España (CC BY 4.0). Color y tipo de fachadas, señales y mobiliario: a partir de imágenes © colaboradores de Mapillary (https://www.mapillary.com, CC BY-SA 4.0). Líneas y horarios: EMT Málaga / Ayuntamiento de Málaga y Renfe Operadora (CC BY 4.0), transformados."
           for f in salida/*; do
             for n in 1 2 3 4 5 6; do gh release upload $T "$f" --clobber && break; [ $n = 6 ] && exit 1; sleep $((n * 20)); done
           done

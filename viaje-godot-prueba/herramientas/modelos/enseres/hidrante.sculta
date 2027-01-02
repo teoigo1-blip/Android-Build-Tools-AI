@@ -1,0 +1,5 @@
+# hidrante de columna
+cuerpo = cylinder(0.11, 0.70, at=(0,0,0.35)) | mat("rojo", color=(0.55,0.03,0.02), roughness=0.5)
+tapa = cylinder(0.14, 0.10, at=(0,0,0.74)) | mat("rojo", color=(0.55,0.03,0.02), roughness=0.5)
+bocas = box(0.42, 0.13, 0.13, at=(0,0,0.52)) | mat("gris", color=(0.55,0.56,0.57), roughness=0.4)
+pie = cylinder(0.16, 0.05, at=(0,0,0.03)) | mat("negro", color=(0.05,0.05,0.05), roughness=0.9)

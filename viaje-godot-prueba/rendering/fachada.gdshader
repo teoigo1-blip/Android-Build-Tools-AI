@@ -7,6 +7,8 @@ uniform sampler2DArray capas : source_color, filter_linear_mipmap, repeat_disabl
 uniform sampler2D celda : filter_linear, repeat_disable;
 uniform sampler2D rotulos : source_color, filter_linear_mipmap, repeat_disable;
 uniform samplerCube cubo : source_color, filter_linear_mipmap;
+// lonas de los toldos vistos en las fotos (lineal); mismo orden que Edificios.TELAS
+const vec3 TELA[12] = vec3[12](vec3(0.042, 0.117, 0.054), vec3(0.018, 0.048, 0.188), vec3(0.305, 0.021, 0.019), vec3(0.617, 0.156, 0.030), vec3(0.730, 0.456, 0.089), vec3(0.761, 0.672, 0.491), vec3(0.188, 0.072, 0.034), vec3(0.181, 0.263, 0.089), vec3(0.107, 0.107, 0.117), vec3(0.061, 0.223, 0.263), vec3(0.434, 0.084, 0.045), vec3(0.552, 0.352, 0.188));
 varying vec3 loc;
 varying vec3 mun;
 varying vec3 nor;
@@ -20,14 +22,17 @@ void fragment() {
 	float calle = float(marca & 1);
 	bool ciego = (marca & 2) > 0;
 	bool foco = (marca & 4) > 0;
-	int fijo = marca >> 3;      // comercio del mapa: rótulo + 1
+	int fijo = marca >> 3;      // comercio del mapa: rótulo + 1; de 97 en adelante, otro hueco; desde 2000, lona del toldo
+	int lona = 0;
+	if (fijo >= 2000) { lona = fijo - 2000; fijo = 0; }
 	float az = azar(vec2(id.x + 3.0, s * 0.37 + 1.0)), az2 = azar(id + s * 0.173 + 0.5);
 	float capa = floor(COLOR.a * 8.0 + 0.5);
 	if (capa > 5.5) capa += 6.0;      // 6 y 7: terrazas, capas 12 y 13
 	bool baja = UV.y < 1.0;
 	if (ciego) capa = baja && !foco ? 11.0 : -1.0;
 	else if (baja) {
-		if (fijo > 0) capa = 6.0 + float(fijo % 3);
+		if (fijo > 96) capa = fijo < 99 ? 10.0 : fijo == 99 ? 9.0 : fijo == 100 ? 0.0 : 11.0;
+		else if (fijo > 0) capa = 6.0 + float(fijo % 3);
 		else if (calle > 0.5) capa = az < 0.18 ? 6.0 : az < 0.36 ? 7.0 : az < 0.52 ? 8.0 : az < 0.68 ? 9.0 : az < 0.88 ? 10.0 : 11.0;
 		else capa = az < 0.20 ? 9.0 : az < 0.72 ? min(capa, 3.0) : 11.0;      // casa: puerta, ventanas o muro
 	} else if (capa < 1.5 && az < 0.16) capa = 4.0;
@@ -39,7 +44,12 @@ void fragment() {
 	if (capa > 11.5 && capa < 12.5 && q.y > 0.745 && q.y < 0.925 && q.x > 0.05 && q.x < 0.95) {
 		// no todos los vecinos tienen el toldo puesto, y cada finca lo lleva de un color
 		float fi = azar(vec2(s, 4.0));
-		t.rgb = az2 < 0.5 ? vec3(0.07) : fi < 0.45 ? t.rgb : fi < 0.75 ? t.grb * vec3(1.5, 1.1, 0.7) : t.ggr * 1.3;
+		if (lona > 0) t.rgb = lona == 15 || az2 < 0.35 ? vec3(0.07) : TELA[lona - 1] * (fract(q.x * 9.0) < 0.5 ? 1.0 : 1.35) / max(muro, vec3(0.12)) * 0.42;
+		else t.rgb = az2 < 0.5 ? vec3(0.07) : fi < 0.45 ? t.rgb : fi < 0.75 ? t.grb * vec3(1.5, 1.1, 0.7) : t.ggr * 1.3;
+	}
+	if (lona > 0 && lona < 13 && !baja && capa < 3.5 && az2 > 0.45 && q.y > 0.60 && q.y < 0.84 && abs(q.x - 0.5) < 0.37) {
+		// toldo recogido a medias sobre la ventana
+		t = vec4(TELA[lona - 1] * (0.75 + 0.5 * smoothstep(0.60, 0.84, q.y)) / max(muro, vec3(0.12)) * 0.45, 0.0);
 	}
 	vec3 c = t.rgb * 1.9 * muro;
 	if (COLOR.g < COLOR.r * 0.50 && COLOR.r > 0.10 && !baja) {

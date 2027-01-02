@@ -1,0 +1,5 @@
+# buzón de calle amarillo, sin marca
+caja = box(0.50, 0.42, 1.05, at=(0,0,0.72)) | bevel(sharp,0.05) | mat("amarillo", color=(0.80,0.50,0.02), roughness=0.45)
+ranura = box(0.34, 0.03, 0.05, at=(0,-0.215,1.02)) | mat("negro", color=(0.02,0.02,0.02), roughness=0.9)
+placa = box(0.24, 0.02, 0.18, at=(0,-0.215,0.80)) | mat("blanco", color=(0.75,0.75,0.72), roughness=0.6)
+pie = box(0.40, 0.34, 0.20, at=(0,0,0.10)) | mat("gris", color=(0.15,0.15,0.16), roughness=0.8)

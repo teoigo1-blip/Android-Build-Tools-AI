@@ -1,0 +1,6 @@
+# papelera de acera: cubo cilíndrico verde oscuro colgado de un poste
+cubo = cylinder(0.20, 0.55, at=(0,0.02,0.62)) | mat("verde", color=(0.05,0.16,0.10), roughness=0.6)
+aro = cylinder(0.215, 0.05, at=(0,0.02,0.90)) | mat("gris", color=(0.25,0.26,0.27), roughness=0.5)
+boca = cylinder(0.16, 0.02, at=(0,0.02,0.93)) | mat("negro", color=(0.02,0.02,0.02), roughness=0.9)
+poste = cylinder(0.04, 1.05, at=(0,-0.24,0.52)) | mat("gris", color=(0.25,0.26,0.27), roughness=0.5)
+brazo = box(0.06, 0.14, 0.06, at=(0,-0.20,0.80)) | mat("gris", color=(0.25,0.26,0.27), roughness=0.5)

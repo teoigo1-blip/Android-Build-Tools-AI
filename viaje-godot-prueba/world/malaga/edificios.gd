@@ -6,6 +6,8 @@ const PISO := 3.2
 const TEJA := [Color(0.46, 0.21, 0.12, 0.25), Color(0.52, 0.27, 0.15, 0.25), Color(0.40, 0.20, 0.13, 0.25), Color(0.48, 0.30, 0.19, 0.25)]
 const AZOTEA := [Color(0.34, 0.18, 0.13, 0.0), Color(0.33, 0.32, 0.31, 0.0), Color(0.42, 0.40, 0.36, 0.0), Color(0.25, 0.25, 0.27, 0.0), Color(0.38, 0.25, 0.18, 0.0)]
 const CERO := Vector2.ZERO
+# las mismas lonas, en el mismo orden, que herramientas/geo/calle_datos.py y fachada.gdshader
+const TELAS: Array[Color] = [Color8(58, 96, 66), Color8(36, 62, 120), Color8(150, 40, 38), Color8(206, 110, 48), Color8(222, 180, 84), Color8(226, 214, 186), Color8(120, 76, 52), Color8(118, 140, 84), Color8(92, 92, 96), Color8(70, 130, 140), Color8(176, 82, 60), Color8(196, 160, 120)]
 # tonos habituales de cada época: nave, antes de 1940 (albero, almagra, calamocha, cal), 1940-59, 1960-79 y 1980-99 (con ladrillo visto), de 2000 en adelante
 const TONO_EPOCA := [[0xb9bcbd, 0xa8adb0, 0xc9c4b8, 0xd8d5cc], [0xd9a95c, 0xf0eadb, 0xd2a184, 0xe3c58a, 0xe8d9bd, 0xd6a08a, 0xb7c0b0, 0xefe2c4], [0xe9e0cb, 0xe2cfa6, 0xd9d3c6, 0xefeae0, 0xd8b98c],
 	[0xe6e0d2, 0xb07a60, 0xdccfb4, 0xf0ece3, 0xb27f66, 0xd3c6ae], [0xb07a60, 0xe9dfc8, 0xa8705a, 0xefe9dd, 0xb5806a, 0xe0c9a0], [0xf2f0ea, 0xdedbd3, 0xc9c5bc, 0xf5f4f0, 0xb8b4ac, 0xe6dcc8]]
@@ -78,6 +80,11 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 		if int(e[7]) < 0:
 			var l: Array = TONO_EPOCA[0 if uso == 2 else epoca if epoca > 0 else 3]
 			col = _hex(l[int(azar(sem * 29 + 11) * l.size()) % l.size()], 1.0) * (0.80 + 0.14 * azar(sem * 31 + n))
+	# y si el edificio sale en fotos de calle, manda lo que se ve
+	var visto := (marcas >> 10) & 15
+	if visto > 0:
+		estilo = visto - 1
+	var lona := (marcas >> 14) & 15           # 0 no se sabe, 1 a 12 color del toldo, 15 no hay toldos
 	col.a = estilo / 8.0
 	var teja: Color = _hex(int(e[8]), 0.25) if int(e[8]) >= 0 else TEJA[sem % TEJA.size()]
 	var liso := Color(col.r, col.g, col.b, 0.0)
@@ -115,7 +122,7 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			tope.y = y0 + cima + 0.05 - ye
 		var alza := (y0 + cima - ye - 0.4) / ple      # altura de planta de esta fachada
 		var huecos := 0 if ciego else roundi(largo / 3.0)
-		var t2 := Vector2(sem + k * 61, (1.0 if tienda and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0) + luces)
+		var t2 := Vector2(sem + k * 61, (1.0 if tienda and huecos > 0 else 0.0) + (2.0 if huecos == 0 else 0.0) + luces + 8.0 * (2000 + lona if lona > 0 else 0))
 		var ux := float(maxi(huecos, 1)) if not ciego else largo / 3.0
 		var uy := float(ple) if not ciego else cima / PISO
 		muro.cuadro(a0, b0, b0 + tope, a0 + tope, fuera, col, Vector2(0, 0), Vector2(ux, 0), Vector2(ux, uy), Vector2(0, uy), t2)
@@ -139,8 +146,11 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 		if huecos == 0:
 			continue
 		var ancho := largo / huecos
+		var locales := {}
 		for q in comercios:
 			if q[0] == k and q[1] < huecos:
+				if q[2] < 96:
+					locales[Vector2i(k, q[1])] = true
 				# local con el ramo que dice el mapa: escaparate y rótulo propios delante de la pared
 				var u := Vector3(g.x, 0, g.y) * ancho
 				var o: Vector3 = a0 + u * q[1] + fuera * 0.04
@@ -151,9 +161,9 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 			var c := a + g * (w + 0.5) * ancho
 			var brillo := ConstructorCelda.luz(tex, clampf(c.x, 0, 200), clampf(c.y, 0, 200))
 			var r := azar(sem * 977 + k * 53 + w)
-			if tienda and ple > 1 and r < 0.42 and toldos.size() < 90 and brillo > 0.04:
-				var lona: Color = ConstructorCelda.LONAS[(sem + w / 3) % ConstructorCelda.LONAS.size()]
-				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, ye + alza - PISO, c.y)), Color(brillo, lona.r * 1.6, lona.g * 1.6, lona.b * 1.6)])
+			if (tienda and r < 0.42 and lona != 15 or locales.has(Vector2i(k, w)) and (lona > 0 and lona < 15 or lona == 0 and r < 0.3)) and ple > 1 and toldos.size() < 90 and brillo > 0.04:
+				var tela: Color = TELAS[lona - 1].srgb_to_linear() if lona > 0 and lona < 13 else ConstructorCelda.LONAS[(sem + w / 3) % ConstructorCelda.LONAS.size()]
+				toldos.append([Transform3D(giro.scaled_local(Vector3(minf(1.0, ancho / 3.6), 1, 1)), Vector3(c.x, ye + alza - PISO, c.y)), Color(brillo, tela.r * 1.6, tela.g * 1.6, tela.b * 1.6)])
 			if (estilo == 1 or estilo == 3) and (w + sem) % 2 == 0 and balcones.size() < 160:
 				for f in range(1, mini(ple, 4)):
 					balcones.append([Transform3D(giro, Vector3(c.x, ye + 0.4 + alza * f + 0.02, c.y)), Color(brillo * 0.5, 1, 1, 1)])
