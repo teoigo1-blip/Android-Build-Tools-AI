@@ -120,6 +120,8 @@ func manda(dt: float) -> void:
 		_mirar(0.1)
 	_avanza(dt)
 	var tope := maxf(mini(limite, _pronto), 20) / 3.6 * 0.96
+	# pasos elevados: a 30 por hora
+	tope = minf(tope, sqrt(64.0 + 2.0 * 2.5 * mundo.resalto_delante(mundo.a_absoluta(coche.global_position), coche.frente())))
 	# frena con suavidad hasta quedarse a un par de metros de lo que tiene delante
 	var hueco := maxf(0.0, _libre - 2.2)
 	piloto.tope = minf(tope, sqrt(2.0 * 3.2 * hueco))

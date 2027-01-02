@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 #include "res://rendering/comun.gdshaderinc"
-// Asfalto mojado: máscara de charcos + cubemap precalculado (sin planar ni SSR). COLOR: r = marca vial, g = discontinua, b = doble (con g, trazos cortos); a < 0.9 = dibujo de marcas.png.
+// Asfalto mojado: máscara de charcos + cubemap precalculado (sin planar ni SSR). COLOR: r = marca vial, g = discontinua, b = doble (con g, trazos cortos); solo g = firme rojo de los pasos elevados; a < 0.9 = dibujo de marcas.png.
 global uniform float lluvia;
 uniform sampler2D celda : filter_linear, repeat_disable;
 uniform sampler2D pinturas : filter_linear_mipmap, repeat_disable;
@@ -17,6 +17,7 @@ void fragment() {
 	float grande = texture(ruido, loc.xz * 0.02).r;
 	float charco = smoothstep(0.50 - 0.13 * lluvia, 0.62 - 0.13 * lluvia, grande + (grano - 0.5) * 0.10) * mix(1.0, 0.25 + 0.75 * lluvia, dia);      // de día, si no llueve, la calle está casi seca
 	vec3 c = vec3(0.115, 0.118, 0.132) * mix((0.55 + 0.9 * grano) * (0.75 + 0.5 * grande), 1.15 + 0.35 * (grano - 0.5) + 0.45 * (grande - 0.5), dia) * mix(1.0, 0.40, charco);
+	if (COLOR.r < 0.5 && COLOR.g > 0.5) c = vec3(0.30, 0.075, 0.055) * (0.62 + 0.75 * grano) * mix(1.0, 0.55, charco);
 	if (COLOR.r > 0.5) {
 		float a = 1.0;
 		if (COLOR.a < 0.9) a = smoothstep(0.35, 0.65, texture(pinturas, UV).r);

@@ -9,9 +9,10 @@ from collections import defaultdict
 from multiprocessing import Pool
 
 import mapbox_earcut, networkx as nx, numpy as np, shapely
+import ondas
 from PIL import Image, ImageDraw
 from scipy import ndimage, sparse
-from scipy.sparse.linalg import cg
+from scipy.sparse.linalg import cg, splu
 from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon, box
@@ -98,6 +99,22 @@ def mdt(x, z):
     x, z = np.asarray(x, float), np.asarray(z, float)
     f = (LAT0 - z / KZ - S0) / PZ - .5; c = (x / KX + LON0 - O0) / PZ - .5
     return ndimage.map_coordinates(ALT, [f, c], order=1, mode="nearest")
+
+
+def relieve_fino(XY_, lisa=None):
+    """Cota del MDT05 (LiDAR, 5 m) en cada punto; donde falta, la del MDT de 25 m."""
+    z = mdt(XY_[:, 0], XY_[:, 1]); r = next((a for a in sys.argv if a.endswith("relieve.pkl") and os.path.exists(a)), None)
+    if r is None:
+        log("sin relieve de 5 m: se usa el de 25"); return z
+    lo, la = XY_[:, 0] / KX + LON0, LAT0 - XY_[:, 1] / KZ; hecho = np.zeros(len(z), bool)
+    for o, n, pa, pe, f_, c_, b in pickle.load(open(r, "rb")):
+        c, f = (lo - o) / pa - .5, (la - n) / pe - .5; k = np.nonzero((c > 0) & (f > 0) & (c < c_ - 1.01) & (f < f_ - 1.01) & ~hecho)[0]
+        if not len(k):
+            continue
+        u = np.cumsum(np.frombuffer(zlib.decompress(b), "<u2").reshape(f_, c_), axis=1, dtype="<u2"); i, j = f[k].astype(int), c[k].astype(int); q = [u[i + a, j + e] for a in (0, 1) for e in (0, 1)]; bien = np.min(q, axis=0) > 0
+        a, e = f[k] - i, c[k] - j; v = ((q[0].astype(float) * (1 - e) + q[1] * e) * (1 - a) + (q[2].astype(float) * (1 - e) + q[3] * e) * a - 1) * .04
+        bien &= np.abs(v - z[k]) < 60; z[k[bien]] = v[bien]; hecho[k[bien]] = True
+    log("relieve de 5 m en", int(hecho.sum()), "de", len(z), "puntos"); return z
 
 
 def tajo_de_ronda():
@@ -331,12 +348,37 @@ for v in vias:
     for a, b in zip(i, i[1:]):
         A.append(a); B.append(b); L_.append(max(1.0, math.dist(XY[a], XY[b]))); S_.append(s)
 A, B, L_, S_ = map(np.array, (A, B, L_, S_)); N = len(ids)
-# rasante suave: minimiza la distancia al terreno y la pendiente; puentes y túneles solo interpolan entre sus extremos
+# rasante suave: cerca del terreno y sin quiebros. Lo que se penaliza es el cambio de pendiente (una cuesta es una cuesta), con más calma cuanto más rápida es la vía;
+# puentes y túneles siguen la línea de sus extremos. La pendiente solo pesa en las glorietas, que son llanas.
 fid = np.zeros(N); np.add.at(fid, A, L_ / 2); np.add.at(fid, B, L_ / 2)
 fid[libre_n & ~apoyado] *= 1e-5
-k = S_ ** 2 / L_
-M = sparse.csr_matrix((np.concatenate([-k, -k, k, k]), (np.concatenate([A, B, A, B]), np.concatenate([B, A, A, B]))), (N, N)) + sparse.diags(fid)
-Z0 = np.maximum(mdt(XY[:, 0], XY[:, 1]), 0.6)
+SUAVE = {0: 75.0, 1: 50.0, 2: 40.0, 3: 36.0, 4: 30.0, 5: 26.0, 6: 22.0, 7: 9.0, 8: 11.0}
+
+
+def quiebros():
+    """Matriz de cambios de pendiente en cada nudo de paso, también de una vía a la que la continúa."""
+    f, c, x, w = [], [], [], []; sale = defaultdict(list)
+    def pon(a, b, d, lam):
+        l1, l2 = max(1.0, math.dist(XY[a], XY[b])), max(1.0, math.dist(XY[b], XY[d])); r = len(w); f.extend([r] * 3); c.extend([a, b, d]); x.extend([1 / l1, -1 / l1 - 1 / l2, 1 / l2]); w.append(lam ** 4 / max((l1 + l2) / 2, 4.0))
+    for v in vias:
+        i = v["i"]; lam = SUAVE[v["k"]] * (1.5 if v["rot"] else 1)
+        for a, b, d in zip(i, i[1:], i[2:]):
+            if a != d:
+                pon(a, b, d, lam)
+        sale[i[0]].append((i[1], lam)); sale[i[-1]].append((i[-2], lam))
+    n_ = 0
+    for m, l in sale.items():
+        u = [(XY[o] - XY[m]) / max(math.dist(XY[o], XY[m]), .1) for o, _ in l]; par = sorted((float(u[a] @ u[b]), a, b) for a in range(len(l)) for b in range(a)); usado = set()
+        for co, a, b in par:
+            if co > -.8 or a in usado or b in usado or l[a][0] == l[b][0]:
+                continue
+            usado |= {a, b}; pon(l[a][0], m, l[b][0], min(l[a][1], l[b][1])); n_ += 1
+    log("quiebros", len(w), "de ellos entre vías", n_); return sparse.csr_matrix((x, (f, c)), (len(w), N)), np.array(w)
+
+
+k = np.where(S_ > 100, S_, 2.5) ** 2 / L_
+M = sparse.csr_matrix((np.concatenate([-k, -k, k, k]), (np.concatenate([A, B, A, B]), np.concatenate([B, A, A, B]))), (N, N)); _Q, _qw = quiebros(); M = M + _Q.T @ sparse.diags(_qw) @ _Q
+Z0 = np.maximum(relieve_fino(XY), 0.6)
 # dos calzadas que se tocan (sentidos separados por una raya, vías de servicio pegadas) van a la misma cota en todo lo que se tocan
 _l0 = [LineString(v["p"]) for v in vias]; _t0 = STRtree(_l0); _ac = [np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(v["p"]), axis=0).T))]) for v in vias]
 _f, _c, _x, _w = [], [], [], []
@@ -357,7 +399,20 @@ for i in _fu:
 if _w:
     _C = sparse.csr_matrix((_x, (_f, _c)), (len(_w), N)); M = (M + _C.T @ sparse.diags(_w) @ _C).tocsr()
 log(len(_w), "nudos atados a la calzada de al lado")
-ZR, info = cg(M, fid * Z0, x0=Z0, rtol=1e-7, maxiter=9000, M=sparse.diags(1 / M.diagonal()))
+ZR, f_ = Z0, fid.copy()
+for _ in range(4):
+    # lo que se sale de la línea (un muro, el hueco de un arroyo, el cruce bajo un puente sin marcar) cuenta cada vez menos
+    ZR = splu((M + sparse.diags(f_ + 1e-7)).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True}).solve(f_ * Z0)
+    r_ = np.abs(ZR - Z0); f_ = fid / (1 + (r_ / 1.1) ** 2); info = "se aparta del terreno p50 %.2f p95 %.2f p99 %.2f máx %.1f" % (*np.percentile(r_[apoyado], [50, 95, 99]), r_[apoyado].max())
+ZR = np.maximum(ZR, np.minimum(Z0, .6))
+
+
+def quiebro(Y, t):
+    """Cuánto cambia la pendiente en cada nudo, en %: lo que se nota como cambio de rasante."""
+    q = np.abs(_Q @ Y) * 100; log("quiebros de rasante", t, "p50 %.2f p90 %.2f p99 %.2f" % tuple(np.percentile(q, [50, 90, 99])), "de más del 4 %:", int((q > 4).sum()), "del 8 %:", int((q > 8).sum()))
+
+
+quiebro(Z0, "del terreno"); quiebro(ZR, "de la calle")
 pend = np.abs(ZR[A] - ZR[B]) / L_
 log(N, "nodos; rasante", info, "pendiente p99 %.2f máx %.2f" % (np.percentile(pend, 99), pend.max()))
 
@@ -413,7 +468,7 @@ def red_de_tren():
         else:
             apo[v["i"]] = True
         a += v["i"][:-1]; b += v["i"][1:]
-    a, b = np.array(a), np.array(b); l = np.maximum(np.hypot(*(P[a] - P[b]).T), .5); f = np.zeros(n); np.add.at(f, a, l / 2); np.add.at(f, b, l / 2); z = np.maximum(mdt(P[:, 0], P[:, 1]), .8); f[lib & ~apo] *= 1e-5
+    a, b = np.array(a), np.array(b); l = np.maximum(np.hypot(*(P[a] - P[b]).T), .5); f = np.zeros(n); np.add.at(f, a, l / 2); np.add.at(f, b, l / 2); z = np.maximum(relieve_fino(P), .8); f[lib & ~apo] *= 1e-5
     # paso a nivel: manda la calle
     d, j = KP.query(P, distance_upper_bound=7.0); ok = np.isfinite(d) & apo; z[ok] = KPZ[j[ok]]; f[ok] *= 60
     k = 70.0 ** 2 / l; M_ = sparse.csr_matrix((np.concatenate([-k, -k, k, k]), (np.concatenate([a, b, a, b]), np.concatenate([b, a, a, b]))), (n, n)) + sparse.diags(f)
@@ -431,10 +486,27 @@ def y_rail(j, q, Y):
     return float(np.interp(rlin[j].project(q), RACU[j], Y[RV[j]["i"]]))
 
 
+def rampas(fuente, vecinos, pend, n, tope=14.0):
+    """Altura añadida a cada nodo: `fuente` da la que necesitan los tableros; baja con rampa suave, sin perder nada en el tablero."""
+    val = {m: (h, h) for m, h in fuente.items()}; cola = [(-h, m, h) for m, h in fuente.items()]; heapq.heapify(cola)
+    while cola:
+        h, m, h0 = heapq.heappop(cola); h = -h
+        if h < val[m][0]:
+            continue
+        for o, d in vecinos[m]:
+            hm = h - d * pend
+            if hm > val.get(o, (0, 0))[0]:
+                val[o] = (hm, h0); heapq.heappush(cola, (-hm, o, h0))
+    s = np.zeros(n)
+    for m, (h, h0) in val.items():
+        f = min(1.0, h / h0); s[m] = min(f * f * (3 - 2 * f) * h0, tope)
+    return s
+
+
 # pasos inferiores: el relieve de 25 m no ve la trinchera, así que la calle que pasa por debajo se hunde hasta dejar gálibo, con rampas a los lados
 hund, nbajos = np.zeros(len(ZR)), 0
 for vuelta in range(3):      # la rampa de un paso puede bajar también la calle de encima: se repasa
-    baja, hoyo = {}, []
+    baja = {}
     for i, v in enumerate(vias):
         if not v["tunel"] or v["k"] > 7:
             continue
@@ -457,17 +529,8 @@ for vuelta in range(3):      # la rampa de un paso puede bajar también la calle
                 h = h0 if corto else max([u[0] for u in falta_ if math.dist(XY[m], (u[1].x, u[1].y)) < u[2] + 14] or [0.0])
                 h = min(h, 9.0 - hund[m])
                 if h > baja.get(m, 0):
-                    baja[m] = h; heapq.heappush(hoyo, (-h, m))
-    while hoyo:
-        h, n = heapq.heappop(hoyo); h = -h
-        if h < baja[n]:
-            continue
-        for m, d in vec[n]:
-            hm = h - d * .085
-            if hm > baja.get(m, 0.0):
-                baja[m] = hm; heapq.heappush(hoyo, (-hm, m))
-    for n, h in baja.items():
-        ZR[n] -= h; hund[n] += h
+                    baja[m] = h
+    h_ = rampas(baja, vec, .062, N, tope=9.5); ZR -= h_; hund += h_
     if not baja:
         break
 log("pasos inferiores hundidos", nbajos, "nodos", int((hund > 0).sum()), "vueltas", vuelta + 1, "máx %.1f" % hund.max())
@@ -499,23 +562,6 @@ if RV:
                 CR_V.append((i, j, q))
             elif t["puente"]:
                 CR_T.append((j, i, q))
-
-
-def rampas(fuente, vecinos, pend, n, tope=14.0):
-    """Altura añadida a cada nodo: `fuente` da la que necesitan los tableros; baja con rampa suave, sin perder nada en el tablero."""
-    val = {m: (h, h) for m, h in fuente.items()}; cola = [(-h, m, h) for m, h in fuente.items()]; heapq.heapify(cola)
-    while cola:
-        h, m, h0 = heapq.heappop(cola); h = -h
-        if h < val[m][0]:
-            continue
-        for o, d in vecinos[m]:
-            hm = h - d * pend
-            if hm > val.get(o, (0, 0))[0]:
-                val[o] = (hm, h0); heapq.heappush(cola, (-hm, o, h0))
-    s = np.zeros(n)
-    for m, (h, h0) in val.items():
-        f = min(1.0, h / h0); s[m] = min(f * f * (3 - 2 * f) * h0, tope)
-    return s
 
 
 SUBE, RSUBE, fu, fr = np.zeros(N), np.zeros(len(RY)), {}, {}
@@ -605,7 +651,7 @@ def revisar():
         log("   dudoso", m[0], m[1], [round(m[2].x), round(m[2].y)], m[3], "|", m[4])
 
 
-revisar()
+revisar(); quiebro(ZR + SUBE, "final")
 ARB_H = STRtree(huellas)
 # muestras de rasante para adaptar el terreno
 mx, mz, mr = [], [], []
@@ -1039,7 +1085,7 @@ casas = [c + (k,) for k, c in enumerate(casas) if k not in set(fuera_)]; ARB_C =
 
 
 def semaforos():
-    """[x, z, dx, dz, medio ancho, fase, grupo, sentido único, cota]: (dx, dz) es el sentido de marcha al que manda; (x, z) la línea de parada en el eje."""
+    """[x, z, dx, dz, medio ancho, fase, grupo, sentido único, cota, segundo en que se abre]: (dx, dz) es el sentido de marcha al que manda; (x, z) la línea de parada en el eje."""
     por_nodo = defaultdict(list)
     for i, v in enumerate(vias):
         for k, m in enumerate(v["n"]):
@@ -1048,7 +1094,7 @@ def semaforos():
     out = []; extra_sem = []
     def pon(v, p, d, l):
         n = math.hypot(*d) or 1; L = LineString(v["p"]); q = np.array(v["p"])
-        y = float(np.interp(L.project(Point(p)), np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))]), v["y"])); out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"], y])
+        y = float(np.interp(L.project(Point(p)), np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))]), v["y"])); out.append([p[0], p[1], d[0] / n, d[1] / n, v["a"] / 2, v["u"], y, v["nom"] or "", v["k"]])
     # cruces importantes de la ciudad en los que el mapa no trae ninguno: se ponen por deducción
     hay_ = cKDTree([xz(q) for q, _, _ in D["semaforos"]] or [(9e9, 9e9)]); mas = []
     luz_ = ve_ = None
@@ -1104,7 +1150,7 @@ def semaforos():
                     pon(v, p[k], (p[k - s][0] - p[k][0], p[k - s][1] - p[k][1]), 0)
                 j = k + s if 0 <= k + s < len(p) else k - s; d = (p[j][0] - p[k][0], p[j][1] - p[k][1]); d = d if j == k + s else (-d[0], -d[1]); pon(v, p[k], d, 0)
     # agrupa por cruce (35 m) y da fase según el eje de llegada
-    fin, grupos = [], []
+    fin, grupos, nom_, cla_ = [], [], [], []
     for s in out:
         if any(math.dist(s[:2], f[:2]) < 7 and abs(s[6] - f[8]) < 4 and s[2] * f[2] + s[3] * f[3] > .7 for f in fin[-400:]):
             continue
@@ -1112,8 +1158,9 @@ def semaforos():
         if g is None:
             grupos.append((s[0], s[1], s[2], s[3])); g = len(grupos) - 1
         fase = 0 if abs(s[2] * grupos[g][2] + s[3] * grupos[g][3]) > .7 else 1
-        fin.append([round(s[0], 1), round(s[1], 1), round(s[2], 3), round(s[3], 3), round(s[4], 1), fase, g, 1 if s[5] else 0, round(s[6], 1)])
-    log("semáforos", len(D["semaforos"]), "->", len(fin), "en", len(grupos), "cruces"); return fin
+        fin.append([round(s[0], 1), round(s[1], 1), round(s[2], 3), round(s[3], 3), round(s[4], 1), fase, g, 1 if s[5] else 0, round(s[6], 1)]); nom_.append(s[7]); cla_.append(s[8])
+    log("semáforos", len(D["semaforos"]), "->", len(fin), "en", len(grupos), "cruces")
+    fin, sobran_, seg_ = ondas.coordina(fin, nom_, cla_); m_ = ondas.medir(fin, seg_); log("semáforos coordinados: quitados a la salida del cruce", sobran_, "| encuentra verde el siguiente a menos de 250 m %.0f %% (%d) y a menos de 120 m %.0f %% (%d)" % (m_[0] * 100, m_[2], m_[1] * 100, m_[3])); return fin
 
 
 
@@ -1474,11 +1521,52 @@ for c_, q, n_ in D["sitios"]:
         s_ = lin[j].project(p); d_ = {"school": 45, "kindergarten": 35, "hospital": 40, "parking": 12, "fuel": 90, "taxi": 3}[c_]
         for g in (1, -1):
             suelta({"school": NINOS, "kindergarten": NINOS, "hospital": HOSPITAL, "parking": PARKING, "fuel": GASOLINA, "taxi": TAXI}[c_], j, min(max(s_ - d_ * g, 3.0), lin[j].length - 3), g, 110)
-for q, _ in D["resaltos"]:
-    p = Point(xz(q)); j = int(arbol_vias.nearest(p)); s_ = lin[j].project(p)
-    if lin[j].distance(p) < 3 and vias[j]["k"] > 1:
+
+
+def resaltos():
+    """Pasos de peatones elevados y badenes: [x, z, dx, dz, medio ancho, tipo, rampa, rojo, vía], con las medidas de la Orden FOM/3053/2008 (meseta de 4 m a 10 cm; rampa según el límite).
+    Tipo 0 paso elevado, 1 meseta sin paso, 2 lomo de asno. Salen de lo que el mapa marca, de las señales de resalto vistas en las fotos junto a un paso y de los pasos pegados a un colegio."""
+    out, alto, cu = [], {}, defaultdict(int); kp = cKDTree([q for q, _ in pasos] or [(9e9, 9e9)]); luz = cKDTree([s[:2] for s in SEM] or [(9e9, 9e9)]); dado = defaultdict(list)
+    def pon(x, z, tipo, de, i=None):
+        p = Point(x, z); js = [j for j in arbol_vias.query(p, predicate="dwithin", distance=4).tolist() if 1 < vias[j]["k"] < 7 and not vias[j]["tunel"] and not vias[j]["puente"] and not vias[j]["rot"]]
+        if not js:
+            return
+        j = min(js, key=lambda j: (round(lin[j].distance(p), 1), vias[j]["k"])); v = vias[j]; L = lin[j].length; s_ = lin[j].project(p); rampa = 1.0 if v["v"] <= 30 else 1.5 if v["v"] <= 40 else 2.5; m = 2.3 + rampa
+        if v["v"] > 60 or de != "mapa" and (v["k"] < 3 or v["v"] > 50) or L < 6 or max(v["s"]) > .05:
+            return
+        # la meseta no se mete en el cruce
+        s_ = min(max(s_, m + 1.5 if grado[v["i"][0]] > 2 else 0), L - m - 1.5 if grado[v["i"][-1]] > 2 else L)
+        if grado[v["i"][0]] > 2 and s_ < m + 1.4 or not 0 <= s_ <= L:
+            return
+        (x, z), d = sobre(v, min(max(s_, .6), L - .6)); c = (int(x // 60), int(z // 60))
+        if any(math.dist((x, z), u) < (22 if de != "mapa" else 12) for a in (-1, 0, 1) for b in (-1, 0, 1) for u in dado[(c[0] + a, c[1] + b)]):
+            return
+        dado[c].append((x, z)); cu[de + " %d" % tipo] += 1; out.append([x, z, d[0], d[1], v["a"] / 2, tipo, rampa, int(hash((round(x), round(z))) % 100 < 55), j])
+        if i is not None:
+            alto[i] = len(out) - 1
         for g in (1, -1):
-            suelta(RESALTO, j, min(max(s_ - 22 * g, 2.0), lin[j].length - 2), g, 45)
+            suelta(RESALTO, j, min(max(s_ - 22 * g, 2.0), L - 2), g, 45)
+    for q, t in D["resaltos"]:
+        x, z = xz(q); d, i = kp.query((x, z))
+        if d < 8:
+            pon(*pasos[i][0], 0, "mapa", i)
+        else:
+            pon(x, z, 1 if t == "table" else 2, "mapa")
+    if CALLE:
+        for x, z, _ in CALLE.sitios("warning--road-bump", junta=6.0):
+            for i in sorted(kp.query_ball_point((x, z), 50), key=lambda i: math.dist(pasos[i][0], (x, z)))[:1]:
+                if i not in alto and luz.query(pasos[i][0])[0] > 15:
+                    pon(*pasos[i][0], 0, "señal", i)
+    for c_, q, _ in D["sitios"]:
+        if c_ in ("school", "kindergarten"):
+            x, z = xz(q); n = 0
+            for i in sorted(kp.query_ball_point((x, z), 130), key=lambda i: math.dist(pasos[i][0], (x, z))):
+                if n < 2 and i not in alto and luz.query(pasos[i][0])[0] > 25:
+                    pon(*pasos[i][0], 0, "colegio", i); n += i in alto
+    log("pasos elevados y badenes", len(out), dict(cu), "en la capital", sum(1 for o in out if abs(o[0]) < 9000 and abs(o[1]) < 9000)); return out, alto
+
+
+RESAL, ALTO_P = resaltos(); ARB_RE = STRtree([Point(r[:2]) for r in RESAL] or [Point(9e9, 9e9)])
 # las que el mapa trae con su código
 COD = {"P1": CRUCE, "P3": PSEM, "P4": PROT, "P13A": CURD, "P13B": CURI, "P14A": CURVAS, "P14B": CURVAS, "P15A": RESALTO, "P15": RESALTO, "P16A": BAJA, "P16B": SUBE_, "P17": ESTRECHO, "P20": PPEAT, "P21": NINOS, "P24": CIERVO, "P25": DOBLE, "R100": CERRADA, "R101": 3, "R106": CAMION, "R302": NOD, "R303": NOI,
        "R305": NOADEL, "R307": NOPARAR, "R308": NOEST, "R400A": OBD, "R400B": OBI, "R401A": PASOD, "R402": 5, "R407A": BICI, "R500": FINPRO, "S1A": AUTOVIA, "S2A": FINAUT, "S5": TUNEL, "S11": UNICO, "S13": 4, "S15A": SINSALIDA, "S17": PARKING, "S18": TAXI, "S19": BUS, "S23": HOSPITAL, "S105": GASOLINA}
@@ -2069,7 +2157,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": [], "pp": [], "es": [], "pn": [], "ti": [], "bl": []}); est_ = defaultdict(float); est_.update(est_r)
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": [], "pp": [], "es": [], "pn": [], "ti": [], "bl": [], "rs": []}); est_ = defaultdict(float); est_.update(est_r)
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -2420,7 +2508,7 @@ def tesela(tij):
         if s < 3 or s > lin[j].length - 3:
             continue
         a, b = lin[j].interpolate(s - 1), lin[j].interpolate(s + 1); d = ((b.x - a.x) / 2, (b.y - a.y) / 2); nn = (-d[1], d[0]); x = -v["a"] / 2 + 0.7
-        while x < v["a"] / 2 - 0.4:
+        while x < v["a"] / 2 - 0.4 and i not in ALTO_P:      # en los elevados la cebra va sobre la meseta
             c0 = (q[0] + nn[0] * x, q[1] + nn[1] * x); c = clave(*c0)
             if mio(c):
                 cel[c]["m"].append([3, 0] + [w for e in (-1.6, 1.6) for w in (round(c0[0] + d[0] * e - c[0] * CELDA, 2), round(c0[1] + d[1] * e - c[1] * CELDA, 2), SUELO)])
@@ -2428,6 +2516,10 @@ def tesela(tij):
         if not len(ASEM.query(p, predicate="dwithin", distance=18)):
             for g_ in (1,) if v["u"] else (1, -1):
                 dd = (d[0] * g_, d[1] * g_); poner_senal(4, q[0] - dd[0] * 2.2 - dd[1] * (v["a"] / 2 + .8), q[1] - dd[1] * 2.2 + dd[0] * (v["a"] / 2 + .8), math.atan2(-dd[0], -dd[1]), 0)
+    for i in ARB_RE.query(dentro):
+        x, z, dx, dz, semi, t_, rampa, rojo, j = RESAL[i]; c = clave(x, z)
+        if mio(c) and j in off and not any(off[j]):
+            cel[c]["rs"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(dx, 4), round(dz, 4), round(semi, 2), t_, rampa, rojo]); est_["resaltos"] += 1
     for i in ARB_SE.query(dentro):
         poner_senal(*SEN[i])
     for i in ARB_PN.query(dentro):

@@ -198,6 +198,7 @@ func _decidir(x: Movil, p: Vector3, yo: Vector3, lejos: float, dt: float) -> voi
 	if not toca.is_empty():
 		x.cota = toca["position"].y
 		Sombras.apoyar(x.copias, toca["position"], toca["normal"])
+	tope = minf(tope, sqrt(64.0 + 2.0 * 4.0 * mundo.resalto_delante(p, f)))
 	var libre := 60.0
 	# dos que se estorban en un cruce no se esperan para siempre: al rato, uno pasa
 	var cede := x.quieto < 2.5 + 0.35 * float(moviles.find(x) % 8)

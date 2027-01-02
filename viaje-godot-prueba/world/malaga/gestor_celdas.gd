@@ -69,6 +69,20 @@ func altura(abs_pos: Vector3) -> float:
 	var c := celda_de(abs_pos)
 	return ConstructorCelda.altura(vivas[c]["h"], abs_pos.x - c.x * L, abs_pos.z - c.y * L) if vivas.has(c) else NAN
 
+# Metros hasta el próximo paso elevado o badén en el sentido de la marcha; 60 si no hay. Dentro de él, 0.
+func resalto_delante(p: Vector3, f: Vector3) -> float:
+	var mejor := 60.0
+	var c := celda_de(p)
+	for id: Vector2i in [c, celda_de(p + f * 30.0)]:
+		for q: Array in vivas.get(id, {}).get("rs", []):
+			var d := Vector2(q[0] + id.x * L - p.x, q[1] + id.y * L - p.z)
+			var l := d.x * f.x + d.y * f.z
+			if absf(q[2] * f.x + q[3] * f.z) > 0.8 and l > -4.0 and l < mejor + 3.5 and absf(d.x * f.z - d.y * f.x) < q[4] + 1.0:
+				mejor = maxf(0.0, l - 3.5)
+		if id == celda_de(p + f * 30.0):
+			break
+	return mejor
+
 func fuera_de_mapa(abs_pos: Vector3) -> bool:
 	return not almacen.hay(celda_de(abs_pos))
 
@@ -160,7 +174,7 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 		return
 	var nodo := Node3D.new()
 	nodo.name = "Celda_%d_%d" % [id.x, id.y]
-	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"]}
+	vivas[id] = {"nodo": nodo, "tex": d["tex"], "h": d["alturas"], "rs": d["resaltos"]}
 	_cola.append(func():
 		nodo.position = Vector3(id.x * L, 0, id.y * L) - origen
 		add_child(nodo)

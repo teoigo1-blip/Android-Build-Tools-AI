@@ -309,7 +309,11 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 			tapa.append_array([a, b, b2, a, b2, a2])
 			var y := Vector3(0, -0.9, 0)
 			suelo.cuadro(a + y, a2 + y, b2 + y, b + y, Vector3.DOWN, HORMIGON * Color(0.7, 0.7, 0.7, 1), UV0, UV0, UV0, UV0, Vector2(0, 5.0))
+	for q in d.get("rs", []):
+		_resalto(via, h, q)
 	via.caras(piso)
+	for q in d.get("rs", []):
+		_cebra_alta(via, h, q)
 	for e in d.get("pp", []):
 		_tablero(suelo, pared, tapa, h, e)
 	for e in d.get("es", []):
@@ -476,7 +480,7 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 		for l: float in lados:
 			var p0: Vector3 = (paneles[-1][1] as Transform3D) * Vector3(l, 0, 0)
 			_tronco(poste, clampf(p0.x, 0, L), p0.y - 0.3, clampf(p0.z, 0, L), 0.18)
-	return {"pueblos": pueblos, "paneles": paneles, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h,
+	return {"pueblos": pueblos, "paneles": paneles, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h, "resaltos": d.get("rs", []),
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque, "aparcado_compacto": aparcados[0], "aparcado_berlina": aparcados[1]},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
 
@@ -805,6 +809,63 @@ static func _raya(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, m: 
 		via.cuadro(v[0], v[1], v[2], v[3], Vector3.UP if propia else _normal(nor, c[q].x, c[q].y, h), col, Vector2(-1, s), Vector2(1, s), Vector2(1, s + largo), Vector2(-1, s + largo))
 		s += largo
 	return s
+
+# Perfil de un resalto: [distancia al centro, altura]. Meseta de 4 m a 10 cm con sus rampas, o lomo de asno de 4 m y 6 cm.
+static func _perfil(q: Array) -> Array:
+	if int(q[5]) == 2:
+		return [[-2.0, -0.02], [-1.5, 0.026], [-0.8, 0.05], [0.0, 0.06], [0.8, 0.05], [1.5, 0.026], [2.0, -0.02]]
+	var r: float = q[6]
+	return [[-2.0 - r, -0.02], [-2.0, 0.10], [2.0, 0.10], [2.0 + r, -0.02]]
+
+static func _en_resalto(h: PackedFloat32Array, q: Array, l: float, t: float, y: float) -> Vector3:
+	var x: float = q[0] - q[3] * l + q[2] * t
+	var z: float = q[1] + q[2] * l + q[3] * t
+	return Vector3(x, altura(h, x, z) + y, z)
+
+# Paso de peatones elevado, meseta o badén: [x, z, sentido, medio ancho, tipo, rampa, rojo]. Se pisa: va también en la colisión.
+static func _resalto(via: Lote, h: PackedFloat32Array, q: Array) -> void:
+	var perfil := _perfil(q)
+	var semi: float = q[4]
+	var n := maxi(2, ceili(semi * 2.0 / 2.5))
+	var eje := Vector3(q[2], 0, q[3])
+	var col := Color(0, 1.0 if int(q[7]) == 1 and int(q[5]) < 2 else 0.0, 0)
+	for k in perfil.size() - 1:
+		var t0: float = perfil[k][0]
+		var t1: float = perfil[k + 1][0]
+		var y0: float = perfil[k][1]
+		var y1: float = perfil[k + 1][1]
+		var nor := (Vector3.UP - eje * ((y1 - y0) / (t1 - t0))).normalized()
+		for e in n:
+			var l0 := lerpf(-semi, semi, float(e) / n)
+			var l1 := lerpf(-semi, semi, float(e + 1) / n)
+			via.cuadro(_en_resalto(h, q, l0, t0, y0), _en_resalto(h, q, l1, t0, y0), _en_resalto(h, q, l1, t1, y1), _en_resalto(h, q, l0, t1, y1), nor, col)
+		for s: float in [-semi, semi]:
+			via.cuadro(_en_resalto(h, q, s, t0, y0), _en_resalto(h, q, s, t1, y1), _en_resalto(h, q, s, t1, -0.05), _en_resalto(h, q, s, t0, -0.05), Vector3(-q[3], 0, q[2]) * signf(s), Color(0, 0, 0))
+
+# Bandas de la cebra sobre la meseta y triángulos blancos en las rampas.
+static func _cebra_alta(via: Lote, h: PackedFloat32Array, q: Array) -> void:
+	var semi: float = q[4]
+	var tipo := int(q[5])
+	var blanco := Color(1, 0, 0)
+	var g := Vector2(q[2], q[3])
+	if tipo == 0:
+		var l := -semi + 0.45
+		while l < semi - 0.3:
+			via.cuadro(_en_resalto(h, q, l, -1.9, 0.115), _en_resalto(h, q, l + 0.5, -1.9, 0.115), _en_resalto(h, q, l + 0.5, 1.9, 0.115), _en_resalto(h, q, l, 1.9, 0.115), Vector3.UP, blanco, Vector2(-1, 0), Vector2(1, 0), Vector2(1, 4), Vector2(-1, 4))
+			l += 1.0
+	var perfil := _perfil(q)
+	var alto: float = perfil[1][1] if tipo < 2 else 0.055
+	for s: float in [-1.0, 1.0]:
+		var pie: float = perfil[-1][0] * 0.94
+		var arriba: float = 2.0 if tipo < 2 else 0.6
+		var l := -semi + 0.5
+		while l < semi - 0.7:
+			# la punta mira hacia arriba de la rampa
+			var a := _en_resalto(h, q, l, s * pie, 0.008)
+			var b := _en_resalto(h, q, l + 0.7, s * pie, 0.008)
+			var c := _en_resalto(h, q, l + 0.35, s * arriba, alto + 0.012)
+			via.cuadro(a, b, c, c, Vector3(g.x * s * 0.05, 1, g.y * s * 0.05).normalized(), blanco, Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, 1))
+			l += 1.4
 
 # Flecha, triángulo de ceda el paso o STOP pintado: [ficha, x, z, rumbo]; en cuatro tramos para seguir el terreno.
 static func _pintura(via: Lote, h: PackedFloat32Array, nor: PackedVector3Array, q: Array) -> void:

@@ -1,7 +1,9 @@
 class_name Semaforos
 extends Node3D
-# Semáforos reales (OpenStreetMap). El estado sale del reloj, la fase del ramal y el cruce; el tráfico los respeta.
-const CICLO := 26.0
+# Semáforos reales (OpenStreetMap). El estado sale del reloj y de cuándo se abre cada uno: los de una misma calle van
+# coordinados (herramientas/geo/ondas.py), con 22 s de verde en la calle principal y 12 s en la que la corta. El tráfico los respeta.
+const CICLO := 40.0
+const VERDE := [22.0, 12.0]
 const ALCANCE := 240.0
 var mundo: GestorCeldas
 var reloj := 0.0
@@ -38,8 +40,11 @@ func preparar(m: GestorCeldas, lista: Array) -> void:
 
 # 0 verde, 1 ámbar, 2 rojo
 func estado(q: Array) -> int:
-	var t := fposmod(reloj + q[6] * 3.7 - q[5] * CICLO / 2.0, CICLO)
-	return 0 if t < 9.5 else 1 if t < 11.5 else 2
+	var t := fposmod(reloj - abre(q), CICLO) - VERDE[int(q[5])]
+	return 0 if t < 0.0 else 1 if t < 2.0 else 2
+
+static func abre(q: Array) -> float:
+	return q[9] if q.size() > 9 else fposmod(q[5] * 25.5 - q[6] * 3.7, CICLO)
 
 func _process(dt: float) -> void:
 	reloj += dt
@@ -73,7 +78,7 @@ func _process(dt: float) -> void:
 					w.y = y + 0.05
 					# la cara de las luces (+Z del modelo) mira hacia quien llega
 					_mm.multimesh.set_instance_transform(n, Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), mundo.a_local(w) - _mm.position))
-					_mm.multimesh.set_instance_custom_data(n, Color(q[5], fposmod(q[6] * 3.7, CICLO), 0, 0))
+					_mm.multimesh.set_instance_custom_data(n, Color(VERDE[int(q[5])], abre(q), 0, 0))
 					_mm.multimesh.set_instance_color(n, Color.WHITE)
 					n += 1
 	_mm.multimesh.visible_instance_count = n
