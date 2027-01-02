@@ -5,6 +5,7 @@
 - Plantas de los edificios: EUBUCCO v0.1, ODbL 1.0 (eubucco.com). En España procede de la Dirección General del Catastro.
 - Año de construcción y uso de los edificios, cuando constan: EUBUCCO v0.1, que en España los toma de la Dirección General del Catastro. Sirven para elegir el tipo de fachada.
 - Relieve: MDT25 © Instituto Geográfico Nacional de España, CC BY 4.0.
+- Color y tipo de las fachadas, toldos, bajos, señales, farolas y mobiliario: obtenidos de imágenes © colaboradores de Mapillary (https://www.mapillary.com), CC BY-SA 4.0. Las fotos no van en el juego; los datos derivados se publican con la misma licencia en la entrega `malaga-calle` del repositorio.
 - Color medio de los tejados, arbolado y zonas verdes: medidos sobre la ortofoto PNOA máxima actualidad © Instituto Geográfico Nacional de España, CC BY 4.0. La foto no va en el juego.
 - Comercios, señales, farolas, bancos, papeleras, destinos de las salidas y kilómetros de las carreteras: OpenStreetMap. No se usa ningún dato ni imagen de Google Maps.
 - Los paquetes `malaga_*.mlg` son una base de datos derivada de OpenStreetMap y EUBUCCO, publicada también bajo ODbL 1.0.

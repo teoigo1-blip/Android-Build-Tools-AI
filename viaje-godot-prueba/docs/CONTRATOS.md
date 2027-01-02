@@ -1,4 +1,4 @@
-# Contratos y tabla de control · speed-14
+# Contratos y tabla de control · speed-15
 
 ## Tabla de control del Orquestador
 | Tanda | Agente | Archivos creados o cambiados |
@@ -24,7 +24,7 @@ Importados: `fabrica_coches.gd` reconoce los papeles por el nombre del nodo o de
 Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, `alto` o `gt` (carbono). `vinilo`: 0 ninguno, 1 franjas, 2 lateral, 3 dos tonos, 4 cuña, 5 garras, 6 llamas, 7 rayo, 8 esquirlas, 9 ola (5-9 salen de `vinilos.png`). `vinilo_color2`, `faros` y `pinzas` son opcionales (color HTML). Un material llamado `carbon` recibe el tejido de carbono. `escala` es opcional.
 
 ## Mapa
-- Celdas de 200 m con malla de alturas de 10 m, afinada a 2,5 m junto a las calles (`afinar`, `nf` en la celda); se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-11` y queda en `user://zonas`.
+- Celdas de 200 m con malla de alturas de 10 m, afinada a 2,5 m junto a las calles (`afinar`, `nf` en la celda); se reparten en seis paquetes `.mlg` por zona. La capital va en el APK, el resto se descarga de la publicación `malaga-datos-12` y queda en `user://zonas`.
 - Lectura y construcción en hilos; el hilo principal monta una etapa por fotograma.
 - Detalle: cornisas hasta 190 m, vegetación 250 m, farolas 270 m, edificios y calles 470 m, relieve lejano hasta 14 km.
 - Posición absoluta = local + `GestorCeldas.origen` (salta cada 1.000 m). `y` son metros sobre el mar.
@@ -88,3 +88,5 @@ Otra entrada = otro coche; no hay que tocar código. `aleron`: vacío, `labio`, 
 - Final del mapa: la cabecera de cada `.mlg` lleva `fr`, por dónde salen sus calles y a qué zona; `gameplay/limite.gd` pone una valla con cartel si esa zona no está descargada.
 - Policía: papeles `corta`, `detras`, `lado` y `control` (`_repartir`, `_cercar`, `_montar_control`). No buscan el choque y empujan la cuarta parte.
 - Cruces: por debajo de 60 km/h y girando, el bordillo de la esquina no es pared (`acera.gd`, `_hay_cruce`).
+- Fotos de calle (speed-15): `herramientas/calle/fotos.py` mira Mapillary en el flujo «fotos de calle» (secreto `MAPILLARY_TOKEN`) y publica `calle.pkl` en `malaga-calle`; `herramientas/geo/calle_datos.py` lo traduce. En `bb`, marcas: bits 10-13 estilo visto + 1, bits 14-17 lona (1-12, 15 sin toldos). `ti` admite rótulo 96 persiana, 97 garaje, 98 portal, 99 ventana, 100 pared.
+- Carrera: la acera es pista (`Acera.libre`). Paseo: con los mandos conduce el jugador, con el límite y los semáforos puestos (`Paseo.con_mando`), y la policía no persigue (`Policia.calma`).

@@ -691,7 +691,7 @@ log("catastro:", 0 if CAT is None else len(CAT), "edificios con año y uso")
 CALLE = None
 if len(sys.argv) > 7 and os.path.exists(sys.argv[7]):
     import calle_datos; CALLE = calle_datos.Calle(sys.argv[7], {n: k for k, n in enumerate(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotulos.txt"), encoding="utf-8").read().split("\n")) if n})
-    log("fotos de calle:", len(CALLE.P), "paredes,", len(CALLE.locales), "huecos en los bajos,", len(CALLE.puntos), "elementos,", CALLE.autores, "autores")
+    log("fotos de calle:", len(CALLE.P), "paredes,", len(CALLE.locales), "huecos en los bajos,", len(CALLE.puntos), "elementos,", CALLE.autores, "autores"); CALLE.entorno(0, 0, 0); log("paredes con color fiable", len(CALLE._tonos[1]))
 
 
 def epoca_uso(p):
@@ -2016,6 +2016,10 @@ def tesela(tij):
             if vi_["est"] == 4 and p.area < 400:
                 vi_["est"] = -1          # naves, solo las grandes
             est_r["con_tipo"] += vi_["est"] >= 0; est_r["con_toldo"] += 0 < vi_["tol"] < 15
+        if CALLE and (not vi_ or vi_["col"] < 0) and color(t.get("building:colour")) < 0 and r.random() < .85:
+            c_ = CALLE.entorno(cen.x, cen.y, r.random())
+            if c_ >= 0:
+                col = c_; est_r["color_del_barrio"] += 1
         ep_ = epoca_uso(p); est_r["con_epoca"] += ep_[0] > 0; cu_ = cubierta(p)
         if cu_:
             # lo que se ve desde el aire manda: tejado de teja o azotea, y de qué tono

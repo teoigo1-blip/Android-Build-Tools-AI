@@ -39,13 +39,14 @@ def mediana(v, w, q=.5):
 class Calle:
     def __init__(self, f, rotulos):
         d = pickle.load(open(f, "rb")); self.P = d["paredes"]; self.puntos = d["puntos"]; self.rot = rotulos; self.autores = len(d["autores"])
-        self.M = np.array([((w[1] + w[3]) / 2, (w[2] + w[4]) / 2) for w, _ in self.P]).reshape(-1, 2); self.arb = STRtree(shapely.points(self.M) if len(self.M) else [shapely.Point(9e9, 9e9)]); self.locales = self._locales()
+        self.M = np.array([((w[1] + w[3]) / 2, (w[2] + w[4]) / 2) for w, _ in self.P]).reshape(-1, 2); self.arb = STRtree(shapely.points(self.M) if len(self.M) else [shapely.Point(9e9, 9e9)]); self.locales = self._locales(); self._tonos = None
 
     def edificio(self, p):
         """Lo que se sabe de un edificio: {"col": tono o -1, "est": estilo o -1, "tol": 0 no se sabe, 1-12 lona, 15 sin toldos}. None si no sale en ninguna foto."""
         ids = [i for i in self.arb.query(p.buffer(.9), predicate="intersects").tolist()] if len(self.P) else []
-        if not ids:
-            return None
+        return self._resume(ids) if ids else None
+
+    def _resume(self, ids):
         C, W, est, ladr, tol, lon = [], [], defaultdict(float), [], [], defaultdict(float)
         for i in ids:
             w, l = self.P[i]
@@ -55,6 +56,8 @@ class Calle:
                     m *= max(0.0, .9 - a[1])
                 elif not a:
                     m *= .6
+                elif a[0] == "ciega":
+                    m *= .65
                 if a and a[0] in ESTILO:
                     est[ESTILO[a[0]]] += m * a[1]
                 elif a:
@@ -82,6 +85,14 @@ class Calle:
         if tol and sum(b for _, b in tol) > .4:
             v = sum(a * b for a, b in tol) / sum(b for _, b in tol); s["tol"] = max(lon, key=lon.get) if v > .5 and lon else 15 if v < .25 else 0
         return s
+
+    def entorno(self, x, z, dado):
+        """Color para un edificio sin foto: el de uno de los medidos cerca, o -1. `dado` (0 a 1) elige cuál."""
+        if self._tonos is None:
+            l = [(m, self._resume([i])["col"]) for i, m in enumerate(self.M)]; l = [(m, c) for m, c in l if c >= 0]; self._tonos = (cKDTree([m for m, _ in l]) if l else None, [c for _, c in l])
+        if self._tonos[0] is None:
+            return -1
+        d, j = self._tonos[0].query((x, z), k=18, distance_upper_bound=450); j = j[np.isfinite(d)]; return self._tonos[1][j[int(dado * len(j)) % len(j)]] if len(j) >= 5 else -1
 
     @staticmethod
     def sombra(L, a, b):

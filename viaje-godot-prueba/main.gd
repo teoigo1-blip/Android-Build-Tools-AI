@@ -243,7 +243,7 @@ func _ready() -> void:
 	capa.queue_free()
 	_al_cambiar_coche()
 	_aplicar_ajustes()
-	hud.credito = "Mapa © OpenStreetMap, EUBUCCO · Relieve y PNOA © IGN · Horarios EMT Málaga, Renfe"
+	hud.credito = "Mapa © OpenStreetMap, EUBUCCO · Relieve y PNOA © IGN · Fotos de calle: Mapillary · Horarios EMT Málaga, Renfe"
 	listo = true
 	hud.visible = false
 	sonido.callado = true
