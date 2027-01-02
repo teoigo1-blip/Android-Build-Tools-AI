@@ -337,7 +337,27 @@ fid[libre_n & ~apoyado] *= 1e-5
 k = S_ ** 2 / L_
 M = sparse.csr_matrix((np.concatenate([-k, -k, k, k]), (np.concatenate([A, B, A, B]), np.concatenate([B, A, A, B]))), (N, N)) + sparse.diags(fid)
 Z0 = np.maximum(mdt(XY[:, 0], XY[:, 1]), 0.6)
-ZR, info = cg(M, fid * Z0, x0=Z0, rtol=1e-7, maxiter=4000, M=sparse.diags(1 / M.diagonal()))
+# dos calzadas que se tocan (sentidos separados por una raya, vías de servicio pegadas) van a la misma cota en todo lo que se tocan
+_l0 = [LineString(v["p"]) for v in vias]; _t0 = STRtree(_l0); _ac = [np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(v["p"]), axis=0).T))]) for v in vias]
+_f, _c, _x, _w = [], [], [], []
+_fu = [i for i, v in enumerate(vias) if not v["puente"] and not v["tunel"] and v["k"] < 8]; _ok = set(_fu)
+for i in _fu:
+    v = vias[i]
+    for j in _t0.query(_l0[i], predicate="dwithin", distance=v["a"] / 2 + 9).tolist():
+        if j == i or j not in _ok:
+            continue
+        w = vias[j]; tope = (v["a"] + w["a"]) / 2 + .7; suyos = set(w["i"])
+        for n in v["i"]:
+            if n in suyos or not apoyado[n]:
+                continue
+            p = Point(XY[n]); d = _l0[j].distance(p)
+            if d < tope:
+                s_ = _l0[j].project(p); q = min(max(int(np.searchsorted(_ac[j], s_)) - 1, 0), len(w["i"]) - 2); t = min(max((s_ - _ac[j][q]) / max(_ac[j][q + 1] - _ac[j][q], .01), 0), 1); r_ = len(_w)
+                _f += [r_] * 3; _c += [n, w["i"][q], w["i"][q + 1]]; _x += [1.0, t - 1, -t]; _w.append(500 * min(1, (tope - d) / 1.2 + .1))
+if _w:
+    _C = sparse.csr_matrix((_x, (_f, _c)), (len(_w), N)); M = (M + _C.T @ sparse.diags(_w) @ _C).tocsr()
+log(len(_w), "nudos atados a la calzada de al lado")
+ZR, info = cg(M, fid * Z0, x0=Z0, rtol=1e-7, maxiter=9000, M=sparse.diags(1 / M.diagonal()))
 pend = np.abs(ZR[A] - ZR[B]) / L_
 log(N, "nodos; rasante", info, "pendiente p99 %.2f máx %.2f" % (np.percentile(pend, 99), pend.max()))
 
@@ -661,6 +681,22 @@ log("registro:", len(REG))
 # foto aérea del PNOA resumida: color del suelo y de las cubiertas cada 4 m y copas de árbol (ver orto.py)
 ORTO = pickle.load(open(sys.argv[5], "rb"))["teselas"] if len(sys.argv) > 5 and os.path.exists(sys.argv[5]) else {}
 log("foto aérea:", len(ORTO), "teselas")
+CAT = pickle.load(open(sys.argv[6], "rb")) if len(sys.argv) > 6 and os.path.exists(sys.argv[6]) else None
+if CAT is not None:
+    CAT_XZ = np.column_stack([(CAT[:, 0] - LON0) * KX, (LAT0 - CAT[:, 1]) * KZ]); ARB_CAT = STRtree(shapely.points(CAT_XZ))
+log("catastro:", 0 if CAT is None else len(CAT), "edificios con año y uso")
+
+
+def epoca_uso(p):
+    """(época 0-5, uso 0-3) del edificio del Catastro cuyo centro cae en esta planta (el de más superficie); 0 si no se sabe."""
+    if CAT is None:
+        return 0, 0
+    q = ARB_CAT.query(p, predicate="intersects")
+    if not len(q):
+        k = ARB_CAT.query_nearest(p, max_distance=4.0); q = k if len(k) else []
+    if not len(q):
+        return 0, 0
+    c = CAT[max(q, key=lambda i: CAT[i, 4])]; a = int(c[2]); return (0 if a < 1500 else 1 if a < 1940 else 2 if a < 1960 else 3 if a < 1980 else 4 if a < 2000 else 5), {0: 0, 1: 1, 2: 2, 3: 3, 4: 2}[int(c[3])]
 
 
 def catastro(g):
@@ -1887,7 +1923,7 @@ def tesela(tij):
             tipo = 3
         else:
             tipo = 4 if ar > 150 and pl >= 3 else 0
-        cu_ = cubierta(p)
+        ep_ = epoca_uso(p); est_r["con_epoca"] += ep_[0] > 0; cu_ = cubierta(p)
         if cu_:
             # lo que se ve desde el aire manda: tejado de teja o azotea, y de qué tono
             roja = cu_[0] > 1.12 * cu_[1] and cu_[0] - cu_[2] > 26 and sum(cu_) > 150; est_r["teja" if roja else "azotea"] += 1
@@ -1899,7 +1935,7 @@ def tesela(tij):
             tp = tipo
             if tp == 1 and len(q2.exterior.coords) not in (5, 7):
                 tp = 2
-            edif.append({"p": q2, "h": h, "b": 0.0, "sem": sem, "tipo": tp, "sube": 0.0, "col": col, "teja": teja, "ciego": False, "foco": False, "y0": y0, "parte": False})
+            edif.append({"p": q2, "h": h, "b": 0.0, "sem": sem, "tipo": tp, "sube": 0.0, "col": col, "teja": teja, "ciego": False, "foco": False, "y0": y0, "parte": False, "ep": ep_})
     # hueco de los locales con portón
     if mios_g:
         hg = STRtree([g["hueco"] for g in mios_g]); nuevos_ = []
@@ -2546,7 +2582,7 @@ def tesela(tij):
             l = list(p.exterior.coords)[:-1]
             for k_, w_, ro in tda_.get(ie, ()):
                 cel[c]["ti"].append([len(cel[c]["bb"]), k_, w_, ro]); est_["comercios"] += 1
-            cel[c]["bb"].append([round(e["b"], 1), round(e["h"], 1), round(e["y0"], 2), e["sem"], calle | (2 if e["ciego"] else 0) | (4 if e["foco"] else 0) | (8 if e["parte"] else 0) | (16 if e.get("torre") else 0), e["tipo"], round(e["sube"], 1), e["col"], e["teja"]]
+            cel[c]["bb"].append([round(e["b"], 1), round(e["h"], 1), round(e["y0"], 2), e["sem"], calle | (2 if e["ciego"] else 0) | (4 if e["foco"] else 0) | (8 if e["parte"] else 0) | (16 if e.get("torre") else 0) | (e["ep"][0] << 5 | e["ep"][1] << 8 if "ep" in e else 0), e["tipo"], round(e["sube"], 1), e["col"], e["teja"]]
                                 + [round(w, 1) for a, v_ in zip(l, e["v"]) for w in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA, v_)])
     # ---------------- borde de la calzada: por aquí no se sale el coche (x, z, cota o SUELO)
     if not calzada.is_empty:

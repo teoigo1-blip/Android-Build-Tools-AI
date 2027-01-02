@@ -28,6 +28,7 @@ var _t_eje := 0.0
 var _gracia := 0.0               # segundos que aún dura el permiso del cruce
 var en_cruce := false
 var _sale := false
+var _sube := 0.0                 # segundos seguidos con el coche al otro lado del bordillo
 var _rayo := PhysicsRayQueryParameters3D.new()
 var _forma := PhysicsShapeQueryParameters3D.new()
 
@@ -73,9 +74,11 @@ func paso(permitido: bool, dt: float) -> void:
 	_gracia = maxf(0.0, _gracia - dt)
 	if en_cruce and rapidez < V_CRUCE and (absf(coche.in_giro) > 0.22 or _gracia > 0.0 or rapidez < 6.0):
 		_gracia = 0.5
-	if _gracia > 0.0:
+	var otro := (_gracia > 0.0 or _sube > 0.0) and _al_otro_lado()
+	_sube = minf(_sube + dt, 3.0) if otro else maxf(0.0, _sube - dt * 0.4)
+	if _gracia > 0.0 and _sube < 1.3:      # comerse la esquina sí; seguir por la acera, no
 		coche.suelta_bordillo = true
-		coche.tope_acera = V_ESQUINA if rapidez > V_ESQUINA and _pisa() else INF
+		coche.tope_acera = V_ESQUINA if otro or (rapidez > V_ESQUINA and _pisa()) else INF
 		arriba = false
 		_recorre = 0.0
 		_t = 0.0
@@ -87,6 +90,8 @@ func paso(permitido: bool, dt: float) -> void:
 		coche.tope_acera = INF
 		if not _pisa() and not _al_otro_lado():
 			bajar()
+		elif _al_otro_lado():
+			arriba = true
 	if not coche.suelta_bordillo:
 		_lento = _lento + dt if rapidez < V_SUBIR else minf(_lento, 0.0)
 		if _lento > 0.30:

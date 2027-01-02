@@ -1,6 +1,6 @@
 """Pinta las texturas propias del juego (sin imágenes externas): trim sheet de fachadas, entorno nocturno, humo y ruido.
 Uso: python texturas.py carpeta_salida
-Fachadas: tira vertical de 12 capas de 256x256. RGB = color (0,75 = tono del muro). A = cristal o rótulo que puede encenderse.
+Fachadas: tira vertical de 14 capas de 256x256. RGB = color (0,75 = tono del muro). A = cristal o rótulo que puede encenderse.
 """
 import sys
 import numpy as np
@@ -118,7 +118,22 @@ for _ in range(5):
 capas.append((im, a))
 # 11 zócalo liso
 im, a = capa(); d = ImageDraw.Draw(im); d.rectangle([0, 400, 512, 512], fill=(120, 116, 110)); d.rectangle([0, 392, 512, 402], fill=(215, 210, 200)); capas.append((im, a))
-tira = Image.new("RGBA", (256, 256 * 12))
+_est = rng.bit_generator.state
+# 12 terraza de los años 60 a 80: hueco en sombra, puerta corredera, antepecho de obra con barandilla y toldo verde o naranja
+im, a = capa(); d, e = ImageDraw.Draw(im), ImageDraw.Draw(a); d.rectangle([22, 40, 490, 404], fill=(74, 72, 69)); c = (120, 120, 392, 396); interior(im, a, c); marco(im, a, c, 7, (176, 178, 180)); d, e = ImageDraw.Draw(im), ImageDraw.Draw(a)
+for k in range(13):
+    d.polygon([(40 + k * 33, 44), (73 + k * 33, 44), (69 + k * 34, 128), (34 + k * 34, 128)], fill=(44, 92, 62) if k % 2 == 0 else (60, 116, 78))
+e.rectangle([22, 40, 490, 130], fill=0)
+d.rectangle([14, 318, 498, 430], fill=(214, 210, 202)); e.rectangle([14, 318, 498, 430], fill=0); d.rectangle([14, 300, 498, 307], fill=(70, 70, 72)); e.rectangle([14, 300, 498, 307], fill=0)
+for x in range(20, 498, 34):
+    d.rectangle([x, 300, x + 4, 320], fill=(70, 70, 72))
+d.rectangle([14, 426, 498, 436], fill=(150, 147, 141)); sombra(im, (14, 438, 498, 0), .72, 16); capas.append((im, a))
+# 13 terraza de obra nueva: cristal de lado a lado, antepecho de vidrio y canto de forjado blanco
+im, a = capa(); d, e = ImageDraw.Draw(im), ImageDraw.Draw(a); d.rectangle([0, 56, 512, 428], fill=(62, 62, 64)); c = (36, 84, 476, 420); interior(im, a, c, "plano"); marco(im, a, c, 6, (48, 50, 54), True); d, e = ImageDraw.Draw(im), ImageDraw.Draw(a)
+v = np.asarray(im).astype(float).copy(); v[292:426] = v[292:426] * .55 + np.array([128, 150, 156]) * .45; im = Image.fromarray(v.clip(0, 255).astype("u1")); d = ImageDraw.Draw(im)
+d.rectangle([0, 286, 512, 293], fill=(196, 200, 204)); e.rectangle([0, 286, 512, 293], fill=0); d.rectangle([0, 426, 512, 470], fill=(232, 231, 228)); e.rectangle([0, 426, 512, 470], fill=0); sombra(im, (0, 472, 512, 0), .7, 18); capas.append((im, a))
+rng.bit_generator.state = _est
+tira = Image.new("RGBA", (256, 256 * len(capas)))
 for i, (im, a) in enumerate(capas):
     # color y alfa se reducen por separado: juntos, el color se perdería donde alfa = 0
     peq = im.resize((256, 256), Image.BOX).convert("RGBA"); peq.putalpha(a.resize((256, 256), Image.BOX)); tira.paste(peq, (0, 256 * i))

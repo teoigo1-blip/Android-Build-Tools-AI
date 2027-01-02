@@ -157,7 +157,7 @@ func _creditos() -> void:
 	l.add_child(logo)
 	for q in [["MÁLAGA SPEED", 34, Tema.AMBAR], ["By Abolafio", 28, Color.WHITE], ["", 10, Color.WHITE],
 			["Mapa © colaboradores de OpenStreetMap (ODbL)", 16, Color(1, 1, 1, 0.8)],
-			["Edificios: EUBUCCO v0.1 (ODbL) y Dirección General del Catastro", 16, Color(1, 1, 1, 0.8)],
+			["Edificios: EUBUCCO v0.1 (ODbL) y Dirección General del Catastro (plantas, año y uso)", 16, Color(1, 1, 1, 0.8)],
 			["Relieve: MDT25 © Instituto Geográfico Nacional de España (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
 			["Tejados y arbolado: ortofoto PNOA © Instituto Geográfico Nacional (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],
 			["Horarios: EMT Málaga y Renfe (CC BY 4.0)", 16, Color(1, 1, 1, 0.8)],

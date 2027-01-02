@@ -6,6 +6,9 @@ const PISO := 3.2
 const TEJA := [Color(0.46, 0.21, 0.12, 0.25), Color(0.52, 0.27, 0.15, 0.25), Color(0.40, 0.20, 0.13, 0.25), Color(0.48, 0.30, 0.19, 0.25)]
 const AZOTEA := [Color(0.34, 0.18, 0.13, 0.0), Color(0.33, 0.32, 0.31, 0.0), Color(0.42, 0.40, 0.36, 0.0), Color(0.25, 0.25, 0.27, 0.0), Color(0.38, 0.25, 0.18, 0.0)]
 const CERO := Vector2.ZERO
+# tonos habituales de cada época: nave, antes de 1940 (albero, almagra, calamocha, cal), 1940-59, 1960-79 y 1980-99 (con ladrillo visto), de 2000 en adelante
+const TONO_EPOCA := [[0xb9bcbd, 0xa8adb0, 0xc9c4b8, 0xd8d5cc], [0xd9a95c, 0xf0eadb, 0xd2a184, 0xe3c58a, 0xe8d9bd, 0xd6a08a, 0xb7c0b0, 0xefe2c4], [0xe9e0cb, 0xe2cfa6, 0xd9d3c6, 0xefeae0, 0xd8b98c],
+	[0xe6e0d2, 0xb07a60, 0xdccfb4, 0xf0ece3, 0xb27f66, 0xd3c6ae], [0xb07a60, 0xe9dfc8, 0xa8705a, 0xefe9dd, 0xb5806a, 0xe0c9a0], [0xf2f0ea, 0xdedbd3, 0xc9c5bc, 0xf5f4f0, 0xb8b4ac, 0xe6dcc8]]
 
 static func azar(n: int) -> float:
 	return float(hash(n) % 10007) / 10007.0
@@ -53,6 +56,28 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 	var estilo: int = [0, 1, 1, 3, 0, 2][(sem / 7) % 6] if plantas < 9 else [2, 5, 0][sem % 3]
 	if plantas <= 3 and estilo == 2:
 		estilo = 1
+	# la época y el uso salen del Catastro: cada casa lleva la fachada que se hacía entonces
+	var epoca := (marcas >> 5) & 7
+	var uso := (marcas >> 8) & 3
+	if epoca > 0 or uso > 0:
+		var q := azar(sem * 17 + 3)
+		if uso == 2:
+			estilo = 4
+		elif uso == 1 and plantas > 2:
+			estilo = 5 if q < 0.6 else 2
+		elif epoca == 1:
+			estilo = 3 if q < 0.18 else 1
+		elif epoca == 2:
+			estilo = 1 if q < 0.3 else 0
+		elif epoca == 3:
+			estilo = 0 if q < 0.45 or plantas < 4 else 6
+		elif epoca == 4:
+			estilo = (0 if q < 0.6 else 2) if plantas < 4 else 6 if q < 0.6 else 0
+		else:
+			estilo = 2 if q < 0.4 or plantas < 3 else 7
+		if int(e[7]) < 0:
+			var l: Array = TONO_EPOCA[0 if uso == 2 else epoca if epoca > 0 else 3]
+			col = _hex(l[int(azar(sem * 29 + 11) * l.size()) % l.size()], 1.0) * (0.80 + 0.14 * azar(sem * 31 + n))
 	col.a = estilo / 8.0
 	var teja: Color = _hex(int(e[8]), 0.25) if int(e[8]) >= 0 else TEJA[sem % TEJA.size()]
 	var liso := Color(col.r, col.g, col.b, 0.0)

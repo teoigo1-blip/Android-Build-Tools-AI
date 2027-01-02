@@ -23,6 +23,7 @@ void fragment() {
 	int fijo = marca >> 3;      // comercio del mapa: rótulo + 1
 	float az = azar(vec2(id.x + 3.0, s * 0.37 + 1.0)), az2 = azar(id + s * 0.173 + 0.5);
 	float capa = floor(COLOR.a * 8.0 + 0.5);
+	if (capa > 5.5) capa += 6.0;      // 6 y 7: terrazas, capas 12 y 13
 	bool baja = UV.y < 1.0;
 	if (ciego) capa = baja && !foco ? 11.0 : -1.0;
 	else if (baja) {
@@ -35,7 +36,19 @@ void fragment() {
 	vec2 dx = dFdx(UV) * vec2(1.0, -1.0), dy = dFdy(UV) * vec2(1.0, -1.0);
 	vec4 t = vec4(0.52, 0.52, 0.52, 0.0);
 	if (capa >= 0.0) t = textureGrad(capas, vec3(q.x, 1.0 - q.y, capa), dx, dy);
+	if (capa > 11.5 && capa < 12.5 && q.y > 0.745 && q.y < 0.925 && q.x > 0.05 && q.x < 0.95) {
+		// no todos los vecinos tienen el toldo puesto, y cada finca lo lleva de un color
+		float fi = azar(vec2(s, 4.0));
+		t.rgb = az2 < 0.5 ? vec3(0.07) : fi < 0.45 ? t.rgb : fi < 0.75 ? t.grb * vec3(1.5, 1.1, 0.7) : t.ggr * 1.3;
+	}
 	vec3 c = t.rgb * 1.9 * muro;
+	if (COLOR.g < COLOR.r * 0.50 && COLOR.r > 0.10 && !baja) {
+		// ladrillo visto: hiladas de cerca, tono desigual de lejos
+		vec2 b = vec2(UV.x * 3.0 / 0.25 + 0.5 * mod(floor(alto / 0.066), 2.0), alto / 0.066);
+		float cerca = smoothstep(26.0, 7.0, -VERTEX.z);
+		c *= 0.92 + 0.14 * azar(floor(b / vec2(1.0, 1.0))) * cerca + 0.08 * azar(floor(b / vec2(9.0, 14.0)));
+		c = mix(c, c * 1.5 + 0.03, cerca * step(0.86, max(fract(b.y), fract(b.x) * 0.93)) * 0.6);
+	}
 	// chorretones bajo los alféizares y manchas grandes: la pared deja de ser lisa
 	float sucio = azar(vec2(floor(UV.x * 7.0), s));
 	c *= 1.0 - 0.13 * step(0.72, sucio) * smoothstep(1.0, 0.0, q.y) * float(!baja);

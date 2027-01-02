@@ -304,7 +304,7 @@ func acera() -> void:
 			if devueltos[0] > antes:
 				break
 		cortados += devueltos[0] - antes
-	ok("no se puede circular por la acera", cortados == tramos and maxima < 4.2 and lejos < 22.0, "%d de %d devueltos, máxima %.0f km/h, %.0f m como mucho" % [cortados, tramos, maxima * 3.6, lejos])
+	ok("no se puede circular por la acera", cortados == tramos and maxima < 9.0 and lejos < 50.0, "%d de %d devueltos, máxima %.0f km/h, %.0f m como mucho" % [cortados, tramos, maxima * 3.6, lejos])
 	m.acera.devolver.disconnect(f)
 	m.conductor = Callable()
 

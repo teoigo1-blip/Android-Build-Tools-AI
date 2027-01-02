@@ -3,6 +3,7 @@
 ## Datos del mapa
 - Calles, edificios, partes de edificio y lugares: © colaboradores de OpenStreetMap, licencia ODbL 1.0 (openstreetmap.org/copyright).
 - Plantas de los edificios: EUBUCCO v0.1, ODbL 1.0 (eubucco.com). En España procede de la Dirección General del Catastro.
+- Año de construcción y uso de los edificios: © Dirección General del Catastro, servicio INSPIRE de edificios; datos transformados para elegir el tipo de fachada.
 - Relieve: MDT25 © Instituto Geográfico Nacional de España, CC BY 4.0.
 - Color medio de los tejados, arbolado y zonas verdes: medidos sobre la ortofoto PNOA máxima actualidad © Instituto Geográfico Nacional de España, CC BY 4.0. La foto no va en el juego.
 - Comercios, señales, farolas, bancos, papeleras, destinos de las salidas y kilómetros de las carreteras: OpenStreetMap. No se usa ningún dato ni imagen de Google Maps.

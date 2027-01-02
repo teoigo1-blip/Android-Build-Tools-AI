@@ -13,7 +13,7 @@ static func capas_fachada() -> Texture2DArray:
 		im.clear_mipmaps()
 		im.convert(Image.FORMAT_RGBA8)
 		var l: Array[Image] = []
-		for i in 12:
+		for i in im.get_height() / 256:
 			var r := im.get_region(Rect2i(0, i * 256, 256, 256))
 			r.generate_mipmaps()
 			l.append(r)
