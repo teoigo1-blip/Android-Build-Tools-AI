@@ -2,17 +2,26 @@ name: Viaje Godot (fotos de calle)
 on:
   workflow_dispatch:
   push:
-    paths: ['viaje-godot-prueba/herramientas/calle/**']
-permissions: { contents: read }
+    paths: ['viaje-godot-prueba/herramientas/calle/**', '.github/workflows/viaje-godot-calle.yml']
+permissions: { contents: write }
+concurrency: { group: calle-malaga, cancel-in-progress: true }
 jobs:
-  cobertura:
+  calle:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
       - name: Comprobar que está la clave
         env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
         run: test -n "$MAPILLARY_TOKEN" || { echo "::error::Falta el secreto MAPILLARY_TOKEN"; exit 1; }
-      - run: pip install numpy scipy requests mapbox-vector-tile pillow
-      - run: python viaje-godot-prueba/herramientas/calle/sonda.py
+      - run: pip install "shapely>=2.1" numpy scipy requests mapbox-vector-tile pillow
+      - uses: actions/cache/restore@v4
+        with: { path: provincia.pkl, fail-on-cache-miss: true, key: "provincia-${{ hashFiles('viaje-godot-prueba/herramientas/geo/extraer.py') }}" }
+      - uses: actions/cache/restore@v4
+        with: { path: "alturas.pkl\nepocas.pkl", fail-on-cache-miss: true, key: "alturas-${{ hashFiles('viaje-godot-prueba/herramientas/geo/alturas.py') }}" }
+      - run: python viaje-godot-prueba/herramientas/calle/fotos.py provincia.pkl alturas.pkl calle.pkl "$(cat viaje-godot-prueba/herramientas/calle/caja)" muestras
         env: { MAPILLARY_TOKEN: '${{ secrets.MAPILLARY_TOKEN }}' }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          T=malaga-calle-ensayo; gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Ensayo de fachadas" --notes "Muestras de trabajo. Fotos: © colaboradores de Mapillary, CC BY-SA 4.0 (https://www.mapillary.com)."
+          gh release upload $T calle.pkl muestras/* --clobber
