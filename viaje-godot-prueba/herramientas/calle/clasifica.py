@@ -17,9 +17,12 @@ PARES = {"ladrillo": ("a facade of exposed red bricks", "a painted plaster facad
 
 def recortes(im, ok, alto, largo, desde):
     """Piezas que se clasifican de una vista: la parte de arriba entera y la planta baja por tramos [(clase, metros desde el principio de la pared, imagen)]."""
-    out = []; ny, nx = ok.shape; h0 = ny - int(min(3.9, alto) * PM)
+    out = []; ny, nx = ok.shape
+    if ok.any():
+        im = im.copy(); im[~ok] = np.median(im[ok][::37], axis=0) if ok.sum() > 400 else 128
+    h0 = ny - int(min(3.9, alto) * PM)
     if alto > 4.5 and ok[:h0].mean() > .35:
-        k = ok[:h0].any(0).nonzero()[0]; f = ok[:h0].any(1).nonzero()[0]; out.append(("alto", 0, Image.fromarray(im[f[0]:f[-1] + 1, k[0]:k[-1] + 1]).resize((224, 224), 2)))
+        k = (ok[:h0].mean(0) > .5).nonzero()[0]; k = k if len(k) > 30 else ok[:h0].any(0).nonzero()[0]; f = ok[:h0].any(1).nonzero()[0]; out.append(("alto", 0, Image.fromarray(im[f[0]:f[-1] + 1, k[0]:k[-1] + 1]).resize((224, 224), 2)))
     elif alto <= 4.5 and ok.mean() > .35:
         out.append(("alto", 0, Image.fromarray(im).resize((224, 224), 2)))
     n = max(1, round(largo / TRAMO))
