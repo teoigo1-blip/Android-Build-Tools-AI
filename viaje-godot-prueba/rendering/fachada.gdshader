@@ -20,12 +20,14 @@ void fragment() {
 	float calle = float(marca & 1);
 	bool ciego = (marca & 2) > 0;
 	bool foco = (marca & 4) > 0;
+	int fijo = marca >> 3;      // comercio del mapa: rótulo + 1
 	float az = azar(vec2(id.x + 3.0, s * 0.37 + 1.0)), az2 = azar(id + s * 0.173 + 0.5);
 	float capa = floor(COLOR.a * 8.0 + 0.5);
 	bool baja = UV.y < 1.0;
 	if (ciego) capa = baja && !foco ? 11.0 : -1.0;
 	else if (baja) {
-		if (calle > 0.5) capa = az < 0.18 ? 6.0 : az < 0.36 ? 7.0 : az < 0.52 ? 8.0 : az < 0.68 ? 9.0 : az < 0.88 ? 10.0 : 11.0;
+		if (fijo > 0) capa = 6.0 + float(fijo % 3);
+		else if (calle > 0.5) capa = az < 0.18 ? 6.0 : az < 0.36 ? 7.0 : az < 0.52 ? 8.0 : az < 0.68 ? 9.0 : az < 0.88 ? 10.0 : 11.0;
 		else capa = az < 0.20 ? 9.0 : az < 0.72 ? min(capa, 3.0) : 11.0;      // casa: puerta, ventanas o muro
 	} else if (capa < 1.5 && az < 0.16) capa = 4.0;
 	float alto = UV.y * 3.2;
@@ -63,10 +65,10 @@ void fragment() {
 		if (tienda) {
 			if (q.y > 0.78) {
 				// cartel luminoso con la palabra del comercio
-				float w = floor(az2 * 63.99);
+				float w = fijo > 0 ? float(fijo - 1) : floor(az2 * 63.99);
 				vec2 r = vec2((0.94 - q.x) / 0.88, 1.0 - (q.y - 0.79) / 0.185);
 				bool en = all(greaterThan(r, vec2(0.0))) && all(lessThan(r, vec2(1.0)));
-				vec3 le = textureGrad(rotulos, (vec2(mod(w, 4.0), floor(w / 4.0)) + clamp(r, 0.02, 0.98)) * vec2(0.25, 0.0625), dx * vec2(-0.284, 0.338), dy * vec2(-0.284, 0.338)).rgb;
+				vec3 le = textureGrad(rotulos, (vec2(mod(w, 4.0), floor(w / 4.0)) + clamp(r, 0.02, 0.98)) * vec2(0.25, 1.0 / 24.0), dx * vec2(-0.284, 0.225), dy * vec2(-0.284, 0.225)).rgb;
 				dentro = en ? le * 1.15 + 0.02 : vec3(0.02);
 			}
 			else {

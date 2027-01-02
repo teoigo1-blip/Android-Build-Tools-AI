@@ -374,8 +374,15 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	# edificios
 	var toldos := []
 	var balcones := []
+	var tiendas := {}      # comercios que trae el mapa: edificio -> [pared, hueco, rótulo]
+	for q in d.get("ti", []):
+		if not tiendas.has(int(q[0])):
+			tiendas[int(q[0])] = []
+		tiendas[int(q[0])].append([int(q[1]), int(q[2]), int(q[3])])
+	var ie := 0
 	for e in d.get("bb", []):
-		Edificios.poner(e, h, muro, suelo, detalle, pared, toldos, balcones, tex)
+		Edificios.poner(e, h, muro, suelo, detalle, pared, toldos, balcones, tex, tiendas.get(ie, []))
+		ie += 1
 	# plazas, calles peatonales, aparcamientos, caminos, vías de tren...
 	for q in d.get("fi", []):
 		var col: Color = FIRME[int(q[0])]
@@ -456,13 +463,20 @@ static func construir(bytes: PackedByteArray) -> Dictionary:
 	for q in d.get("se", []):
 		# tipo de la provincia -> ficha de senales.png; el 7 es el cartel con el nombre de la población
 		var y := altura(h, q[1], q[2])
-		var t := Transform3D(Basis(arriba, q[3]), Vector3(q[1], y, q[2]))
+		var t := Transform3D(Basis(arriba, q[3]).scaled(Vector3.ONE * (float(q[5]) if q.size() > 5 else 1.0)), Vector3(q[1], y, q[2]))
 		if int(q[0]) == 7:
 			pueblos.append([t, str(q[4])])
 		else:
-			var f: int = (8 + clampi(int(q[4]) / 10 - 2, 0, 10)) if int(q[0]) == 2 else FICHA[int(q[0])]
-			senales.append([t, Color(luz(tex, q[1], q[2]), f / 32.0, 1, 1)])
-	return {"pueblos": pueblos, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h,
+			var f: int = (8 + clampi(int(q[4]) / 10 - 2, 0, 10)) if int(q[0]) == 2 else int(q[0]) + 9 if int(q[0]) > 9 else FICHA[int(q[0])]
+			senales.append([t, Color(luz(tex, q[1], q[2]), f / 64.0, 1, 1)])
+	var paneles := []
+	for q in d.get("pn", []):
+		paneles.append([int(q[0]), Transform3D(Basis(arriba, q[3]), Vector3(q[1], altura(h, q[1], q[2]), q[2])), float(q[4]), q.slice(5)])
+		var lados := [-float(q[4]) - 1.0, float(q[4]) + 1.0] if int(q[0]) == 2 else []
+		for l: float in lados:
+			var p0: Vector3 = (paneles[-1][1] as Transform3D) * Vector3(l, 0, 0)
+			_tronco(poste, clampf(p0.x, 0, L), p0.y - 0.3, clampf(p0.z, 0, L), 0.18)
+	return {"pueblos": pueblos, "paneles": paneles, "suelo": suelo.arrays(), "via": via.arrays(), "muro": muro.arrays(), "detalle": detalle.arrays(), "campo": campo.arrays(), "poste": poste, "borde": borde, "piso": piso, "pared": pared, "tapa": tapa, "tex": tex, "alturas": h,
 		"objetos": {"farola": farolas, "arbol": arboles, "palmera": palmeras, "chevron": chevrones, "senal": senales, "toldo": toldos, "balcon": balcones, "porteria": porterias, "foco_campo": focos, "arbol_parque": parque, "aparcado_compacto": aparcados[0], "aparcado_berlina": aparcados[1]},
 		"hay": {"via": via.i.size() > 0, "muro": muro.i.size() > 0, "detalle": detalle.i.size() > 0, "campo": campo.i.size() > 0}}
 
@@ -614,7 +628,7 @@ static func _arbolado(d: Dictionary, h: PackedFloat32Array, tex: PackedByteArray
 	for q in d.get("l", []):
 		tapa.call(q[0], q[1], 2.5)
 	var sem := hash(h[0]) + verdes
-	for k in 260:
+	for k in 260 if int(d.get("fo2", 0)) == 0 else 0:      # con foto aérea los árboles ya están donde toca
 		if r.size() >= 45:
 			break
 		var x := azar(sem + k * 2) * 196.0 + 2.0

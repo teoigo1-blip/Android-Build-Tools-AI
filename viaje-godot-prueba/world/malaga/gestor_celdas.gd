@@ -192,7 +192,9 @@ func _encolar(id: Vector2i, d: Dictionary) -> void:
 	_cola.append(func():
 		_repetir(nodo, _mallas["senal"], _mat_senal, d["objetos"]["senal"], ALCANCE["senal"])
 		for q in d["pueblos"]:
-			_cartel(nodo, q[0], q[1]))
+			_cartel(nodo, q[0], q[1])
+		for q in d["paneles"]:
+			_panel(nodo, q))
 	_cola.append(func():
 		_objetos(nodo, d["objetos"], ["palmera", "toldo", "balcon", "porteria", "foco_campo", "arbol_parque"])
 		for n in ["aparcado_compacto", "aparcado_berlina"]:
@@ -288,6 +290,71 @@ func _cartel(nodo: Node3D, t: Transform3D, nombre: String) -> void:
 	o.add_child(e)
 	for x in o.get_children():
 		x.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+# Panel de dirección con texto: 0 lateral, 1 salida inmediata, 2 pórtico sobre la calzada, 3 hito kilométrico, 4 carretera.
+const AZUL_VIA := Color(0.010, 0.075, 0.34)
+const GRIS_VIA := Color(0.20, 0.20, 0.21)
+static var _mat_panel: StandardMaterial3D
+
+static func _caja(s: SurfaceTool, c: Vector3, t: Vector3, col: Color) -> void:
+	for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+		var u := Vector3(n.y, n.z, n.x)
+		var w := n.cross(u)
+		var q := []
+		for k: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1)]:
+			q.append(c + (n + u * k.x + w * k.y) * t / 2.0)
+		for k in [0, 1, 2, 0, 2, 3]:
+			s.set_color(col * (Color(1, 1, 1) if n.z > 0.5 else Color(0.6, 0.6, 0.6)))
+			s.add_vertex(q[k])
+
+func _panel(nodo: Node3D, q: Array) -> void:
+	var clase: int = q[0]
+	var lineas: Array = q[3]
+	var letra: float = [0.42, 0.34, 0.46, 0.20, 0.30][clase]
+	var o := Node3D.new()
+	o.transform = q[1]
+	nodo.add_child(o)
+	var e := Label3D.new()
+	e.text = "\n".join(lineas)
+	e.font_size = 72
+	e.outline_size = 0
+	e.pixel_size = letra / 72.0
+	e.line_spacing = 4
+	e.modulate = Color(0.95, 0.95, 0.93)
+	e.double_sided = false
+	var an := 0.0
+	for t in lineas:
+		an = maxf(an, ThemeDB.fallback_font.get_string_size(str(t), HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x * e.pixel_size)
+	an += letra * 1.1
+	var al := lineas.size() * letra * 1.42 + letra * 0.5
+	var pie: float = [2.1, 1.5, 5.7, 0.55, 1.9][clase]
+	var x := 0.0
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if clase == 2:
+		var semi: float = q[2] + 1.0
+		x = clampf(semi - 1.0 - an / 2.0, -semi, semi)      # sobre el carril de la derecha
+		for l: float in [-semi, semi]:
+			_caja(s, Vector3(l, 3.6, -0.25), Vector3(0.34, 7.6, 0.34), GRIS_VIA)
+		for y: float in [6.2, 7.3]:
+			_caja(s, Vector3(0, y, -0.25), Vector3(semi * 2.0, 0.20, 0.20), GRIS_VIA)
+	else:
+		for l: float in ([-an * 0.32, an * 0.32] if an > 1.3 else [0.0]):
+			_caja(s, Vector3(l, (pie + al) / 2.0, -0.08), Vector3(0.10, pie + al, 0.10), GRIS_VIA)
+	_caja(s, Vector3(x, pie + al / 2.0, 0), Vector3(an + 0.14, al + 0.14, 0.05), Color(0.72, 0.72, 0.70))
+	_caja(s, Vector3(x, pie + al / 2.0, 0.02), Vector3(an, al, 0.05), AZUL_VIA)
+	if _mat_panel == null:
+		_mat_panel = StandardMaterial3D.new()
+		_mat_panel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_panel.vertex_color_use_as_albedo = true
+	var mi := MeshInstance3D.new()
+	mi.mesh = s.commit()
+	mi.material_override = _mat_panel
+	e.position = Vector3(x, pie + al / 2.0, 0.06)
+	for w: GeometryInstance3D in [mi, e]:
+		w.visibility_range_end = [330.0, 200.0, 420.0, 90.0, 200.0][clase]
+		w.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		o.add_child(w)
 
 var _lisos := {}
 func _liso(c: Color) -> StandardMaterial3D:

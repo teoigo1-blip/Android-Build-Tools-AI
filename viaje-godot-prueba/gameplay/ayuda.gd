@@ -19,9 +19,9 @@ var locales := []                # portones cercanos (ver Lugares): también se 
 # `ruta`: puntos del GPS, para seguir por donde toca en los cruces.
 func aplicar(c: CocheArcade, recorrido: Recorrido, s_carrera: float, dt: float) -> void:
 	c.tope_giro = INF
-	if nivel == 0 or recorrido or c.tope_acera < 99.0 or c.in_nitro or c.derrapando or c.marcha_atras or not c.en_suelo or c.in_freno > 0.6:
+	if nivel == 0 or recorrido or c.tope_acera < 5.0 or c.in_nitro or c.derrapando or c.marcha_atras or not c.en_suelo or c.in_freno > 0.6:
 		giro.soltar()
-	if nivel == 0 or c.tope_acera < 99.0 or (c.vel < (2.0 if recorrido == null else 5.0) and not giro.activo) or not c.en_suelo or c.derrapando or c.marcha_atras or c.in_freno > 0.6:
+	if nivel == 0 or c.tope_acera < 5.0 or (c.vel < (0.6 if recorrido == null else 5.0) and not giro.activo) or not c.en_suelo or c.derrapando or c.marcha_atras or c.in_freno > 0.6:
 		return
 	var p := mundo.a_absoluta(c.global_position)
 	var mira := 6.0 + c.vel * 0.55

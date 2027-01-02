@@ -1,9 +1,13 @@
 class_name Policia
 extends Node3D
 # Patrullas aparcadas por las calles, con las luces apagadas. Solo persiguen si pasas a su lado por encima del límite de la calle.
+# No embisten: una te adelanta, se pone delante y frena; otra te cierra por detrás y otra por el lado. Con dos estrellas montan
+# controles con un solo hueco y con tres, además, una banda de pinchos.
 signal nivel_cambiado(n: int)
 signal escapado(premio: int)
 signal atrapado(multa: int)
+signal control                   # hay un control más adelante
+signal pinchos
 signal respetada                 # has pasado a su lado sin pasarte del límite
 const VE := 24.0                 # metros a los que una patrulla te ve pasar
 const MARGEN := 10               # km/h de cortesía sobre el límite
@@ -25,6 +29,11 @@ class Patrulla extends CocheArcade:
 	var cerca := false
 	var t_ruta := 0.0
 	var t_parado := 0.0
+	var papel := ""               # corta, detras, lado o control
+	var delante := false
+	var v_corte := 0.0
+	var fila := 0.0               # desplazamiento lateral respecto al jugador
+	var lado := 1.0
 
 var coche: CocheArcade
 var mundo: GestorCeldas
@@ -44,6 +53,12 @@ var _catalogo := {}
 var _red: AStar3D                # calles cercanas sin sentidos únicos: la policía va por donde quiere
 var _red_t := -99.0
 var _red_p := Vector3.INF
+var _calle := Ayuda.new()        # por dónde va la calle del jugador
+var _t_calle := 0.0
+var _t_control := 0.0
+var _banda: MeshInstance3D
+var _banda_d := Vector3.ZERO
+var _banda_semi := 0.0
 
 func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	coche = c
@@ -55,7 +70,9 @@ func preparar(c: CocheArcade, m: GestorCeldas, g: Grafo) -> void:
 	Eventos.origen_movido.connect(func(d):
 		for p in patrullas:
 			p.position += d
-			p.reset_physics_interpolation())
+			p.reset_physics_interpolation()
+		if _banda:
+			_banda.position += d)
 
 # Nombre del cuerpo que persigue, para los avisos.
 func quien() -> String:
@@ -74,6 +91,8 @@ func retirar() -> void:
 	for p in patrullas:
 		p.queue_free()
 	patrullas.clear()
+	_quitar_banda()
+	_t_control = 0.0
 	_t = 40.0
 	_poner_nivel(0)
 
@@ -143,50 +162,54 @@ func _nueva(lado: float, persigue: bool) -> void:
 				continue
 			var h := l[1] - w if l[1].distance_to(w) > 3.0 else l[2] - w
 			g = Vector3(h.x, 0, h.z).normalized()
-		var cuerpo := cuerpo_en(w, c["arista"])
-		var ficha: Dictionary = _catalogo[cuerpo]
-		var p := Patrulla.new()
-		p.cuerpo = cuerpo
-		add_child(p)
-		p.propio = false
-		p.collision_layer = 8
-		p.collision_mask = 2 | 4 | 8 | 16 | CocheArcade.BORDILLO
-		p.visual.propio = false
-		p.add_child(p.visual)
-		p.visual.preparar(p, mundo)
-		p.visual.poner(ficha)
-		p.visual.aplicar(ficha["aspecto"])
-		p.visual.poner_librea(cuerpo)
-		p.poner_ficha(ficha["stats"])
-		p.piloto.grafo = grafo
-		p.piloto.mundo = mundo
-		p.piloto.tope = 46.0
-		p.luces = MeshInstance3D.new()
-		p.luces.mesh = Materiales.malla_de("res://assets/3d/puente_luces.glb")
-		p.luces.material_override = _mat_luces
-		p.luces.position = Vector3(0, p.visual.partes["caja"].end.y - 0.02, -0.15)
-		p.visual.chasis.add_child(p.luces)
-		var rejilla: MeshInstance3D = p.luces.duplicate()      # destellos de la parrilla
-		rejilla.scale = Vector3(0.62, 0.35, 0.35)
-		rejilla.position = Vector3(0, 0.56 if cuerpo == "nacional" else 0.66, p.visual.partes["caja"].end.z - 0.05)
-		p.visual.chasis.add_child(rejilla)
-		p.brillo = MeshInstance3D.new()
-		var pl := PlaneMesh.new()
-		pl.size = Vector2(9, 9)
-		p.brillo.mesh = pl
-		p.brillo.material_override = Materiales.mancha(Color(0.1, 0.25, 1.0, 0.5), Materiales.radial(0.9, 0.3), true)
-		p.brillo.position.y = 0.07
-		p.add_child(p.brillo)
-		p.sirena.stream = Sonido.pista("sirena", true)
-		p.sirena.bus = "Efectos"
-		p.sirena.unit_size = 14.0
-		p.sirena.max_distance = 320.0
-		p.add_child(p.sirena)
-		p.persigue = persigue
-		p.con_bordillo = coche.con_bordillo
-		p.colocar(mundo.a_local(w) + Vector3(0, 0.05, 0), atan2(g.x, g.z))
-		patrullas.append(p)
+		_crear(cuerpo_en(w, c["arista"]), w, atan2(g.x, g.z), persigue)
 		return
+
+func _crear(cuerpo: String, w: Vector3, rumbo: float, persigue: bool) -> Patrulla:
+	var ficha: Dictionary = _catalogo[cuerpo]
+	var p := Patrulla.new()
+	p.cuerpo = cuerpo
+	add_child(p)
+	p.propio = false
+	p.collision_layer = 8
+	p.collision_mask = 2 | 4 | 8 | 16 | CocheArcade.BORDILLO
+	p.visual.propio = false
+	p.add_child(p.visual)
+	p.visual.preparar(p, mundo)
+	p.visual.poner(ficha)
+	p.visual.aplicar(ficha["aspecto"])
+	p.visual.poner_librea(cuerpo)
+	p.poner_ficha(ficha["stats"])
+	p.piloto.grafo = grafo
+	p.piloto.mundo = mundo
+	p.piloto.tope = 46.0
+	p.luces = MeshInstance3D.new()
+	p.luces.mesh = Materiales.malla_de("res://assets/3d/puente_luces.glb")
+	p.luces.material_override = _mat_luces
+	p.luces.position = Vector3(0, p.visual.partes["caja"].end.y - 0.02, -0.15)
+	p.visual.chasis.add_child(p.luces)
+	var rejilla: MeshInstance3D = p.luces.duplicate()      # destellos de la parrilla
+	rejilla.scale = Vector3(0.62, 0.35, 0.35)
+	rejilla.position = Vector3(0, 0.56 if cuerpo == "nacional" else 0.66, p.visual.partes["caja"].end.z - 0.05)
+	p.visual.chasis.add_child(rejilla)
+	p.brillo = MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(9, 9)
+	p.brillo.mesh = pl
+	p.brillo.material_override = Materiales.mancha(Color(0.1, 0.25, 1.0, 0.5), Materiales.radial(0.9, 0.3), true)
+	p.brillo.position.y = 0.07
+	p.add_child(p.brillo)
+	p.sirena.stream = Sonido.pista("sirena", true)
+	p.sirena.bus = "Efectos"
+	p.sirena.unit_size = 14.0
+	p.sirena.max_distance = 320.0
+	p.add_child(p.sirena)
+	p.persigue = persigue
+	p.con_bordillo = coche.con_bordillo
+	p.empuje = 0.25
+	p.colocar(mundo.a_local(w) + Vector3(0, 0.05, 0), rumbo)
+	patrullas.append(p)
+	return p
 
 func _physics_process(dt: float) -> void:
 	if coche == null:
@@ -208,6 +231,18 @@ func _physics_process(dt: float) -> void:
 					_t = 14.0
 	_mat_luces.set_shader_parameter("encendida", nivel > 0)
 	var cerca := INF
+	if nivel > 0:
+		_t_calle -= dt
+		if _t_calle <= 0.0:
+			_t_calle = 0.12
+			_calle.grafo = grafo
+			_calle.mundo = mundo
+			_calle._buscar(yo, coche.frente())
+			_repartir(yo)
+		_vigilar_banda(yo)
+		_t_control += dt
+		if nivel > 1 and _t_control > 22.0 and coche.vel > 9.0:
+			_t_control = 0.0 if _montar_control(yo) else 17.0
 	for p in patrullas.duplicate():
 		var q := mundo.a_absoluta(p.global_position)
 		var d := q.distance_to(yo)
@@ -293,12 +328,23 @@ func _camino(de: Vector3, f: Vector3, a: Vector3) -> PackedVector3Array:
 
 func _perseguir(p: Patrulla, q: Vector3, yo: Vector3, d: float, dt: float) -> void:
 	var f := p.frente()
-	if d < 42.0 and absf(yo.y - q.y) < 4.0:
+	if p.papel == "control":
+		p.in_gas = 0.0
+		p.in_giro = 0.0
+		p.in_freno = 1.0 if absf(p.vel) > 0.2 else 0.0
+		# rebasado el control, salen detrás
+		if (q - yo).dot(coche.frente()) < -25.0 or _persecucion < 1.0:
+			p.papel = ""
+		p.t_parado = 0.0
+		return
+	if d < 46.0 and absf(yo.y - q.y) < 4.0 and p.papel != "":
+		_cercar(p, q, yo, dt)
+	elif d < 42.0 and absf(yo.y - q.y) < 4.0:
 		var m := yo + coche.v * clampf(d / 45.0, 0.0, 0.8) - q
 		var falta := wrapf(atan2(m.x, m.z) - p.rumbo, -PI, PI)
 		p.in_giro = clampf(-falta * 2.6, -1, 1)
 		p.in_freno = 0.0
-		p.in_gas = 1.0 if p.vel < coche.v.length() + 7.0 else 0.0
+		p.in_gas = 1.0 if p.vel < coche.v.length() + 5.0 and d > 9.0 else 0.0
 		if absf(falta) > 1.4 and p.vel > 12.0:
 			p.in_freno = 0.6
 			p.in_gas = 0.0
@@ -325,7 +371,173 @@ func _perseguir(p: Patrulla, q: Vector3, yo: Vector3, d: float, dt: float) -> vo
 				if p.vel < 7.0:
 					p.rumbo = wrapf(p.rumbo + clampf(falta, -3.4 * dt, 3.4 * dt), -PI, PI)
 		p.in_nitro = p.vel > 22.0 and absf(p.in_giro) < 0.1
-	p.t_parado = p.t_parado + dt if absf(p.vel) < 1.5 and d > 12.0 else 0.0
+	p.t_parado = p.t_parado + dt if absf(p.vel) < 1.5 and d > 16.0 else 0.0
 	if p.t_parado > 3.0:
 		patrullas.erase(p)
 		p.queue_free()
+
+# La más cercana corta el paso, la siguiente cierra por detrás y la tercera va al lado.
+func _repartir(yo: Vector3) -> void:
+	var l := patrullas.filter(func(x): return x.persigue and x.papel != "control")
+	var f := coche.frente()
+	# quien ya va delante sigue cortando; si no, la más cercana
+	l.sort_custom(func(a, b):
+		var na: float = mundo.a_absoluta(a.global_position).distance_to(yo) - (60.0 if a.papel == "corta" and a.delante else 0.0)
+		var nb: float = mundo.a_absoluta(b.global_position).distance_to(yo) - (60.0 if b.papel == "corta" and b.delante else 0.0)
+		return na < nb)
+	for k in l.size():
+		var nuevo: String = ["corta", "detras", "lado"][mini(k, 2)]
+		if l[k].papel != nuevo:
+			l[k].papel = nuevo
+			l[k].delante = (mundo.a_absoluta(l[k].global_position) - yo).dot(f) > 6.0
+			l[k].v_corte = maxf(coche.vel, 0.0)
+
+# Junto al jugador: cada una a su sitio y a su velocidad, sin buscar el choque.
+func _cercar(p: Patrulla, q: Vector3, yo: Vector3, dt: float) -> void:
+	var f := coche.frente()
+	var der := coche.derecha()
+	var r := q - yo
+	var a := r.dot(f)                    # cuánto va por delante
+	var b := r.dot(der)                  # cuánto va a la derecha
+	var semi: float = _calle._semi if _calle._via >= 0 and _calle._d < 12.0 else 3.5
+	var lat: float = clampf(_calle._lat, -semi, semi) if _calle._via >= 0 else 0.0
+	var hueco_d := semi - lat            # sitio a cada lado del jugador dentro de la calzada
+	var hueco_i := semi + lat
+	var meta := yo
+	var v := coche.vel
+	match p.papel:
+		"corta":
+			if not p.delante:
+				p.lado = 1.0 if (b > 0.6 or absf(b) <= 0.6 and hueco_d > hueco_i) else -1.0
+				if (hueco_d if p.lado > 0.0 else hueco_i) < 2.7:
+					p.lado = -p.lado
+				var sitio := hueco_d if p.lado > 0.0 else hueco_i
+				if sitio > 2.5:
+					meta = yo + f * (a + 11.0 + maxf(v, 0.0) * 0.3) + der * p.lado * clampf(sitio - 1.1, 2.3, 3.2)
+					v += 9.0 if absf(b) > 1.7 or a < -9.0 else 1.0
+				else:
+					meta = yo + f * (a + 9.0)        # aquí no cabe: espera detrás a que se ensanche
+					v += clampf((-a - 9.0) * 0.6, -5.0, 6.0)
+				if a > 7.5:
+					p.delante = true
+					p.v_corte = maxf(coche.vel, 0.0)
+					p.fila = b
+			else:
+				# delante: sigue la calle, se pone en la fila del jugador y va bajando la velocidad
+				p.fila = move_toward(p.fila, 0.0, dt * 2.4)
+				p.v_corte = maxf(0.0, minf(p.v_corte, maxf(coche.vel, 0.0) + 1.0) - dt * 3.4)
+				var s := a + 9.0 + p.vel * 0.35
+				var w := _calle.punto_en(_calle._via, _calle._s + s) if _calle._via >= 0 else []
+				if w.is_empty():
+					meta = yo + f * s + der * p.fila
+				else:
+					var h: Vector3 = w[1]
+					meta = (w[0] as Vector3) + Vector3(-h.z, 0, h.x) * clampf(lat + p.fila, -semi + 1.1, semi - 1.1)
+				v = p.v_corte
+				if a < 6.0 and absf(b) < 2.2:
+					v = maxf(v, minf(coche.vel + 1.0, 12.0) if coche.vel > 5.0 else 0.0)      # no se deja arrollar
+				elif a > 22.0:
+					v = minf(v, coche.vel - 4.0)
+				if a < -2.0:
+					p.delante = false
+		"lado":
+			var l := -1.0
+			for o: Patrulla in patrullas:
+				if o.papel == "corta" and not o.delante:
+					l = -o.lado
+			if (hueco_d if l > 0.0 else hueco_i) < 2.5:
+				l = -l
+			if (hueco_d if l > 0.0 else hueco_i) > 2.4:
+				meta = yo + f * (a + 9.0) + der * l * 2.9
+				v += clampf((0.5 - a) * 0.8, -6.0, 7.0)
+			else:
+				meta = yo + f * (a + 9.0)
+				v += clampf((-15.0 - a) * 0.6, -6.0, 6.0)
+		_:
+			meta = yo + f * minf(a + 10.0, 0.0) if a < -10.0 else yo
+			v += clampf((-7.5 - a) * 0.7, -7.0, 8.0)
+	var m := meta - q
+	var falta := wrapf(atan2(m.x, m.z) - p.rumbo, -PI, PI)
+	p.in_giro = clampf(-falta * 2.4, -1.0, 1.0)
+	# nunca contra el jugador: si lo tiene delante y se le echa encima, frena
+	if a < 0.0 and absf(b) < 2.1 and -a < 5.6 + maxf(0.0, p.vel - coche.vel) * 0.9:
+		v = minf(v, coche.vel - 1.5)
+	v = maxf(v, 0.0)
+	p.in_gas = 1.0 if p.vel < v - 0.4 else 0.0
+	p.in_freno = clampf((p.vel - v) * 0.35, 0.0, 1.0) if p.vel > v + 0.8 else 0.0
+	if v < 0.6 and p.vel < 0.8:
+		p.in_gas = 0.0
+		p.in_freno = 0.0
+	p.in_nitro = not p.delante and p.papel == "corta" and a < -14.0 and p.vel > 20.0
+
+# Dos coches atravesados más adelante, con un hueco para pasar despacio.
+func _montar_control(yo: Vector3) -> bool:
+	if _calle._via < 0 or patrullas.size() > 5:
+		return false
+	for l: float in [230.0, 260.0, 200.0, 300.0]:
+		var w := _calle.punto_en(_calle._via, _calle._s + l)
+		if w.is_empty():
+			continue
+		var p: Vector3 = w[0]
+		var g: Vector3 = w[1]
+		var c := grafo.cercana(p, g, 12.0, 5)
+		if c.is_empty() or not mundo.lista(p) or grafo.ancho[c["arista"]] < 6.0 or grafo.largo(c["arista"] * 2) < 14.0:
+			continue
+		var y := mundo.altura(p)
+		if is_nan(y) or absf(y - p.y) > 0.8:
+			continue
+		var semi: float = grafo.ancho[c["arista"]] / 2.0
+		var der := Vector3(-g.z, 0, g.x)
+		var hueco := -1.0 if randf() < 0.5 else 1.0
+		var libre := 3.5
+		var x := -semi + 1.4
+		var cuerpo := cuerpo_en(p, c["arista"])
+		var n := 0
+		while x < semi - libre and n < 2:
+			var q := _crear(cuerpo, p + der * x * hueco + g * n * 1.2, atan2(g.x, g.z) + hueco * (1.15 if n == 0 else 1.9), true)
+			q.papel = "control"
+			x += 4.4
+			n += 1
+		if n == 0:
+			continue
+		if nivel > 2:
+			_poner_banda(p - g * 9.0 + der * hueco * (semi - libre / 2.0), g, libre / 2.0 + 0.3)
+		control.emit()
+		return true
+	return false
+
+func _poner_banda(p: Vector3, g: Vector3, semi: float) -> void:
+	_quitar_banda()
+	_banda = MeshInstance3D.new()
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	GestorCeldas._caja(s, Vector3(0, 0.02, 0), Vector3(semi * 2.0, 0.03, 0.5), Color(0.05, 0.05, 0.05))
+	for k in int(semi * 2.0 / 0.16):
+		for z: float in [-0.14, 0.14]:
+			GestorCeldas._caja(s, Vector3(-semi + 0.08 + k * 0.16, 0.07, z), Vector3(0.025, 0.09, 0.025), Color(0.7, 0.72, 0.75))
+	_banda.mesh = s.commit()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	_banda.material_override = m
+	_banda.rotation.y = atan2(g.x, g.z)
+	_banda_d = g
+	_banda_semi = semi
+	add_child(_banda)
+	_banda.global_position = mundo.a_local(Vector3(p.x, maxf(mundo.altura(p), p.y - 0.3), p.z))
+
+func _quitar_banda() -> void:
+	if _banda:
+		_banda.queue_free()
+		_banda = null
+
+func _vigilar_banda(yo: Vector3) -> void:
+	if _banda == null:
+		return
+	var r := yo - mundo.a_absoluta(_banda.global_position)
+	if absf(r.dot(_banda_d)) < 1.6 and absf(r.dot(Vector3(-_banda_d.z, 0, _banda_d.x))) < _banda_semi + 0.8 and coche.en_suelo:
+		coche.pinchado = 9.0
+		pinchos.emit()
+		_quitar_banda()
+	elif r.length() > 420.0:
+		_quitar_banda()

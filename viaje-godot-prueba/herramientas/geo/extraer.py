@@ -9,7 +9,7 @@ from shapely import wkb
 SUR, OESTE, NORTE, ESTE = 36.28, -5.65, 37.32, -3.74
 CLASES = {"motorway": 0, "motorway_link": 1, "trunk": 0, "trunk_link": 1, "primary": 2, "primary_link": 2, "secondary": 3,
           "secondary_link": 3, "tertiary": 4, "tertiary_link": 4, "unclassified": 5, "residential": 5, "living_street": 6}
-UTIL = {"turn:lanes", "turn:lanes:forward", "name", "ref", "lanes", "width", "oneway", "junction", "maxspeed", "bridge", "tunnel", "layer", "building:levels", "height"}
+UTIL = {"destination", "destination:ref", "destination:street", "junction:ref", "surface", "lit", "overtaking", "turn:lanes", "turn:lanes:forward", "name", "ref", "lanes", "width", "oneway", "junction", "maxspeed", "bridge", "tunnel", "layer", "building:levels", "height"}
 # para dar volumen, tejado y color a cada edificio (OpenStreetMap, «Simple 3D Buildings»)
 CASA = UTIL | {"building", "building:part", "building:colour", "building:material", "min_height", "building:min_level", "roof:shape", "roof:height", "roof:levels", "roof:colour", "amenity", "historic", "religion", "tourism", "man_made", "leisure"}
 AREAS = {("natural", "beach"): "a", ("natural", "water"): "w", ("waterway", "riverbank"): "w", ("landuse", "reservoir"): "w",
@@ -18,6 +18,25 @@ AREAS = {("natural", "beach"): "a", ("natural", "water"): "w", ("waterway", "riv
 # talleres (t), concesionarios (c) y gasolineras (g) para el juego: solo se guarda la posición, no el nombre del negocio
 NEGOCIOS = {("shop", "car_repair"): "t", ("shop", "tyres"): "t", ("shop", "car"): "c", ("amenity", "fuel"): "g"}
 HITOS = ("Catedral de", "Alcazaba", "Gibralfaro", "La Farola", "Farola de", "La Malagueta", "Plaza de Toros", "Plaza de toros", "Teatro Romano", "María Zambrano", "La Rosaleda", "Castillo Sohail", "Castillo de Sohail")
+# comercios y servicios de la calle: solo el ramo (para rotular de forma genérica), no el nombre del negocio
+RAMOS = {"bar": "BAR", "pub": "BAR", "restaurant": "RESTAURANTE", "cafe": "CAFETERÍA", "fast_food": "HAMBURGUESERÍA", "ice_cream": "HELADOS", "pharmacy": "FARMACIA", "bank": "BANCO", "dentist": "CLÍNICA DENTAL", "clinic": "CLÍNICA", "doctors": "CLÍNICA",
+         "veterinary": "VETERINARIA", "driving_school": "AUTOESCUELA", "post_office": "CORREOS", "language_school": "ACADEMIA", "theatre": "TEATRO", "cinema": "CINE", "library": "BIBLIOTECA", "school": "COLEGIO", "kindergarten": "GUARDERÍA", "police": "POLICÍA",
+         "townhall": "AYUNTAMIENTO", "nightclub": "DISCOTECA", "marketplace": "MERCADO"}
+TIENDAS = {"supermarket": "SUPERMERCADO", "convenience": "ALIMENTACIÓN", "bakery": "PANADERÍA", "pastry": "PASTELERÍA", "confectionery": "PASTELERÍA", "butcher": "CARNICERÍA", "seafood": "PESCADERÍA", "greengrocer": "FRUTERÍA", "clothes": "MODA", "boutique": "MODA", "shoes": "CALZADOS",
+           "optician": "ÓPTICA", "hairdresser": "PELUQUERÍA", "beauty": "ESTÉTICA", "cosmetics": "PERFUMERÍA", "perfumery": "PERFUMERÍA", "books": "LIBRERÍA", "stationery": "PAPELERÍA", "hardware": "FERRETERÍA", "doityourself": "FERRETERÍA", "variety_store": "BAZAR", "florist": "FLORES",
+           "jewelry": "JOYERÍA", "mobile_phone": "MÓVILES", "electronics": "ELECTRÓNICA", "computer": "ELECTRÓNICA", "furniture": "MUEBLES", "toys": "JUGUETES", "sports": "DEPORTES", "bicycle": "BICICLETAS", "travel_agency": "VIAJES", "laundry": "LAVANDERÍA", "dry_cleaning": "TINTORERÍA",
+           "gift": "REGALOS", "copyshop": "COPISTERÍA", "photo": "FOTOGRAFÍA", "pet": "MASCOTAS", "herbalist": "HERBOLARIO", "tobacco": "ESTANCO", "lottery": "LOTERÍA", "wine": "VINOS", "alcohol": "VINOS", "music": "MÚSICA", "locksmith": "CERRAJERÍA", "curtain": "CORTINAS",
+           "lighting": "ILUMINACIÓN", "watches": "RELOJERÍA", "pottery": "CERÁMICA", "estate_agent": "INMOBILIARIA", "car_repair": "TALLER", "kiosk": "QUIOSCO", "mall": "CENTRO COMERCIAL", "department_store": "GRANDES ALMACENES", "frozen_food": "CONGELADOS", "deli": "ALIMENTACIÓN"}
+
+
+def ramo(t):
+    if t.get("shop"):
+        return TIENDAS.get(t["shop"], "TIENDA")
+    if t.get("amenity") in RAMOS:
+        return RAMOS[t["amenity"]]
+    return {"estate_agent": "INMOBILIARIA", "lawyer": "ABOGADOS", "travel_agent": "VIAJES", "insurance": "SEGUROS"}.get(t.get("office")) or ("HOTEL" if t.get("tourism") in ("hotel", "hostel", "guest_house") else "GIMNASIO" if t.get("leisure") == "fitness_centre" else None)
+
+
 # elementos sueltos (puntos o contornos pequeños, que se reducen a su centro)
 OBJETOS = {("amenity", "bench"): "banco", ("amenity", "recycling"): "contenedor", ("amenity", "waste_disposal"): "contenedor", ("amenity", "fountain"): "fuente", ("highway", "bus_stop"): "marquesina",
            ("power", "tower"): "torre_electrica", ("man_made", "mast"): "antena", ("man_made", "communications_tower"): "antena", ("man_made", "water_tower"): "deposito", ("man_made", "chimney"): "chimenea",
@@ -98,6 +117,19 @@ d = {"monumentos": [], "senales": [], "vias_tren": [], "lineas": [], "objetos": 
 
 # red de tren completa (con puentes y túneles), cursos de agua y pasarelas
 d |= {"rail": [], "cursos": [], "pasarelas": []}
+# señalización y mobiliario tal como están en el mapa; los arroyos que solo llevan agua cuando llueve, aparte
+d |= {"salidas": [], "hitos_km": [], "codigos": [], "tiendas": [], "farolas": [], "bolardos": [], "papeleras": [], "hileras": [], "resaltos": [], "sitios": [], "secos": []}
+SECO = lambda t: t.get("intermittent") == "yes" or t.get("seasonal") not in (None, "no") or t.get("water") in ("wadi",) or t.get("waterway") in ("wadi", "stream", "drain", "ditch")
+
+
+def puntuales(t, q, n_, superficie=0.0):
+    """Lo mismo vale para un punto que para el centro de un contorno."""
+    c = ramo(t)
+    if c:
+        d["tiendas"].append((c, q))
+    a = t.get("amenity")
+    if a in ("school", "kindergarten", "hospital", "taxi", "fuel") or a == "parking" and t.get("access") not in ("private", "no") and (superficie > 400 or t.get("parking") in ("underground", "multi-storey")):
+        d["sitios"].append((a, q, n_))
 
 
 class Limite(osmium.SimpleHandler):
@@ -134,6 +166,8 @@ for o in fp:
                     for k, c in AREAS.items():
                         if t.get(k[0]) == k[1]:
                             d["areas"].append((c, p, hue)); break
+                    if t.get("natural") == "water" and (n_.startswith("Arroyo") or t.get("intermittent") == "yes" or t.get("water") in ("stream", "wadi")):
+                        d["secos"].append(p)
                     for k, c in FIRMES.items():
                         if t.get(k[0]) == k[1] and k[1] not in ("track", "swimming_pool") and t.get("parking") not in ("underground", "multi-storey", "rooftop") and t.get("tunnel") in (None, "no"):
                             d["firmes"].append((c, k[1], p, hue)); break
@@ -144,6 +178,22 @@ for o in fp:
             if t.get(k[0]) == k[1]:
                 d["negocios"].append((c, q))
         monumento(t, n_, q, 0, False)
+        puntuales(t, q, n_)
+        h_ = t.get("highway")
+        if h_ == "motorway_junction":
+            d["salidas"].append((q, o.id, t.get("ref", ""), n_ or t.get("exit_to", "")))
+        elif h_ == "milestone" and t.get("distance"):
+            d["hitos_km"].append((q, t["distance"], t.get("ref", "")))
+        elif h_ == "street_lamp":
+            d["farolas"].append(q)
+        if t.get("traffic_calming") in ("bump", "hump", "table", "cushion"):
+            d["resaltos"].append((q, t["traffic_calming"]))
+        if t.get("barrier") == "bollard":
+            d["bolardos"].append(q)
+        if t.get("amenity") == "waste_basket":
+            d["papeleras"].append(q)
+        if t.get("traffic_sign"):
+            d["codigos"].append((t["traffic_sign"], q, t.get("direction", ""), t.get("maxspeed", "")))
         sg = t.get("traffic_sign", "")
         if t.get("highway") in ("stop", "give_way"):
             d["senales"].append((t["highway"], 0, q))
@@ -161,7 +211,8 @@ for o in fp:
         if t.get("power") == "generator" and t.get("generator:source") == "wind":
             d["objetos"].append(("aerogenerador", q, {}))
         if t.get("natural") == "tree":
-            d["arboles"].append((q, o.id))
+            e_ = (t.get("species", "") + " " + t.get("genus", "") + " " + t.get("species:es", "") + " " + t.get("taxon", "") + " " + t.get("leaf_type", "")).lower()
+            d["arboles"].append((q, o.id, 1 if any(k_ in e_ for k_ in ("phoenix", "washingtonia", "syagrus", "chamaerops", "trachycarpus", "palm", "arecaceae", "livistona", "roystonea")) else 2 if any(k_ in e_ for k_ in ("cupress", "needle", "pinus", "ciprés")) else 0 if e_.strip() else -1))
         elif t.get("highway") == "crossing":
             d["pasos"].append((q, o.id))
             if t.get("crossing") == "traffic_signals" or t.get("crossing:signals") == "yes":
@@ -182,9 +233,14 @@ for o in fp:
     if t.get("railway") in ("rail", "light_rail", "narrow_gauge", "subway"):
         d["rail"].append((p, [n.ref for n in o.nodes], {"clase": t["railway"], "puente": si("bridge"), "tunel": si("tunnel") or t.get("location") == "underground", "capa": num_(t.get("layer"), 0), "servicio": t.get("service", "")}))
     if t.get("waterway") in ("river", "stream", "canal", "drain", "ditch") and not si("tunnel"):
-        d["cursos"].append((t["waterway"], num_(t.get("width"), 0.0), p))
+        d["cursos"].append((t["waterway"], num_(t.get("width"), 0.0), p, SECO(t)))
     if t.get("highway") in SENDAS and si("bridge") and t.get("area") != "yes" and conducible(t, p) is None:
         d["pasarelas"].append((t["highway"], num_(t.get("width"), 0.0), num_(t.get("layer"), 1), p, [n.ref for n in o.nodes]))
+    if t.get("natural") == "tree_row":
+        d["hileras"].append(p)
+    if len(p) > 3 and p[0] == p[-1] and "highway" not in t:
+        cx_, cy_ = sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p)
+        puntuales(t, (cx_, cy_), n_, abs(sum((a[0] - cx_) * (b[1] - cy_) - (b[0] - cx_) * (a[1] - cy_) for a, b in zip(p, p[1:]))) / 2 * 89200 * 110540)
     for k, c in NEGOCIOS.items():
         if t.get(k[0]) == k[1]:
             d["negocios"].append((c, (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p))))
@@ -209,8 +265,11 @@ for o in fp:
         for k, c in AREAS.items():
             if t.get(k[0]) == k[1]:
                 d["areas"].append((c, p)); break
+        if (t.get("natural") == "water" or t.get("waterway") == "riverbank") and (n_.startswith("Arroyo") or t.get("intermittent") == "yes" or t.get("water") in ("stream", "wadi")):
+            d["secos"].append(p)
 print({k: len(v) for k, v in d.items() if isinstance(v, list)}, flush=True)
 from collections import Counter
+print("códigos", Counter(o[0] for o in d["codigos"]).most_common(60), "\ntiendas", Counter(o[0] for o in d["tiendas"]).most_common(), "\nsitios", Counter(o[0] for o in d["sitios"]).most_common(), flush=True)
 print("monumentos", Counter(o[1] for o in d["monumentos"]).most_common(), "\nseñales", Counter(o[0] for o in d["senales"]).most_common(), "\nvías por clase", Counter(o[0] for o in d["vias"]).most_common(), flush=True)
 print("objetos", Counter(o[0] for o in d["objetos"]).most_common(), "\nfirmes", Counter(o[1] for o in d["firmes"]).most_common(), "\nsendas", Counter(o[2] for o in d["sendas"]).most_common(), "\nlineas", Counter(o[0] for o in d["lineas"]).most_common(), "pistas", Counter(o[0] for o in d["pistas"]).most_common(), flush=True)
 

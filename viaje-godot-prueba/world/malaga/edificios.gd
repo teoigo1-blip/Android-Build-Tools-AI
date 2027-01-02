@@ -14,7 +14,7 @@ static func _hex(c: int, a: float) -> Color:
 	var k := Color(((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0).srgb_to_linear()
 	return Color(k.r, k.g, k.b, a)
 
-static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, detalle: Lote, pared: PackedVector3Array, toldos: Array, balcones: Array, tex: PackedByteArray) -> void:
+static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, detalle: Lote, pared: PackedVector3Array, toldos: Array, balcones: Array, tex: PackedByteArray, comercios := []) -> void:
 	var base: float = e[0]
 	var alto: float = e[1]
 	var y0: float = e[2] + base
@@ -43,7 +43,7 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 	if not parte:
 		alto = 0.4 + PISO * plantas
 	# comercios en los bajos de los edificios de pisos y en alguna casa entre medianeras; los chalés, no
-	var tienda := calle and (plantas >= 3 or (pegado and azar(sem * 13 + 5) < 0.35))
+	var tienda := comercios.is_empty() and calle and (plantas >= 3 or (pegado and azar(sem * 13 + 5) < 0.35))
 	var atico := tipo == 3 and plantas > 3
 	var cima := alto - (PISO if atico else 0.0)      # donde acaba la pared principal
 	var pl := plantas - (1 if atico else 0)
@@ -114,6 +114,13 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 		if huecos == 0:
 			continue
 		var ancho := largo / huecos
+		for q in comercios:
+			if q[0] == k and q[1] < huecos:
+				# local con el ramo que dice el mapa: escaparate y rótulo propios delante de la pared
+				var u := Vector3(g.x, 0, g.y) * ancho
+				var o: Vector3 = a0 + u * q[1] + fuera * 0.04
+				var up := Vector3(0, alza, 0)
+				muro.cuadro(o, o + u, o + u + up, o + up, fuera, col, Vector2(q[1], 0), Vector2(q[1] + 0.999, 0), Vector2(q[1] + 0.999, 0.999), Vector2(q[1], 0.999), Vector2(sem + k * 61, 1.0 + 8.0 * (q[2] + 1)))
 		var giro := Basis(Vector3.UP, atan2(fuera.x, fuera.z))
 		for w in huecos:
 			var c := a + g * (w + 0.5) * ancho
@@ -128,6 +135,8 @@ static func poner(e: Array, h: PackedFloat32Array, muro: Lote, suelo: Lote, deta
 	# ---------------------------------------------------------------- cubierta
 	var techo := y0 + cima
 	var suelo_col: Color = AZOTEA[sem % AZOTEA.size()] if int(e[7]) < 0 or n > 4 else Color(0.36, 0.34, 0.31, 0.0)
+	if int(e[8]) >= 0 and tipo in [0, 3, 4]:
+		suelo_col = _hex(int(e[8]), 0.0) * Color(0.85, 0.85, 0.85, 1.0)      # el tono que se ve en la foto aérea
 	match tipo:
 		1:
 			if _aguas(suelo, muro, pts, lado, techo, sube if parte and sube > 0.0 else 0.0, teja, col, sem, cima, false):

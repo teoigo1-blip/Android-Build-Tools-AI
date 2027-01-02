@@ -52,6 +52,7 @@ var activo := true
 var maximo := N
 var semaforos: Semaforos
 var transporte: Transporte
+var limite: LimiteMapa           # vallas al final del mapa descargado
 var _rng := RandomNumberGenerator.new()
 var _turno := 0
 var _rayo := PhysicsRayQueryParameters3D.new()
@@ -136,7 +137,7 @@ func _aparecer(x: Movil) -> void:
 	var s := grafo.largo(via) * _rng.randf()
 	var q := grafo.punto_carril(via, carril, s)
 	var d := q.distance_to(yo)
-	if d < APARECE_MIN or not mundo.lista(q):
+	if d < APARECE_MIN or not mundo.lista(q) or (limite and limite.cortada(q, 24.0)):
 		return
 	# delante del jugador solo a distancia de niebla, para que no se vea aparecer
 	if (q - yo).normalized().dot(coche.frente()) > 0.3 and d < APARECE_VISTA:
@@ -179,7 +180,7 @@ func _physics_process(dt: float) -> void:
 			continue
 		var p := mundo.a_absoluta(x.position)
 		var lejos := p.distance_to(yo)
-		if lejos > LEJOS:
+		if lejos > LEJOS or (limite and k == _turno % N and limite.cortada(p, 12.0 if lejos < 90.0 else 40.0)):
 			_quitar(x)
 			continue
 		if (k + _turno) % 3 == 0:

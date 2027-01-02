@@ -50,6 +50,7 @@ var menu := Menu.new()
 var guia := Guia.new()
 var ayuda := Ayuda.new()
 var acera := Acera.new()
+var limite := LimiteMapa.new()
 var extras := {}
 var logros := Logros.new()
 var historia := Historia.new()
@@ -227,6 +228,10 @@ func _ready() -> void:
 	ayuda.grafo = grafo
 	ayuda.mundo = mundo
 	acera.preparar(coche, mundo, grafo)
+	add_child(limite)
+	limite.preparar(mundo, almacen)
+	limite.cerca.connect(_ante_la_valla)
+	trafico.limite = limite
 	acera.aviso.connect(func(t): hud.avisar(t, 2.5))
 	acera.devolver.connect(func(): reaparecer("acera"); hud.avisar("De vuelta a la calzada", 2.0))
 	piloto.grafo = grafo
@@ -380,6 +385,8 @@ func _conectar_juego() -> void:
 		_entrar())
 	lugares.repostado.connect(func(): sonido.golpe("control"); hud.avisar("Nitro lleno", 1.6))
 	policia.nivel_cambiado.connect(func(n): if n == 1: hud.avisar("¡Te persigue la %s!" % policia.quien(), 3.0))
+	policia.control.connect(func(): hud.avisar("Control más adelante: hay un hueco a un lado", 3.5))
+	policia.pinchos.connect(func(): hud.avisar("¡Pinchos! Ruedas tocadas unos segundos", 3.0); Input.vibrate_handheld(160))
 	policia.escapado.connect(func(p): sonido.golpe("victoria", -4.0); hud.avisar("¡Te has escapado!  +" + Partida.euros(p), 4.0))
 	policia.atrapado.connect(func(p): sonido.golpe("derrota", -4.0); hud.avisar("Te han pillado  -" + Partida.euros(p), 4.0))
 	policia.escapado.connect(func(_p):
@@ -774,6 +781,7 @@ func _physics_process(dt: float) -> void:
 	if not firme:
 		return
 	policia.limite = hud.limite
+	limite.paso(p, dt)
 	camara.paseo = paseo.activo
 	ayuda.locales = lugares.locales
 	hud.mision = encargos.texto() if encargos.activo() else retos.texto
@@ -918,17 +926,14 @@ func _iconos(p: Vector3) -> void:
 	hud.mapa.iconos = l
 
 # Avisa antes de llegar al borde de una zona sin descargar.
-func _vigilar_limite(p: Vector3) -> void:
+func _vigilar_limite(_p: Vector3) -> void:
 	_aviso_zona -= 0.35
-	var q := p + coche.v * 6.0
-	if _aviso_zona > 0.0 or not mundo.fuera_de_mapa(q):
+
+func _ante_la_valla(zona: String, nombre: String) -> void:
+	if _aviso_zona > 0.0 or menu.visible:
 		return
-	var z := Almacen.zona_de(q)
-	if not almacen.instaladas.has(z):
-		_aviso_zona = 12.0
-		var f := almacen.ficha(z)
-		if not f.is_empty():
-			hud.avisar("%s no está descargada: MAPA → Descargar" % f["nombre"], 5.0)
+	_aviso_zona = 14.0
+	hud.avisar("Aquí acaba la provincia" if zona == "" else "%s no está descargada: MAPA → Descargar" % nombre, 5.0)
 
 func _notification(que: int) -> void:
 	if not listo:

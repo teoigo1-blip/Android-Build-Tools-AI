@@ -9,6 +9,7 @@ const LON0 := -4.4215
 
 var info: Dictionary                      # zonas.json
 var instaladas := {}                      # id -> ruta
+var fronteras := {}                       # id -> [x, y, z, dirección x, z, ancho, zona a la que pasa]
 var _indice := {}                         # Vector2i -> [ruta, desplazamiento, tamaño]
 var _grafos := {}                         # id -> [ruta, desplazamiento, tamaño]
 
@@ -57,6 +58,7 @@ func instalar(id: String) -> bool:
 		nuevo[Vector2i(c[k], c[k + 1])] = [ruta(id), base + int(c[k + 2]), int(c[k + 3])]
 	_indice = nuevo
 	_grafos[id] = [ruta(id), base + int(d["grafo"][0]), int(d["grafo"][1])]
+	fronteras[id] = d.get("fr", [])
 	instaladas[id] = ruta(id)
 	return true
 
@@ -67,6 +69,7 @@ func quitar(id: String) -> void:
 			nuevo[c] = _indice[c]
 	_indice = nuevo
 	_grafos.erase(id)
+	fronteras.erase(id)
 	instaladas.erase(id)
 	DirAccess.remove_absolute(ruta(id))
 

@@ -184,7 +184,7 @@ for k, p, n, t in [(k, [xz(q) for q in p], n, t) for k, p, n, t in D["vias"] if 
     if len(q) < 2:
         continue
     vias.append({"p": [u for u, _ in q], "n": [m for _, m in q], "a": a, "c": c, "u": uni, "k": k, "v": num(t.get("maxspeed"), VEL[k]), "nom": t.get("name") or t.get("ref") or "",
-                 "puente": t.get("bridge") not in (None, "no"), "tunel": t.get("tunnel") not in (None, "no", "building_passage"), "capa": int(num(t.get("layer"), 0)), "rot": t.get("junction") == "roundabout", "giros": t.get("turn:lanes") or t.get("turn:lanes:forward") or ""})
+                 "puente": t.get("bridge") not in (None, "no"), "tunel": t.get("tunnel") not in (None, "no", "building_passage"), "capa": int(num(t.get("layer"), 0)), "rot": t.get("junction") == "roundabout", "dest": [u.strip() for u in (t.get("destination") or t.get("destination:street") or "").replace("|", ";").split(";") if u.strip()], "dref": (t.get("destination:ref") or "").split(";")[0].strip(), "ref": (t.get("ref") or "").split(";")[0].strip(), "sref": t.get("junction:ref") or "", "giros": t.get("turn:lanes") or t.get("turn:lanes:forward") or ""})
 log(len(vias), "vías")
 
 
@@ -235,7 +235,8 @@ def encima(v, w):
 
 
 AGUA_P = [q for c, p, *h in D["areas"] if c == "w" for q in poligonos(shapely.make_valid(Polygon([xz(u) for u in p], [[xz(u) for u in k] for k in (h[0] if h else []) if len(k) > 3]))) if q.area > 60]
-CURSOS = [({"river": 12.0, "canal": 5.0, "stream": 3.0}.get(k, 1.6) if a <= 0 else min(a, 60.0), k, LineString([xz(u) for u in p])) for k, a, p in D["cursos"]]; CURSOS = [c for c in CURSOS if c[2].length > 2 and MARCO.intersects(c[2])]
+SECOS = {(tuple(p[0]), len(p)) for p in D["secos"]}
+CURSOS = [({"river": 12.0, "canal": 5.0, "stream": 3.0}.get(k, 1.6) if a <= 0 else min(a, 60.0), k, LineString([xz(u) for u in p])) for k, a, p, _ in D["cursos"]]; CURSOS = [c for c in CURSOS if c[2].length > 2 and MARCO.intersects(c[2])]
 ARB_AG, ARB_CU = STRtree(AGUA_P or [Point(9e9, 9e9)]), STRtree([c[2] for c in CURSOS] or [Point(9e9, 9e9)])
 
 
@@ -657,6 +658,11 @@ REG = [(Polygon([xz(q) for q in r]), h) for r, h in REG]; REG = [(g if g.is_vali
 log("registro:", len(REG))
 
 
+# foto aérea del PNOA resumida: color del suelo y de las cubiertas cada 4 m y copas de árbol (ver orto.py)
+ORTO = pickle.load(open(sys.argv[5], "rb"))["teselas"] if len(sys.argv) > 5 and os.path.exists(sys.argv[5]) else {}
+log("foto aérea:", len(ORTO), "teselas")
+
+
 def catastro(g):
     """Altura del registro bajo una planta (media ponderada por superficie, a la baja), o 0 si cubre poco."""
     if not REG:
@@ -700,10 +706,14 @@ if REG:
     log("del catastro faltaban", len(casas) - antes_, "edificios de", int((cub < .12 * ar_).sum()), "piezas")
 log("alturas: OpenStreetMap", sum(1 for c in casas if altos(c[3])[1]), "catastro", de_reg, "estimadas", sum(1 for c in casas if c[1] <= 0))
 ARB_C = STRtree([c[0] for c in casas]); log(len(casas), "edificios")
-arboles = [(xz(q), i) for q, i in D["arboles"]]; pasos = [(xz(q), i) for q, i in D["pasos"]]
-ARB_A = STRtree([Point(q) for q, _ in arboles]); ARB_P = STRtree([Point(q) for q, _ in pasos])
-capas = {c: [] for c in "awbog"}
+arboles = [(xz(q), i, e) for q, i, e in D["arboles"]]
+for p in D["hileras"]:
+    l_ = LineString([xz(u) for u in p]); arboles += [((q.x, q.y), int(abs(q.x) * 7919 + abs(q.y) * 104729), -1) for q in (l_.interpolate(s_) for s_ in np.arange(0, l_.length + .1, 8.0))] if MARCO.intersects(l_) else []
+pasos = [(xz(q), i) for q, i in D["pasos"]]
+ARB_A = STRtree([Point(q) for q, _, _ in arboles]); ARB_P = STRtree([Point(q) for q, _ in pasos])
+capas = {c: [] for c in "awbogs"}
 for c, p, *hue in D["areas"]:
+    c = "s" if c == "w" and (tuple(p[0]), len(p)) in SECOS else c      # cauce que solo lleva agua cuando llueve: se ve el lecho
     q = Polygon([xz(u) for u in p], [[xz(u) for u in h] for h in (hue[0] if hue else []) if len(h) > 3])
     q = q if q.is_valid else q.buffer(0)
     if not q.is_empty and MARCO.intersects(q):
@@ -1048,9 +1058,9 @@ def sobre(v, s):
     return (q.x, q.y), ((b.x - a.x) / d, (b.y - a.y) / d)
 
 
-def senal(tipo, q, d, medio, val=0, lado=1, sep=.9):
+def senal(tipo, q, d, medio, val=0, lado=1, sep=.9, esc=1):
     """Poste a la derecha de quien circula según `d`, con la cara hacia él."""
-    SEN.append((tipo, q[0] - d[1] * lado * (medio + sep), q[1] + d[0] * lado * (medio + sep), math.atan2(-d[0], -d[1]), val))
+    SEN.append((tipo, q[0] - d[1] * lado * (medio + sep), q[1] + d[0] * lado * (medio + sep), math.atan2(-d[0], -d[1]), val, esc))
 
 
 def llega(i, k, sep):
@@ -1099,7 +1109,7 @@ for m, l in ext.items():
 puestos = defaultdict(list)
 for i in sorted(range(len(vias)), key=lambda i: vias[i]["k"]):
     v = vias[i]; L = lin[i].length
-    if not 1 <= v["k"] <= 5 and v["k"] != 0 or v["tunel"] or v["rot"] or L < (400 if v["k"] == 0 else 130) or v["v"] % 10 or not 20 <= v["v"] <= 120:
+    if not 1 <= v["k"] <= 5 or v["tunel"] or v["rot"] or L < (60 if v["k"] == 1 else 90) or v["v"] % 10 or not 20 <= v["v"] <= 120:
         continue
     for s, g in ((min(24, L * .2), 1), (L - min(24, L * .2), -1)):
         if g < 0 and v["u"]:
@@ -1136,8 +1146,271 @@ for i, v in enumerate(vias):
                     for k, e in enumerate(g):
                         if GIR.get(e.strip()) is not None:
                             o = -util / 2 + util / v["c"] * (k + .5); FLE.append((GIR[e.strip()], q[0] - d[1] * o, q[1] + d[0] * o, math.atan2(d[0], d[1])))
+# ---------------------------------------------------------------- señalización de autovía y señales de peligro, prohibición, obligación y servicios
+# tipos del 10 en adelante: ficha de senales.png menos 9
+CRUCE, PROT, PSEM, CURD, CURI, CURVAS, RESALTO, BAJA, SUBE_, ESTRECHO, PPEAT, NINOS, DOBLE, CIERVO, NOD, NOI, NOADEL, NOPARAR, NOEST, OBD, OBI, PASOD, UNICO, PARKING, HOSPITAL, GASOLINA, TAXI, SINSALIDA, AUTOVIA, FINAUT, FINPRO, CERRADA, BICI, CAMION, TUNEL, BUS = range(10, 46)
+PAN = []                    # paneles con texto: (clase, x, z, giro, cota, medio ancho de la calzada, [líneas]); clase 0 lateral, 1 salida inmediata, 2 pórtico, 3 hito kilométrico, 4 dirección en carretera
+ini0, fin0 = defaultdict(list), defaultdict(list)
+for i, v in enumerate(vias):
+    if v["k"] == 0:
+        ini0[v["i"][0]].append(i); fin0[v["i"][-1]].append(i)
+rumbo = lambda i, k: (lambda a, b: ((b[0] - a[0]) / (math.dist(a, b) or 1), (b[1] - a[1]) / (math.dist(a, b) or 1)))(*((vias[i]["p"][0], vias[i]["p"][1]) if k == 0 else (vias[i]["p"][-2], vias[i]["p"][-1])))
+recta = lambda u, w: u[0] * w[0] + u[1] * w[1]
+sigue = lambda i: max((j for j in ini0[vias[i]["i"][-1]] if j != i), key=lambda j: recta(rumbo(i, -1), rumbo(j, 0)), default=None)
+viene = lambda i: max((j for j in fin0[vias[i]["i"][0]] if j != i), key=lambda j: recta(rumbo(j, -1), rumbo(i, 0)), default=None)
+
+
+def por_autovia(i, s, d):
+    """Punto de la autovía a `d` metros (negativo = antes) de la posición `s` de la vía `i`. None si se acaba."""
+    s += d
+    for _ in range(60):
+        if s < 0:
+            j = viene(i)
+            if j is None:
+                return None
+            i = j; s += lin[i].length
+        elif s > lin[i].length:
+            s -= lin[i].length; j = sigue(i)
+            if j is None:
+                return None
+            i = j
+        else:
+            return i, s
+    return None
+
+
+def en_via(tipo, i, s, val=0, lado=1, sep=1.9):
+    v = vias[i]
+    if not v["tunel"] and not v["puente"]:
+        q, d = sobre(v, s); senal(tipo, q, d, v["a"] / 2, val, lado, sep, 1.5 if v["k"] == 0 else 1.25); return True
+    return False
+
+
+def panel(clase, i, s, lineas_, lado=1, sep=3.4):
+    v = vias[i]
+    if v["tunel"] or v["puente"] or not lineas_:
+        return False
+    q, d = sobre(v, s); y = float(np.interp(s, ACU[i], v["y"])); m = v["a"] / 2
+    if float(np.interp(s, ACU[i], v["s"])) > .8:
+        return False
+    o = 0.0 if clase == 2 else m + sep; PAN.append((clase, q[0] - d[1] * lado * o, q[1] + d[0] * lado * o, math.atan2(-d[0], -d[1]), y, m, [str(u)[:26] for u in lineas_])); return True
+
+
+pob_ = [(n, xz(q), hab, t) for n, t, q, hab in D["lugares"] if hab > 2500 or t != "village"]; KPO = cKDTree(np.array([q for _, q, _, _ in pob_]))
+SAL_ = {m: (r_, n_) for _, m, r_, n_ in D["salidas"]}
+
+
+def destino(i):
+    """A dónde lleva un ramal: lo que diga el mapa; si no, la calle o el pueblo al que sale."""
+    vis_, j = set(), i
+    for _ in range(12):
+        v = vias[j]; vis_.add(j)
+        if v["dest"]:
+            return ([v["dref"]] if v["dref"] else []) + v["dest"][:3], j
+        o = [w for w, k in ext[v["i"][-1]] + pasa[v["i"][-1]] if w not in vis_]
+        r_ = [w for w in o if vias[w]["k"] == 1 and vias[w]["i"][0] == v["i"][-1]]
+        o = [w for w in o if vias[w]["k"] != 1]
+        if o:
+            w = min(o, key=lambda w: (vias[w]["rot"], vias[w]["k"])); n = vias[w]["nom"] if not vias[w]["rot"] else ""; ref = vias[w]["ref"]
+            if not n:
+                n = pob_[int(KPO.query(v["p"][-1])[1])][0]
+            return ([ref] if ref and ref != n else []) + [n], j
+        if not r_:
+            break
+        j = r_[0]
+    return [pob_[int(KPO.query(vias[j]["p"][-1])[1])][0]], j
+
+
+cu_ = defaultdict(int); limites0 = defaultdict(list)
+def limite0(i, s):
+    v = vias[i]; q, d = sobre(v, s); c = (int(q[0] // 400), int(q[1] // 400))
+    if v["v"] % 10 or not 20 <= v["v"] <= 120 or any(math.dist(q, u) < 330 and recta(d, w) > .5 for a in (-1, 0, 1) for b in (-1, 0, 1) for u, w in limites0[(c[0] + a, c[1] + b)]):
+        return
+    if en_via(2, i, s, int(v["v"])):
+        limites0[c].append((q, d)); cu_["límite"] += 1
+
+
+for i, v in enumerate(vias):
+    if v["k"] != 1 or not v["u"]:
+        continue
+    L = lin[i].length; m = v["i"][0]; dela = [j for j, _ in ext[m] + pasa[m] if vias[j]["k"] == 0 and j != i]
+    if dela:
+        # salida: preaviso a 500 m, pórtico a 220 m y panel en el propio ramal
+        j = next((j for j in dela if m in vias[j]["i"] and vias[j]["i"].index(m) > 0), None); des, _ = destino(i); ref, nom = SAL_.get(v["n"][0], ("", "")); ref = ref or v["sref"]; tit = "Salida " + ref if ref else "Salida"
+        if not (v["dest"] or des) and nom:
+            des = [nom]
+        if j is not None:
+            s0 = float(ACU[j][vias[j]["i"].index(m)])
+            for dist, clase in ((520, 0), (230, 2 if vias[j]["c"] > 1 else 0)):
+                for ex_ in (0, 30, -30, 60, -60, 110):
+                    p_ = por_autovia(j, s0, -dist - ex_)
+                    if p_ and panel(clase, *p_, [tit, *des[:3], "500 m" if dist > 400 else "↗"]):
+                        cu_["preaviso" if clase == 0 else "pórtico"] += 1; break
+        if L > 30 and panel(1, i, min(14.0, L * .3), [tit, "↗"], -1, 1.6):
+            cu_["salida"] += 1
+        _, fin_ = destino(i)
+        if not any(vias[w]["k"] == 0 for w, _ in ext[vias[fin_]["i"][-1]] + pasa[vias[fin_]["i"][-1]]):
+            en_via(FINAUT, i, min(60.0, L * .7)) and cu_.__setitem__("fin de autovía", cu_["fin de autovía"] + 1)
+        en_via(2, i, min(36.0, L * .45), int(v["v"]) if 20 <= v["v"] <= 120 else 60)
+    elif any(vias[j]["k"] > 1 for j, _ in ext[m] + pasa[m]):
+        # entrada: S-1a y panel con la autovía a la que lleva
+        vis_, j = {i}, i; a0 = None
+        for _ in range(10):
+            sg = [w for w, k in ext[vias[j]["i"][-1]] + pasa[vias[j]["i"][-1]] if w not in vis_]; a0 = next((w for w in sg if vias[w]["k"] == 0), None); sg = [w for w in sg if vias[w]["k"] == 1 and vias[w]["i"][0] == vias[j]["i"][-1]]
+            if a0 is not None or not sg:
+                break
+            j = sg[0]; vis_.add(j)
+        if a0 is not None:
+            en_via(AUTOVIA, i, min(16.0, L * .4)) and cu_.__setitem__("entrada", cu_["entrada"] + 1); des = v["dest"] or vias[a0]["dest"]
+            panel(4, i, min(34.0, L * .7), [vias[a0]["ref"] or "Autovía", *des[:3]], 1, 2.6)
+    m = v["i"][-1]
+    for j in {j for j, _ in ext[m] + pasa[m] if vias[j]["k"] == 0}:
+        # incorporación: ceda el paso, y recuerdo del límite nada más entrar
+        if L > 40:
+            en_via(1, i, L - 30, 0, 1, 1.4)
+        p_ = por_autovia(j, float(ACU[j][vias[j]["i"].index(m)]), 130)
+        if p_:
+            limite0(*p_)
+        break
+for i, v in enumerate(vias):
+    if v["k"] != 0:
+        continue
+    L = lin[i].length
+    if viene(i) is None and L > 40 and not any(vias[j]["k"] == 1 for j, _ in ext[v["i"][0]]):
+        en_via(AUTOVIA, i, 22) and cu_.__setitem__("entrada", cu_["entrada"] + 1); limite0(i, min(90.0, L * .8))
+    if sigue(i) is None and L > 60 and any(vias[j]["k"] > 1 for j, _ in ext[v["i"][-1]] + pasa[v["i"][-1]]):
+        en_via(FINAUT, i, L - 18) and cu_.__setitem__("fin de autovía", cu_["fin de autovía"] + 1)
+    j = viene(i)
+    if j is not None and vias[j]["v"] != v["v"]:
+        limite0(i, min(12.0, L * .5))
+# recuerdo del límite cada 1,5 km
+vist_ = set()
+for i in [i for i, v in enumerate(vias) if v["k"] == 0 and viene(i) is None] + [i for i, v in enumerate(vias) if v["k"] == 0]:
+    ac_ = 700.0
+    while i is not None and i not in vist_:
+        vist_.add(i); L = lin[i].length; s_ = 1500 - ac_
+        while s_ < L:
+            limite0(i, s_); s_ += 1500
+        ac_ = (ac_ + L) % 1500; i = sigue(i)
+for q, km, ref in D["hitos_km"]:
+    p = Point(xz(q)); j = int(arbol_vias.nearest(p)); v = vias[j]
+    if v["k"] <= 4 and lin[j].distance(p) < 25:
+        panel(3, j, lin[j].project(p), [ref.split(";")[0] or v["ref"], "km " + str(km).split(".")[0].split(" ")[0]], 1, 1.5) and cu_.__setitem__("kilómetro", cu_["kilómetro"] + 1)
+log("autovía", dict(cu_), "paneles", len(PAN))
+
+cu_ = defaultdict(int); sitio_ = defaultdict(list)
+
+
+def suelta(tipo, i, s, g=1, lejos_=90.0, lado=1, sep=.8):
+    """Señal en la vía `i` a `s` metros para quien va en el sentido `g`, si no hay otra igual cerca."""
+    v = vias[i]
+    if not 1 < s < lin[i].length - 1 or v["tunel"] or g < 0 and v["u"]:
+        return False
+    q, d = sobre(v, s); d = (d[0] * g, d[1] * g); c = (int(q[0] // 400), int(q[1] // 400))
+    if any(t_ == tipo and math.dist(q, u) < lejos_ for a in (-1, 0, 1) for b in (-1, 0, 1) for t_, u in sitio_[(c[0] + a, c[1] + b)]):
+        return False
+    sitio_[c].append((tipo, q)); senal(tipo, q, d, v["a"] / 2, 0, lado, sep + (.5 if v["v"] >= 60 else 0)); cu_[tipo] += 1; return True
+
+
+def curvas(i):
+    """[(distancia, giro en grados)] donde la vía empieza a doblar de verdad."""
+    L = lin[i]; out = []; s_ = 12.0
+    while s_ < L.length - 12:
+        a, b, c = L.interpolate(s_ - 12), L.interpolate(s_), L.interpolate(s_ + 12); u, w = (b.x - a.x, b.y - a.y), (c.x - b.x, c.y - b.y); g = math.degrees(math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1]))
+        if abs(g) > 20:
+            out.append((s_, g)); s_ += 30
+        s_ += 4
+    return out
+
+
+for i, v in enumerate(vias):
+    L = lin[i].length; k = v["k"]
+    if k > 5 or k < 1 or v["tunel"] or v["rot"]:
+        if v["tunel"] and k < 6 and L > 60:
+            for q_ in (0, -1):
+                for j, e_ in ext[v["i"][q_]]:
+                    if j != i and vias[j]["k"] < 6 and lin[j].length > 30 and not vias[j]["tunel"]:
+                        # se acerca al túnel por el extremo de la vía vecina que lo toca
+                        suelta(TUNEL, j, lin[j].length - 25 if vias[j]["i"][-1] == v["i"][q_] else 25, 1 if vias[j]["i"][-1] == v["i"][q_] else -1, 60)
+        continue
+    if k > 1 and v["v"] >= 50 and L > 60:
+        cs = curvas(i)
+        for g, l_ in ((1, cs), (-1, [(L - s_, -a) for s_, a in cs[::-1]])):
+            k_ = 0
+            while k_ < len(l_):
+                s_, a = l_[k_]; n_ = k_ + 1
+                while n_ < len(l_) and l_[n_][0] - l_[n_ - 1][0] < 150:
+                    n_ += 1
+                if s_ > 30:
+                    p_ = max(6.0, s_ - 75); t_ = CURVAS if n_ - k_ > 1 else CURD if a > 0 else CURI
+                    if suelta(t_, i, p_ if g > 0 else L - p_, g, 160) and not v["u"] and v["v"] >= 60:
+                        p_ += 26; suelta(NOADEL, i, p_ if g > 0 else L - p_, g, 400)
+                k_ = n_
+        if L > 170:
+            for g in (1, -1):
+                y = np.interp([20, 170] if g > 0 else [L - 20, L - 170], ACU[i], v["y"]); pe = (y[1] - y[0]) / 150
+                if abs(pe) > .07:
+                    suelta(SUBE_ if pe > 0 else BAJA, i, 14 if g > 0 else L - 14, g, 500)
+    # vía lenta que llega a una rotonda o a un semáforo por carretera
+    if v["v"] >= 60 and L > 130:
+        for q_, g in ((-1, 1), (0, -1)):
+            if any(vias[j]["rot"] for j, _ in ext[v["i"][q_]] + pasa[v["i"][q_]]):
+                suelta(PROT, i, L - 110 if g > 0 else 110, g, 120)
+    if k >= 4 and v["u"] and L > 45 and any(vias[j]["k"] <= 5 and j != i for j, _ in ext[v["i"][0]] + pasa[v["i"][0]]):
+        suelta(UNICO, i, 7, 1, 70)
+    if k in (3, 4, 5) and L > 70 and v["v"] <= 50:
+        h_ = hash((round(v["p"][0][0]), round(v["p"][0][1]))) % 100
+        if h_ < 34:
+            suelta(NOEST if h_ > 9 else NOPARAR, i, min(22.0, L * .3), 1, 150)
+        elif h_ < 50:
+            suelta(NOEST, i, L - min(22.0, L * .3), -1, 150)
+    for q_, g in ((0, 1), (-1, -1)):
+        o_ = v["i"][-1 if q_ == 0 else 0]
+        if k == 5 and not v["u"] and grado[o_] == 1 and grado[v["i"][q_]] > 2 and L > 25:
+            suelta(SINSALIDA, i, 6 if g > 0 else L - 6, g, 40)
+    # al salir a una calle de sentido único: dirección obligatoria
+    for q_, g in ((-1, 1), (0, -1)):
+        m = v["i"][q_]; pa = [j for j in {j for j, _ in pasa[m]} if vias[j]["u"] and not vias[j]["rot"]]
+        if len(pa) == 1 and len(ext[m]) == 1 and L > 25 and k >= 3:
+            w = vias[pa[0]]; n_ = w["i"].index(m); a, b = w["p"][n_], w["p"][min(n_ + 1, len(w["p"]) - 1)]; t_ = (b[0] - a[0], b[1] - a[1]); u = rumbo(i, -1) if g > 0 else tuple(-e for e in rumbo(i, 0)); cz = u[0] * t_[1] - u[1] * t_[0]
+            suelta(OBD if cz > 0 else OBI, i, L - w["a"] / 2 - 4.5 if g > 0 else w["a"] / 2 + 4.5, g, 10, -1)
+    if k in (2, 3, 4) and v["v"] >= 80 and L > 400 and hash((round(v["p"][0][0]), round(v["p"][-1][1]))) % 3 == 0:
+        suelta(CIERVO, i, 60, 1, 4000); suelta(CIERVO, i, L - 60, -1, 4000)
+# semáforo en carretera: avisado 90 m antes
+for e in SEM:
+    j = int(arbol_vias.nearest(Point(e[0], e[1]))); v = vias[j]
+    if 1 < v["k"] < 4 and v["v"] >= 50:
+        u = rumbo(j, 0); g = 1 if recta(u, (e[2], e[3])) > 0 else -1; s_ = lin[j].project(Point(e[0], e[1])) - 90 * g; suelta(PSEM, j, s_, g, 400)
+# colegios, hospitales, aparcamientos, gasolineras, taxis y resaltos
+for c_, q, n_ in D["sitios"]:
+    p = Point(xz(q)); js = [int(j) for j in arbol_vias.query(p, predicate="dwithin", distance={"school": 90, "kindergarten": 60, "hospital": 220, "parking": 70, "fuel": 60, "taxi": 30}[c_]) if 1 < vias[j]["k"] < 6 and not vias[j]["tunel"] and not vias[j]["rot"]]
+    for j in sorted(js, key=lambda j: lin[j].distance(p))[:{"school": 3, "hospital": 3}.get(c_, 1)]:
+        s_ = lin[j].project(p); d_ = {"school": 45, "kindergarten": 35, "hospital": 40, "parking": 12, "fuel": 90, "taxi": 3}[c_]
+        for g in (1, -1):
+            suelta({"school": NINOS, "kindergarten": NINOS, "hospital": HOSPITAL, "parking": PARKING, "fuel": GASOLINA, "taxi": TAXI}[c_], j, min(max(s_ - d_ * g, 3.0), lin[j].length - 3), g, 110)
+for q, _ in D["resaltos"]:
+    p = Point(xz(q)); j = int(arbol_vias.nearest(p)); s_ = lin[j].project(p)
+    if lin[j].distance(p) < 3 and vias[j]["k"] > 1:
+        for g in (1, -1):
+            suelta(RESALTO, j, min(max(s_ - 22 * g, 2.0), lin[j].length - 2), g, 45)
+# las que el mapa trae con su código
+COD = {"P1": CRUCE, "P3": PSEM, "P4": PROT, "P13A": CURD, "P13B": CURI, "P14A": CURVAS, "P14B": CURVAS, "P15A": RESALTO, "P15": RESALTO, "P16A": BAJA, "P16B": SUBE_, "P17": ESTRECHO, "P20": PPEAT, "P21": NINOS, "P24": CIERVO, "P25": DOBLE, "R100": CERRADA, "R101": 3, "R106": CAMION, "R302": NOD, "R303": NOI,
+       "R305": NOADEL, "R307": NOPARAR, "R308": NOEST, "R400A": OBD, "R400B": OBI, "R401A": PASOD, "R402": 5, "R407A": BICI, "R500": FINPRO, "S1A": AUTOVIA, "S2A": FINAUT, "S5": TUNEL, "S11": UNICO, "S13": 4, "S15A": SINSALIDA, "S17": PARKING, "S18": TAXI, "S19": BUS, "S23": HOSPITAL, "S105": GASOLINA}
+for cod, q, di, vm in D["codigos"]:
+    for c_ in cod.replace(",", ";").split(";"):
+        c_ = c_.split(":")[-1].split("[")[0].replace("-", "").replace(" ", "").replace("_", "").replace(".", "").upper(); t_ = COD.get(c_)
+        if t_ is None:
+            continue
+        p = Point(xz(q)); j = int(arbol_vias.nearest(p)); v = vias[j]
+        if v["k"] < 7 and lin[j].distance(p) < v["a"] / 2 + 5:
+            s_ = lin[j].project(p); u, d = sobre(v, s_); lado_ = (p.x - u[0]) * -d[1] + (p.y - u[1]) * d[0]; g = 1 if v["u"] or lado_ >= 0 else -1; suelta(t_, j, s_, g, 12, 1 if lado_ * g >= 0 or abs(lado_) < .5 else -1)
+ROT_ = {n: k for k, n in enumerate(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotulos.txt"), encoding="utf-8").read().split("\n")) if n}
+TDA = [(Point(xz(q)), ROT_.get(c, ROT_["TIENDA"])) for c, q in D["tiendas"]]; TDA = [t for t in TDA if MARCO.contains(t[0])]; ARB_TD = STRtree([p for p, _ in TDA] or [Point(9e9, 9e9)])
+FAR_R = [Point(xz(q)) for q in D["farolas"]]; FAR_R = [p for p in FAR_R if MARCO.contains(p)]; ARB_FR = STRtree(FAR_R or [Point(9e9, 9e9)])
+log("otras señales", sum(cu_.values()), dict(cu_), "| comercios del mapa", len(TDA), "farolas del mapa", len(FAR_R))
+ARB_PN = STRtree([Point(p[1], p[2]) for p in PAN] or [Point(9e9, 9e9)])
 ARB_SE, ARB_LL, ARB_FL = (STRtree(l or [Point(9e9, 9e9)]) for l in ([Point(s[1], s[2]) for s in SEN], [Point(l[0], l[1]) for l in LLEG], [Point(f[1], f[2]) for f in FLE]))
-log("llegadas", len(LLEG), "señales", {k: sum(s[0] == k for s in SEN) for k in range(10)}, "flechas", len(FLE))
+log("llegadas", len(LLEG), "señales", {k: sum(s[0] == k for s in SEN) for k in range(46)}, "flechas", len(FLE))
 # ---------------------------------------------------------------- locales con portón: un hueco en la acera y en el edificio para entrar con el coche
 NEG = {"t": [], "c": [], "g": []}
 for c, q in D["negocios"]:
@@ -1358,7 +1631,19 @@ def tesela(tij):
     ti, tj = tij; ox, oz = ti * TESELA * CELDA, tj * TESELA * CELDA; lado = TESELA * CELDA
     dentro = box(ox, oz, ox + lado, oz + lado); amplia = dentro.buffer(MARGEN, join_style="mitre")
     idx = sorted(int(i) for i in ARB_H.query(amplia, predicate="intersects"))
-    rng = random.Random(ti * 7919 + tj)
+    rng = random.Random(ti * 7919 + tj); foto, copas = ORTO.get((ti, tj), (None, None))
+
+    def cubierta(p):
+        """Color medio del tejado visto desde el aire, o None."""
+        if foto is None:
+            return None
+        x0, z0, x1, z1 = p.bounds; i0, i1 = max(0, int((x0 - ox) // 4)), min(500, int((x1 - ox) // 4) + 1); j0, j1 = max(0, int((z0 - oz) // 4)), min(500, int((z1 - oz) // 4) + 1)
+        if i1 <= i0 or j1 <= j0:
+            return None
+        X_, Z_ = np.meshgrid(ox + (np.arange(i0, i1) + .5) * 4, oz + (np.arange(j0, j1) + .5) * 4); m_ = shapely.contains_xy(p.buffer(-1.5), X_, Z_)
+        if not m_.any():
+            m_ = shapely.contains_xy(p, X_, Z_)
+        return tuple(float(u) for u in np.median(foto[j0:j1, i0:i1][m_], axis=0)) if m_.any() else None
     # ---------------- malla de alturas adaptada a las calles
     m = int(MARGEN / G) + 1; n = TESELA * NG + 2 * m + 1
     gx = ox + (np.arange(n) - m) * G; gz = oz + (np.arange(n) - m) * G; X, Z = np.meshgrid(gx, gz)
@@ -1532,7 +1817,7 @@ def tesela(tij):
             d = np.unique(ah.query(shapely.points([u[:2] for u in l]), predicate="dwithin", distance=13.0)[0]); l = [l[k] for k in d] or l
         return max(sum(alt(*u[:2]) for u in l) / len(l), min(alt(*u[:2]) for u in l)) - 0.05
 
-    n0_, sing_ = 0, False
+    n0_, sing_ = 0, False; est_r = defaultdict(int)
     for i in [*ARB_C.query(amplia), -1]:
         if sing_:
             for e in edif[n0_:]:
@@ -1602,6 +1887,14 @@ def tesela(tij):
             tipo = 3
         else:
             tipo = 4 if ar > 150 and pl >= 3 else 0
+        cu_ = cubierta(p)
+        if cu_:
+            # lo que se ve desde el aire manda: tejado de teja o azotea, y de qué tono
+            roja = cu_[0] > 1.12 * cu_[1] and cu_[0] - cu_[2] > 26 and sum(cu_) > 150; est_r["teja" if roja else "azotea"] += 1
+            if f is None and t.get("building") not in ("industrial", "warehouse", "retail", "supermarket", "hangar"):
+                tipo = 1 if roja and ar < 1100 and pl <= 6 else tipo if tipo == 3 and not roja else 4 if ar > 150 and pl >= 3 else 0
+            if teja < 0:
+                k_ = min(1.0, 205 / max(cu_)); teja = (int(cu_[0] * k_) << 16) | (int(cu_[1] * k_) << 8) | int(cu_[2] * k_)
         for q2 in trocear(p):
             tp = tipo
             if tp == 1 and len(q2.exterior.coords) not in (5, 7):
@@ -1643,7 +1936,7 @@ def tesela(tij):
     def en_casa(x, z, margen=0.0):
         return bool(edif) and len(ae.query(Point(x, z), predicate="dwithin", distance=margen + 0.01)) > 0
 
-    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": [], "pp": [], "es": []}); est_ = defaultdict(float)
+    cel = defaultdict(lambda: {"m": [], "r": [], "e": [], "b": [], "t": [], "l": [], "c": [], "p": [], "q": [], "bb": [], "po": [], "fo": [], "mu": [], "ob": [], "pi": [], "se": [], "de": [], "pp": [], "es": [], "pn": [], "ti": [], "bl": []}); est_ = defaultdict(float); est_.update(est_r)
 
     def clave(x, z):
         return (math.floor(x / CELDA), math.floor(z / CELDA))
@@ -1975,10 +2268,10 @@ def tesela(tij):
 
     dadas = defaultdict(list)
 
-    def poner_senal(tipo, x, z, giro, val):
+    def poner_senal(tipo, x, z, giro, val, esc=1):
         c = clave(x, z)
-        if mio(c) and libre(x, z, .35) and not en_casa(x, z, .15) and all(math.dist((x, z), u) > 1.1 for u in dadas[c]) and len(dadas[c]) < 60:
-            dadas[c].append((x, z)); est_["senales"] += 1; cel[c]["se"].append([tipo, round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(giro, 3), val])
+        if mio(c) and libre(x, z, .35) and not en_casa(x, z, .15) and all(math.dist((x, z), u) > 1.1 for u in dadas[c]) and len(dadas[c]) < 90:
+            dadas[c].append((x, z)); est_["senales"] += 1; cel[c]["se"].append([tipo, round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(giro, 3), val] + ([esc] if esc != 1 else []))
 
     # ---------------- pasos de cebra
     for i in ARB_P.query(dentro):
@@ -2004,6 +2297,10 @@ def tesela(tij):
                 dd = (d[0] * g_, d[1] * g_); poner_senal(4, q[0] - dd[0] * 2.2 - dd[1] * (v["a"] / 2 + .8), q[1] - dd[1] * 2.2 + dd[0] * (v["a"] / 2 + .8), math.atan2(-dd[0], -dd[1]), 0)
     for i in ARB_SE.query(dentro):
         poner_senal(*SEN[i])
+    for i in ARB_PN.query(dentro):
+        cl_, x, z, g_, y_, m_, tx_ = PAN[i]; c = clave(x, z)
+        if mio(c) and abs(alt(x, z) - y_) < (1.6 if cl_ == 2 else 3.0) and (cl_ == 2 or libre(x, z, .4) and not en_casa(x, z, 1.2)):
+            cel[c]["pn"].append([cl_, round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(g_, 3), round(m_, 1), *tx_]); est_["paneles"] += 1
     # líneas de detención, ceda el paso, texto y flechas
     for (x, z, dx, dz, semi, uni, tipo) in [LLEG[i] for i in ARB_LL.query(dentro)] + [(s[0], s[1], s[2], s[3], s[4], s[7], 2) for s in (SEM[i] for i in ASEM.query(dentro))]:
         if not en_suelo(x, z):
@@ -2025,6 +2322,12 @@ def tesela(tij):
         c = (int(x // 20), int(z // 20))
         return all(math.dist((x, z), q) > d for i in (-1, 0, 1) for j in (-1, 0, 1) for q in puestas[(c[0] + i, c[1] + j)])
 
+    for i in ARB_FR.query(amplia):
+        x, z = FAR_R[i].x, FAR_R[i].y; js = [j for j in arbol_vias.query(FAR_R[i], predicate="dwithin", distance=22) if not vias[j]["tunel"]]
+        if js and libre(x, z, MARGEN_FAROLA) and not en_casa(x, z, .3) and lejos(x, z, 6):
+            q = lin[min(js, key=lambda j: lin[j].distance(FAR_R[i]))]; q = q.interpolate(q.project(FAR_R[i])); d = math.dist((q.x, q.y), (x, z)) or 1; nn = ((q.x - x) / d, (q.y - z) / d); puestas[(int(x // 20), int(z // 20))].append((x, z)); faro.append((x, z, *nn)); c = clave(x, z)
+            if mio(c):
+                cel[c]["l"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), round(nn[0], 3), round(nn[1], 3), 0]); est_["farolas_mapa"] += 1
     for i in sorted(vs, key=lambda i: (vias[i]["k"], i)):
         v, L = vias[i], lin[i]
         if v["tunel"] or v["k"] == 8:
@@ -2032,7 +2335,7 @@ def tesela(tij):
         paso = 46 if v["k"] == 0 else 24 if v["k"] < 5 else 28; s, ld = 9.0, 1
         while s < L.length - 2:
             p = L.interpolate(s)
-            if amplia.contains(p) and (v["k"] <= 1 or en_casa(p.x, p.y, 45)):
+            if amplia.contains(p) and (v["k"] <= 1 or en_casa(p.x, p.y, 45)) and not len(ARB_FR.query(p, predicate="dwithin", distance=34)):
                 q = L.interpolate(min(s + 0.5, L.length)); d = math.dist(p.coords[0], q.coords[0]) or 1; t = ((q.x - p.x) / d, (q.y - p.y) / d)
                 k = int(np.argmin([math.dist(u, (p.x, p.y)) for u in v["p"]]))
                 if off[i][k] == 0:
@@ -2062,14 +2365,21 @@ def tesela(tij):
     # ---------------- vegetación
     def planta(x, z, tipo, esc):
         c = clave(x, z)
-        if mio(c) and len(cel[c]["t"]) < 60 and not len(ARB_F.query(Point(x, z), predicate="dwithin", distance=1.6)) and not ROSA["g"].contains(Point(x, z)):
+        if mio(c) and len(cel[c]["t"]) < (100 if foto is not None else 60) and not len(ARB_F.query(Point(x, z), predicate="dwithin", distance=1.6)) and not ROSA["g"].contains(Point(x, z)):
             cel[c]["t"].append([round(x - c[0] * CELDA, 2), round(z - c[1] * CELDA, 2), tipo, round(esc, 2)]); puestas[(int(x // 20), int(z // 20))].append((x, z))
 
     for i in ARB_A.query(dentro):
-        (x, z), ide = arboles[i]
+        (x, z), ide, e_ = arboles[i]
         if libre(x, z, MARGEN_ARBOL) and not en_casa(x, z, 0.4) and lejos(x, z, 1.5):
-            r = random.Random(ide); planta(x, z, r.choice([0, 0, 1]), r.uniform(0.8, 1.3))
-    for capa, dens in (("g", 170), ("b", 150), ("o", 120)):
+            r = random.Random(ide); planta(x, z, e_ if e_ in (0, 1) else 0 if e_ == 2 else r.choice([0, 0, 0, 0, 1]), r.uniform(0.8, 1.3))
+    if copas is not None and len(copas) and trozos:
+        # las copas que se ven en la foto aérea, primero las más cercanas a la calle
+        pt_ = shapely.points(copas[:, 0], copas[:, 1]); (ia_, _), dd_ = ah.query_nearest(pt_, max_distance=90.0, return_distance=True, all_matches=False)
+        for q_ in np.argsort(dd_):
+            x, z, r_ = (float(u) for u in copas[ia_[q_]])
+            if dd_[q_] > .9 and libre(x, z, MARGEN_ARBOL) and not en_casa(x, z, .6) and lejos(x, z, max(2.6, r_)):
+                planta(x, z, 0, min(max(r_ / 3.0, .5), 1.5)); est_["copas"] += 1
+    for capa, dens in (("g", 170), ("b", 150), ("o", 120)) if foto is None else ():
         for i in ARB_K[capa].query(dentro):
             g = capas[capa][i].intersection(dentro)
             if g.is_empty:
@@ -2211,11 +2521,31 @@ def tesela(tij):
                     if off[i][k] == 0 and mio(c_) and libre(x, z, 0.6) and not en_casa(x, z, 0.3):
                         cel[c_]["c"].append([round(x - c_[0] * CELDA, 2), round(z - c_[1] * CELDA, 2), round(t[0] / d, 3), round(t[1] / d, 3), 1 if g > 0 else -1]); ult = s
             s += 2.0
-    for e in edif:
+    tda_ = defaultdict(list)
+    for i in ARB_TD.query(amplia) if edif else ():
+        p, ro = TDA[i]; js = ae.query_nearest(p, max_distance=9.0, all_matches=False)
+        if not len(js) or edif[js[0]]["b"] > 1 or edif[js[0]]["ciego"]:
+            continue
+        e = edif[js[0]]; l = list(e["p"].exterior.coords)[:-1]; mej = None
+        for k, (a, b) in enumerate(zip(l, l[1:] + l[:1])):
+            d = math.dist(a, b)
+            if d < 2.2 or e["v"][k] > 2.6:
+                continue
+            m_ = Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ca = ah.query_nearest(m_, return_distance=True)[1][0] if trozos else 99; nota = LineString([a, b]).distance(p) + (0 if ca < 16 else 25)
+            if mej is None or nota < mej[0]:
+                mej = (nota, k, d, ((p.x - a[0]) * (b[0] - a[0]) + (p.y - a[1]) * (b[1] - a[1])) / d)
+        if mej and mej[0] < 25:
+            n_ = max(1, math.floor(mej[2] / 3.0 + .5)); h_ = min(max(int(mej[3] / mej[2] * n_), 0), n_ - 1); ya_ = {(k_, w_) for k_, w_, _ in tda_[js[0]]}
+            for w_ in sorted(range(n_), key=lambda w_: abs(w_ - h_)):
+                if (mej[1], w_) not in ya_:
+                    tda_[js[0]].append((mej[1], w_, ro)); break
+    for ie, e in enumerate(edif):
         p = e["p"]; q = p.representative_point(); c = clave(q.x, q.y)
         if mio(c):
             calle = 1 if trozos and len(ah.query(p, predicate="dwithin", distance=28)) else 0
             l = list(p.exterior.coords)[:-1]
+            for k_, w_, ro in tda_.get(ie, ()):
+                cel[c]["ti"].append([len(cel[c]["bb"]), k_, w_, ro]); est_["comercios"] += 1
             cel[c]["bb"].append([round(e["b"], 1), round(e["h"], 1), round(e["y0"], 2), e["sem"], calle | (2 if e["ciego"] else 0) | (4 if e["foco"] else 0) | (8 if e["parte"] else 0) | (16 if e.get("torre") else 0), e["tipo"], round(e["sube"], 1), e["col"], e["teja"]]
                                 + [round(w, 1) for a, v_ in zip(l, e["v"]) for w in (a[0] - c[0] * CELDA, a[1] - c[1] * CELDA, v_)])
     # ---------------- borde de la calzada: por aquí no se sale el coche (x, z, cota o SUELO)
@@ -2310,8 +2640,14 @@ def tesela(tij):
         ce = [edif[i]["p"] for i in ae.query(cj_.buffer(m))] if edif else []
         if ce:
             urb = np.asarray(pinta([unary_union([e.buffer(24, quad_segs=2) for e in ce])], inter=False)) > 0
-        verde = np.where(urb, 0, 205).astype("u1"); parque = np.asarray(pinta(capa("g") + capa("b"))); verde = np.maximum(verde, parque)
-        arena = np.asarray(pinta(capa("a"))); w = pinta(capa("w"))
+        verde = np.where(urb, 0, 205).astype("u1"); parque = np.asarray(pinta(capa("g") + capa("b")))
+        if foto is not None:
+            # lo verde de verdad: céspedes, jardines y descampados secos según la foto aérea
+            a_, b_ = int((x0 - ox) // 4), int((z0 - oz) // 4); q_ = foto[b_:b_ + 50, a_:a_ + 50].astype("f4")
+            if q_.shape[:2] == (50, 50):
+                ex_ = (2 * q_[..., 1] - q_[..., 0] - q_[..., 2]) / np.maximum(q_.sum(2), 1); ex_ = np.clip((ndimage.gaussian_filter(ex_, .9) - .012) / .055, 0, 1); ex_ = ndimage.zoom(ex_, TEX / 50, order=1, grid_mode=True, mode="nearest"); verde = np.where(urb, ex_ * 215, 105 + ex_ * 130).astype("u1")
+        verde = np.maximum(verde, parque)
+        arena = np.maximum(np.asarray(pinta(capa("a"))), np.asarray(pinta(capa("s"), 150))); w = pinta(capa("w"))
         if firme is not None:
             w = pinta(poligonos(recortar(firme, *cj_.bounds)), 0, w, False)
         e = np.linspace(0, CELDA, TEX); X, Z = np.meshgrid(e + x0, e + z0); luz = np.zeros((TEX, TEX))
@@ -2337,7 +2673,7 @@ def tesela(tij):
             if not trozos or (pav.query_nearest(q, return_distance=True)[1][0] > 260 and tie_.query_nearest(q, return_distance=True)[1][0] > 40) or not MARCO.intersects(q):
                 if c not in cel:
                     continue
-            d = dict(cel[c]); d["v"], d["i"] = triangular(asf, r) if not asf.is_empty else ([], []); d["fr"] = []
+            d = dict(cel[c]); d["v"], d["i"] = triangular(asf, r) if not asf.is_empty else ([], []); d["fr"] = []; d["fo2"] = 1 if foto is not None else 0
             for f_, g_ in otros_.items():
                 v_, ix_ = triangular(g_, r)
                 if ix_:
@@ -2430,6 +2766,33 @@ def grafo():
     return out
 
 
+def fronteras(paq):
+    """Por dónde salen las calles de cada zona: ahí el juego pone una valla si la zona vecina no está descargada ("" = fin de la provincia)."""
+    hay = {(c[0], c[1]): z for z, cs in paq.items() for c in cs}; sale = {z: [] for z in ZONAS}
+
+    def zona(x, z):
+        c = (math.floor(x / CELDA), math.floor(z / CELDA)); q = (c[0] + .5) * CELDA, (c[1] + .5) * CELDA
+        return hay[c] if c in hay else zona_de(*q) if SOLO and limite.contains(Point(q)) else ""
+    for v in vias:
+        p = np.array(v["p"], float); l = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+        if l[-1] < 2:
+            continue
+        en = lambda s: (float(np.interp(s, l, p[:, 0])), float(np.interp(s, l, p[:, 1])), float(np.interp(s, l, v["y"])))
+        t = np.append(np.arange(0, l[-1], 4.0), l[-1]); zs = [zona(*en(s)[:2]) for s in t]; q = []
+        for k in range(1, len(t)):
+            if zs[k] != zs[k - 1]:
+                q += [(zs[k - 1], zs[k], max(t[k - 1] - 14, .5), 1), (zs[k], zs[k - 1], min(t[k] + 14, l[-1] - .5), -1)]
+        for n, s, w in ((0, 0.0, -1), (-1, l[-1], 1)):
+            # la carretera que se corta en el límite de la provincia
+            if grado[v["i"][n]] == 1 and v["k"] < 7 and limite.boundary.distance(Point(p[n])) < 60:
+                q.append((zs[n], "", s - w * min(12, l[-1] * .5), w))
+        for de, a_, s, w in q:
+            if de:
+                x, z, y = en(s); g = np.subtract(en(min(s + 2, l[-1]))[:2], en(max(s - 2, 0))[:2]) * w; g = g / max(np.hypot(*g), 1e-6)
+                sale[de].append([round(x, 1), round(y, 2), round(z, 1), round(float(g[0]), 3), round(float(g[1]), 3), round(v["a"], 1), a_])
+    log("salidas de zona", {z: len(l) for z, l in sale.items()}); return sale
+
+
 if __name__ == "__main__":
     os.makedirs(SALIDA, exist_ok=True)
     grafos = grafo()
@@ -2457,7 +2820,7 @@ if __name__ == "__main__":
             if n % 60 == 0:
                 log(n, "teselas", {k_: int(v_) for k_, v_ in tot.items()})
     log("total", {k_: int(v_) for k_, v_ in tot.items()}, "fallos", fallos)
-    zonas = []
+    zonas = []; fro = fronteras(paq)
     for z, nombre in ZONAS.items():
         cs = sorted(paq[z])
         if not cs:
@@ -2465,7 +2828,7 @@ if __name__ == "__main__":
         cuerpo, ind = [grafos[z]], []; o = len(grafos[z])
         for ci, cj, d in cs:
             ind += [ci, cj, o, len(d)]; cuerpo.append(d); o += len(d)
-        cab = zlib.compress(json.dumps({"zona": z, "grafo": [0, len(grafos[z])], "celdas": ind}, separators=(",", ":")).encode(), 9); crudo = len(json.dumps({"zona": z, "grafo": [0, len(grafos[z])], "celdas": ind}, separators=(",", ":")).encode())
+        cab = json.dumps({"zona": z, "grafo": [0, len(grafos[z])], "celdas": ind, "fr": fro[z]}, separators=(",", ":")).encode(); crudo = len(cab); cab = zlib.compress(cab, 9)
         dat = b"MLG3" + struct.pack("<II", crudo, len(cab)) + cab + b"".join(cuerpo); f = f"malaga_{z}.mlg"; open(os.path.join(SALIDA, f), "wb").write(dat)
         x = [c[0] for c in cs]; y = [c[1] for c in cs]
         zonas.append({"id": z, "nombre": nombre, "archivo": f, "bytes": len(dat), "sha256": hashlib.sha256(dat).hexdigest(), "celdas": len(cs), "caja": [min(x) * 200, min(y) * 200, max(x) * 200 + 200, max(y) * 200 + 200]})

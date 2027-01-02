@@ -32,6 +32,8 @@ var suelta_bordillo := false: set = _soltar_bordillo      # maniobrando despacio
 var tope_giro := INF              # m/s que pide la ayuda para entrar en una calle (ayuda.gd)
 var tope_acera := INF            # m/s mientras está subido
 var bloqueado := false           # parrilla de salida
+var empuje := 1.0                # cuánto mueve a otro coche al tocarlo: la policía frena, no embiste
+var pinchado := 0.0              # segundos que le quedan con las ruedas tocadas
 signal golpe_a_coche(contra: float)
 signal choque(contra: float, punto: Vector3, normal: Vector3, bordillo: bool)
 
@@ -200,6 +202,9 @@ func _conducir(dt: float) -> void:
 	# empuje y freno a lo largo del coche
 	var a := 0.0
 	var tope := (f_vmax + (NITRO_EXTRA if con_nitro else 0.0)) * (1.0 + 0.08 * mejora_motor)
+	if pinchado > 0.0:
+		pinchado -= dt
+		tope = minf(tope, 11.0)
 	if marcha_atras:
 		a = -7.0 if vel > -8.5 else 0.0
 	else:
@@ -277,7 +282,7 @@ func _mover(dt: float) -> void:
 			if frontal > 0.8 and contra > 4.0:
 				v += n * minf(contra * 0.10, 1.8)
 			if otro and otro.has_method("golpear"):
-				otro.golpear(-n * contra)
+				otro.golpear(-n * contra * empuje)
 				golpe_a_coche.emit(contra)
 		_alinear(n, dt)
 		resto = c.get_remainder()
