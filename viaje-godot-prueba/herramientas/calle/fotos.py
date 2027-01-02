@@ -126,6 +126,33 @@ def posturas(l):
     return out
 
 
+def siluetas(det, w, h):
+    """Dos planos del tamaño de la foto: lo que tapa la fachada y la clase del suelo."""
+    tapa = Image.new("L", (w, h)); p = ImageDraw.Draw(tapa); cl = Image.new("L", (w, h)); pc = ImageDraw.Draw(cl)
+    for e in det:
+        tp = e["value"].startswith(QUITA); su = next((v for k, v in SUELO.items() if e["value"].startswith(k)), 0)
+        if tp or su:
+            for c in mapbox_vector_tile.decode(base64.b64decode(e["geometry"]), default_options={"y_coord_down": True}).values():
+                for f in c["features"]:
+                    g = f["geometry"]; pol = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"] if g["type"] == "MultiPolygon" else []
+                    for q in pol:
+                        if q and len(q[0]) > 2:
+                            l = [(a / c["extent"] * w, b / c["extent"] * h) for a, b in q[0]]
+                            if tp:
+                                p.polygon(l, fill=255)
+                            if su:
+                                pc.polygon(l, fill=su)
+    return np.asarray(tapa) > 0, np.asarray(cl)
+
+
+def rasante(m, i):
+    """Lo mismo que `suelo`, de una foto que mira a lo largo de la calle: solo se piden las siluetas, no la imagen."""
+    r = pide(f"{API}/{i}/detections", fields="value,geometry"); det = r.json().get("data", []) if r is not None else []
+    if len(det) < 40:
+        return []
+    w = 1024; h = max(64, int(1024 * m["h"] / m["w"])); return [(*q, float(m["n"])) for q in suelo(m, siluetas(det, w, h)[1])]
+
+
 def foto(i):
     """Baja una foto con su postura y las siluetas que la tapan."""
     r = pide(f"{API}/{i}", fields="computed_geometry,computed_rotation,camera_type,camera_parameters,thumb_1024_url,captured_at,quality_score,creator,detections.value,detections.geometry")
@@ -141,21 +168,9 @@ def foto(i):
         im = np.asarray(Image.open(io.BytesIO(j.content)).convert("RGB"))
     except Exception:
         return None
-    x, z = xz(d["computed_geometry"]["coordinates"]); h, w = im.shape[:2]; tapa = Image.new("L", (w, h)); p = ImageDraw.Draw(tapa); cl = Image.new("L", (w, h)); pc = ImageDraw.Draw(cl); det = (d.get("detections") or {}).get("data", []); cuenta = defaultdict(int)
-    for e in det:
-        cuenta[e["value"]] += 1; tp = e["value"].startswith(QUITA); su = next((v for k, v in SUELO.items() if e["value"].startswith(k)), 0)
-        if tp or su:
-            for c in mapbox_vector_tile.decode(base64.b64decode(e["geometry"]), default_options={"y_coord_down": True}).values():
-                for f in c["features"]:
-                    g = f["geometry"]; pol = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"] if g["type"] == "MultiPolygon" else []
-                    for q in pol:
-                        if q and len(q[0]) > 2:
-                            l = [(a / c["extent"] * w, b / c["extent"] * h) for a, b in q[0]]
-                            if tp:
-                                p.polygon(l, fill=255)
-                            if su:
-                                pc.polygon(l, fill=su)
-    gris = im.mean(2); return {"id": i, "x": x, "z": z, "R": giro(d["computed_rotation"]), "tipo": d.get("camera_type", "perspective"), "cam": d.get("camera_parameters") or [.85, 0, 0], "im": im, "cl": np.asarray(cl), "tapa": np.asarray(tapa) > 0, "blanco": max(60., float(np.percentile(gris, 96))),
+    x, z = xz(d["computed_geometry"]["coordinates"]); h, w = im.shape[:2]; det = (d.get("detections") or {}).get("data", [])
+    tapa, cl = siluetas(det, w, h)
+    gris = im.mean(2); return {"id": i, "x": x, "z": z, "R": giro(d["computed_rotation"]), "tipo": d.get("camera_type", "perspective"), "cam": d.get("camera_parameters") or [.85, 0, 0], "im": im, "cl": cl, "tapa": tapa, "blanco": max(60., float(np.percentile(gris, 96))),
                               "medio": im.reshape(-1, 3).mean(0), "t": d.get("captured_at", 0), "segm": len(det), "autor": (d.get("creator") or {}).get("username", "")}
 
 
@@ -241,7 +256,7 @@ if __name__ == "__main__":
     for i, l in cand.items():
         for _, j in sorted(l)[:VALE]:
             n_[i] += 1; usa[j].append(i)
-    log(len(n_), "paredes con vista,", len(usa), "fotos que mirar"); V = defaultdict(list); GS = []; autores = defaultdict(int)
+    GS = []; log(len(n_), "paredes con vista,", len(usa), "fotos que mirar"); V = defaultdict(list); autores = defaultdict(int)
 
     def trabaja(j):
         m = foto(ids[j]); out = []
@@ -254,7 +269,25 @@ if __name__ == "__main__":
             c = color(m, e, z_) if z_.sum() > .1 * z_.size else None
             rec = recortes(e, libre_, alt, math.dist(a, b), max(0., math.dist((w[1], w[2]), a))) if CL else None
             out.append((i, c, float(dentro.mean()), float(libre_.mean()), e if VER else None, rec, m["segm"], m["t"]))
-        return out, m["autor"], suelo(m, m["cl"]) if m["segm"] > 40 else []
+        return out, m["autor"], [(*q, -1.0) for q in suelo(m, m["cl"])] if m["segm"] > 40 else []
+    # fotos recientes a lo largo de la calle: una cada pocos metros
+    hueco = {}
+    for j in np.argsort(-anio):
+        if anio[j] < 2022.5:
+            break
+        x, z = FP[j]
+        if caja[0] <= x < caja[2] and caja[1] <= z < caja[3]:
+            hueco.setdefault((int(x // 9), int(z // 9)), int(j))
+    with ThreadPoolExecutor(24) as ex:
+        PR = {}
+        u = list(hueco.values())
+        for q in ex.map(lambda l: posturas([ids[j] for j in l]), [u[k:k + 50] for k in range(0, len(u), 50)]):
+            PR.update(q)
+        for n, m in enumerate(PR.values()):
+            m["n"] = n
+        for q in ex.map(lambda q: rasante(q[1], q[0]), list(PR.items())):
+            GS += q
+    log(len(hueco), "fotos a lo largo de la calle;", len(GS), "puntos de suelo")
     from clasifica import Clasifica, recortes; CL = Clasifica(); log("clasificador listo")
     with ThreadPoolExecutor(24) as ex:
         for k, r in enumerate(ex.map(trabaja, list(usa))):
@@ -278,4 +311,4 @@ if __name__ == "__main__":
             for k, r in enumerate(H[n:n + 40]):
                 g.paste(r, (k % 5 * 340, k // 5 * 262))
             g.save(f"{VER}/muestra{n // 40}.jpg", quality=80)
-    pickle.dump({"paredes": [(W[i].tolist(), [(q[0], q[1], q[2], q[4], q[5], q[6]) for q in l]) for i, l in V.items()], "puntos": puntos, "suelo": np.array(GS, "f4").reshape(-1, 3), "autores": dict(autores)}, open(sys.argv[3], "wb"), 4); log("hecho")
+    pickle.dump({"paredes": [(W[i].tolist(), [(q[0], q[1], q[2], q[4], q[5], q[6]) for q in l]) for i, l in V.items()], "puntos": puntos, "camaras": [(m["n"], m["x"], m["z"], m["R"][2].tolist(), m["q"]) for m in PR.values()], "suelo": np.array(GS, "f4").reshape(-1, 4), "autores": dict(autores)}, open(sys.argv[3], "wb"), 4); log("hecho")
